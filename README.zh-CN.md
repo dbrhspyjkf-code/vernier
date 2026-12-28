@@ -1,8 +1,14 @@
-# atw — Astock Trading Workbench
+<div align="center">
+<img src="docs/assets/hero.png" alt="atw — A股投研,原生桌面体验" width="100%" />
 
-**基于 Rust + GPUI 的 Windows 原生 A 股智能投研与量化交易工作台。**
+# atw
 
-实时行情 · 专业 K 线 · 技术指标 · 智能选股 · 量化回测 · 多智能体 AI 研究 · 持仓风险 · 本地 REST / MCP API。
+**Astock Trading Workbench — A 股研究,天生原生。**
+
+实时 A 股数据 · SQLite 历史库 · 专业 K 线工作区 · 智能选股 · 量化回测 · 多智能体研究 · 持仓风险 — 一个 Windows 原生二进制应用。
+
+<a href="https://github.com/yaoyue123/atw/releases/latest"><img src="https://img.shields.io/badge/Download-atw--portable--win64-2563eb?style=for-the-badge&logo=windows&logoColor=white" alt="下载 atw portable win64" height="40"></a>
+<a href="https://github.com/yaoyue123/atw"><img src="https://img.shields.io/github/stars/yaoyue123/atw?style=for-the-badge&logo=github&label=Star" alt="GitHub stars" height="40"></a>
 
 [English](README.md) · [核心功能](#核心功能) · [界面](#界面) · [快速开始](#快速开始) · [架构](#架构) · [本地-API--MCP](#本地-api--mcp) · [从源码构建](#从源码构建)
 
@@ -12,6 +18,8 @@
 ![Storage](https://img.shields.io/badge/storage-SQLite-003B57)
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Release](https://img.shields.io/github/v/release/yaoyue123/atw?color=6c5ce7)
+
+</div>
 
 ## 概述
 

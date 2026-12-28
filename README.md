@@ -1,8 +1,14 @@
-# atw — Astock Trading Workbench
+<div align="center">
+<img src="docs/assets/hero.png" alt="atw — A-share research, natively" width="100%" />
 
-**A native A-share research and trading workbench for Windows, built with Rust, GPUI and SQLite.**
+# atw
 
-Real-time A-share quotes · K-line charts · technical indicators · stock screening · quantitative backtesting · multi-agent AI research · portfolio risk · local REST & MCP API.
+**Astock Trading Workbench — A-share research, natively.**
+
+Real-time A-share data · SQLite history · professional K-line workspace · screening · backtesting · multi-agent research · portfolio risk — one native binary for Windows.
+
+<a href="https://github.com/yaoyue123/atw/releases/latest"><img src="https://img.shields.io/badge/Download-atw--portable--win64-2563eb?style=for-the-badge&logo=windows&logoColor=white" alt="Download atw portable win64" height="40"></a>
+<a href="https://github.com/yaoyue123/atw"><img src="https://img.shields.io/github/stars/yaoyue123/atw?style=for-the-badge&logo=github&label=Star" alt="GitHub stars" height="40"></a>
 
 [中文文档](README.zh-CN.md) · [Features](#features) · [Screenshots](#screenshots) · [Quick Start](#quick-start) · [Architecture](#architecture) · [API & MCP](#local-api--mcp) · [Build from Source](#build-from-source)
 
@@ -12,6 +18,8 @@ Real-time A-share quotes · K-line charts · technical indicators · stock scree
 ![Storage](https://img.shields.io/badge/storage-SQLite-003B57)
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Release](https://img.shields.io/github/v/release/yaoyue123/atw?color=6c5ce7)
+
+</div>
 
 ## Overview
 

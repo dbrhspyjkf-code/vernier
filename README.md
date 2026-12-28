@@ -3,14 +3,16 @@
 
 # atw
 
-**Astock Trading Workbench — A-share research, natively.**
+**A native A-share research terminal for Windows, built from scratch in Rust + GPUI.**
 
-Real-time A-share data · SQLite history · professional K-line workspace · screening · backtesting · multi-agent research · portfolio risk — one native binary for Windows.
+Real data. No demo fallback. One portable exe.<br>
+Live quotes · K-line workspace · screening · 41 backtests · DeepSeek agents · local MCP.
 
 <a href="https://github.com/yaoyue123/atw/releases/latest"><img src="https://img.shields.io/badge/Download-atw--portable--win64-2563eb?style=for-the-badge&logo=windows&logoColor=white" alt="Download atw portable win64" height="40"></a>
 <a href="https://github.com/yaoyue123/atw"><img src="https://img.shields.io/github/stars/yaoyue123/atw?style=for-the-badge&logo=github&label=Star" alt="GitHub stars" height="40"></a>
+<a href="https://yaoyue123.github.io/atw/"><img src="https://img.shields.io/badge/Website-atw-111827?style=for-the-badge&logo=githubpages&logoColor=white" alt="atw website" height="40"></a>
 
-[Website](https://yaoyue123.github.io/atw/) · [中文文档](README.zh-CN.md) · [Features](#features) · [Screenshots](#screenshots) · [Quick Start](#quick-start) · [Architecture](#architecture) · [API & MCP](#local-api--mcp) · [Build from Source](#build-from-source)
+[Website](https://yaoyue123.github.io/atw/) · [中文文档](README.zh-CN.md) · [Screenshots](#screenshots) · [Features](#features) · [Quick Start](#quick-start) · [Architecture](#architecture) · [API & MCP](#local-api--mcp)
 
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4)
 ![Rust](https://img.shields.io/badge/Rust-2024%20edition-orange)
@@ -18,18 +20,31 @@ Real-time A-share data · SQLite history · professional K-line workspace · scr
 ![Storage](https://img.shields.io/badge/storage-SQLite-003B57)
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Release](https://img.shields.io/github/v/release/yaoyue123/atw?color=6c5ce7)
+![Downloads](https://img.shields.io/github/downloads/yaoyue123/atw/total?label=downloads&color=22c55e)
+
+<sub>5,500+ symbols · 41 backtest strategies · 65 factors · 19 technical indicators · 43 MCP tools</sub>
 
 </div>
 
-## Overview
+> **The short version:** atw is what you get when a K-line terminal, a stock screener, a quant backtest lab and an AI research desk share one process, one SQLite database and one local API. No Python. No Node. No browser tab.
 
-**atw (Astock Trading Workbench)** is a single-binary desktop terminal for China A-share market research. It combines live market data, a professional K-line workspace, screening, factor research, backtesting, AI agents and portfolio analytics in one native application — with no Python, Node.js or external database service required.
+## What you get
 
-- **Real data only** — market quotes, K-lines, intraday data, order book, limit-up pools, sectors, capital flow, Dragon-Tiger list, F10 fundamentals, announcements, reports and news come from public A-share data interfaces. There are no synthetic fallbacks; source errors are surfaced explicitly.
-- **Local history database** — full-market daily K-lines and intraday snapshots are cached in a bundled SQLite database (`data/atw.db`), shared by charts, screeners, factors, backtests and RL experiments.
-- **Native desktop speed** — GPUI renders charts and dense financial tables on the GPU; Rust owns networking, parsing, indicators and storage in one process.
-- **Optional DeepSeek AI** — bring your own API key to enable multi-agent analysis, deep research reports, natural-language stock screening, AI chat and portfolio reviews. All rule-based features work without a key.
-- **Automation-ready** — a local read-only REST API and a 43-tool MCP server expose the same data and workflows as the desktop UI.
+- **Live market, real only.** Quotes, K-lines, intraday, 5-level order book, limit-up pools, sectors, capital flow, Dragon-Tiger, F10, announcements, reports and news come from public A-share feeds. Source errors are shown explicitly — never replaced with synthetic numbers.
+- **A serious K-line workspace.** Daily, weekly and monthly bars with MA5/10/20/60, volume, MACD, KDJ, RSI, crosshair OHLC, intraday chart, 19 technical indicators and a decision panel.
+- **Screening to backtest in one place.** 12 screener strategies over a full-market snapshot, 9-factor scoring, 41 backtest strategies, 65 factors and reinforcement-learning experiments on local SQLite history.
+- **DeepSeek when you want it.** Optional AI chat, natural-language screening, multi-agent research, six-stage deep reports and portfolio/review diagnosis. Rule-based features work without a key.
+- **Built for automation.** A read-only local REST API and a 43-tool MCP server expose the same workflows as the desktop UI.
+
+## Screenshots
+
+| Stock workspace — K-line, MA, volume and crosshair OHLC | Quant lab — 41 backtests, 65 factors, RL |
+|---|---|
+| ![atw stock K-line workspace](docs/screenshots/02_stock_kline.png) | ![atw quant lab](docs/screenshots/04_quant.png) |
+| **Deep research** — evidence ledger, calculations and data gaps | **Smart screener** — full-market filters and factor scoring |
+| ![atw deep research report](docs/screenshots/08_research.png) | ![atw smart screener](docs/screenshots/05_screen.png) |
+
+More views: [technical indicators](docs/screenshots/03_technical_indicators.png) · [AI assistant](docs/screenshots/06_ai.png) · [multi-agent research](docs/screenshots/07_agents.png) · [review](docs/screenshots/09_review.png) · [portfolio](docs/screenshots/10_portfolio.png) · [news](docs/screenshots/13_news.png) · [settings](docs/screenshots/11_settings.png) · [light theme](docs/screenshots/12_dashboard_light.png).
 
 ## Features
 
@@ -48,25 +63,11 @@ Real-time A-share data · SQLite history · professional K-line workspace · scr
 | News Center | 7×24 flash news, announcements, industry/macro research and Dragon-Tiger list |
 | Settings | Dark/light theme, proxy and refresh interval, SQLite history database status and retention, provider health, DeepSeek and local REST/MCP |
 
-## Screenshots
-
-![atw dark dashboard — A-share market overview](docs/screenshots/01_dashboard_dark.png)
-
-| Stock K-line & intraday | Technical indicators |
-|---|---|
-| ![atw stock K-line charts](docs/screenshots/02_stock_kline.png) | ![atw technical indicators](docs/screenshots/03_technical_indicators.png) |
-
-| Quant lab & backtesting | Deep research |
-|---|---|
-| ![atw backtesting and factor lab](docs/screenshots/04_quant.png) | ![atw deep research report](docs/screenshots/08_research.png) |
-
-More screenshots: [light theme](docs/screenshots/12_dashboard_light.png), [screener](docs/screenshots/05_screen.png), [AI assistant](docs/screenshots/06_ai.png), [multi-agent research](docs/screenshots/07_agents.png), [review](docs/screenshots/09_review.png), [portfolio](docs/screenshots/10_portfolio.png), [settings](docs/screenshots/11_settings.png), [news](docs/screenshots/13_news.png).
-
 ## Quick Start
 
 ### Portable package (Windows)
 
-1. Download `atw-portable-win64.zip` from **Releases**.
+1. Download `atw-portable-win64.zip` from **[Releases](https://github.com/yaoyue123/atw/releases/latest)**.
 2. Extract it and run `atw.exe`.
 3. Data is stored next to the executable in `data/` (`atw.db`, `settings.json`, `local-api.json`). Set `ATW_HOME` to use another data directory.
 4. No runtime installation is required. The bundled SQLite database already contains full-market daily K-line history; on first launch atw refreshes it in the background.
@@ -94,7 +95,7 @@ atw/
 │       ├── api.rs        local REST + MCP server
 │       └── workflows.rs  shared orchestration for UI and API
 ├── crates/app/           GPUI desktop application (12 pages, theme, chart, widgets)
-├── docs/                 screenshots and design notes
+├── docs/                 GitHub Pages site, screenshots, design notes, press kit
 └── 使用说明.txt           portable usage guide (Chinese)
 ```
 
@@ -162,3 +163,5 @@ Test fixtures are compiled only under `#[cfg(test)]`; the release binary contain
 ## License
 
 [MIT](LICENSE) © 2026 yaoyue123
+
+<sub>If atw saves you time, consider giving the repo a star — it helps more A-share developers find it.</sub>

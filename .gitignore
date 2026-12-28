@@ -1,0 +1,25 @@
+# build output
+/target/
+target/
+
+# local runtime data and secrets
+/data/
+data/
+.env
+.env.*
+*.db
+*.db-wal
+*.db-shm
+
+# release artifacts and local tooling
+/release/
+*.zip
+*.exe
+*.log
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini

@@ -1,0 +1,126 @@
+//! 应用配置与数据目录（便携优先：默认放在 exe 同目录 data/，可用 ATW_HOME 覆盖）。
+
+use crate::llm::LlmConfig;
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Settings {
+    /// "dark" | "light"
+    #[serde(default = "default_theme")]
+    pub theme: String,
+    #[serde(default = "default_watchlist")]
+    pub watchlist: Vec<String>,
+    #[serde(default)]
+    pub llm: LlmConfig,
+    #[serde(default = "default_port")]
+    pub api_port: u16,
+    #[serde(default = "default_true")]
+    pub auto_start_api: bool,
+    #[serde(default = "default_sensitivity")]
+    pub sensitivity: String,
+    #[serde(default = "default_cash")]
+    pub initial_cash: f64,
+    /// 可选 HTTP 代理（如 http://127.0.0.1:7890），空则直连。
+    #[serde(default)]
+    pub proxy: String,
+    /// 实时行情自动刷新间隔（秒）。
+    #[serde(default = "default_refresh")]
+    pub refresh_secs: u64,
+    /// 全市场历史 K 线保留天数（自然日，默认 365 天）。
+    #[serde(default = "default_history_days")]
+    pub history_days: u32,
+}
+
+fn default_theme() -> String {
+    "dark".into()
+}
+fn default_watchlist() -> Vec<String> {
+    vec![
+        "600519".into(),
+        "000001".into(),
+        "300750".into(),
+        "002594".into(),
+        "601318".into(),
+        "000858".into(),
+    ]
+}
+fn default_port() -> u16 {
+    32170
+}
+fn default_true() -> bool {
+    true
+}
+fn default_sensitivity() -> String {
+    "standard".into()
+}
+fn default_cash() -> f64 {
+    100_000.0
+}
+fn default_refresh() -> u64 {
+    15
+}
+fn default_history_days() -> u32 {
+    365
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            theme: default_theme(),
+            watchlist: default_watchlist(),
+            llm: LlmConfig::default(),
+            api_port: default_port(),
+            auto_start_api: true,
+            sensitivity: default_sensitivity(),
+            initial_cash: default_cash(),
+            proxy: String::new(),
+            refresh_secs: default_refresh(),
+            history_days: default_history_days(),
+        }
+    }
+}
+
+impl Settings {
+    pub fn is_dark(&self) -> bool {
+        self.theme != "light"
+    }
+
+    pub fn is_theme_dark(&self) -> bool {
+        self.theme != "light"
+    }
+
+    /// 带代理配置的 LLM 配置（供工作流直接调用）。
+    pub fn llm_with_proxy(&self) -> LlmConfig {
+        let mut cfg = self.llm.clone();
+        if cfg.proxy.trim().is_empty() {
+            cfg.proxy = self.proxy.clone();
+        }
+        cfg
+    }
+}
+
+/// 数据根目录：ATW_HOME > exe 同目录/data > 项目 data/。
+pub fn data_dir() -> PathBuf {
+    if let Ok(v) = std::env::var("ATW_HOME") {
+        if !v.trim().is_empty() {
+            return PathBuf::from(v);
+        }
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            if dir.join("launcher.json").exists() {
+                return dir.join("data");
+            }
+            let mut cur = Some(dir);
+            while let Some(d) = cur {
+                if d.join("Cargo.toml").exists() && d.join("crates").exists() {
+                    return d.join("data");
+                }
+                cur = d.parent();
+            }
+            return dir.join("data");
+        }
+    }
+    PathBuf::from("data")
+}

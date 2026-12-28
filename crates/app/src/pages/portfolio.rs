@@ -1,0 +1,203 @@
+//! 持仓与交易日志：流水回放、组合风险体检、VaR/ES、风险贡献、相关性、压力情景。
+
+use crate::state::AtwApp;
+use crate::widgets::*;
+use gpui::prelude::*;
+use gpui::{div, px, rgb, ClickEvent, Context, Div, FontWeight};
+use atw_core::domain::TradeSide;
+use atw_core::journal::PLAYBOOKS;
+use atw_core::util::{money, pct};
+
+impl AtwApp {
+    pub fn page_portfolio(&mut self, cx: &mut Context<Self>) -> Div {
+        let t = self.theme();
+        let mut root = div().flex().flex_col().gap(px(14.)).w_full();
+        let right = div().flex().flex_row().gap(px(6.)).flex_wrap()
+            .child(btn(t, "pf-ai", if self.portfolio.ai_running { "诊断中…" } else { "DeepSeek 持仓诊断" }, false, self.portfolio.ai_running).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.run_portfolio_ai(cx))))
+            .child(btn(t, "pf-refresh", if self.portfolio.loading { "计算中…" } else { "刷新体检" }, true, self.portfolio.loading).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.load_portfolio(cx))));
+        root = root.child(page_title(t, "持仓日志", "", Some(right)));
+        if let Some(e) = &self.portfolio.error { root = root.child(banner(t, &format!("加载失败：{e}"), t.up)); }
+
+        let tab = self.portfolio.tab;
+        let trade_count = self.portfolio.ledger.trades.len();
+        let mut tabs = tab_bar(t);
+        tabs = tabs
+            .child(tab_btn(t, "pf-tab-overview", "持仓概览", tab == 0).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.portfolio.tab = 0; cx.notify(); })))
+            .child(tab_btn(t, "pf-tab-risk", "风险体检", tab == 1).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.portfolio.tab = 1; cx.notify(); })))
+            .child(tab_btn(t, "pf-tab-stress", "压力测试", tab == 2).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.portfolio.tab = 2; cx.notify(); })))
+            .child(tab_btn(t, "pf-tab-trades", format!("交易流水 {}", trade_count), tab == 3).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.portfolio.tab = 3; cx.notify(); })));
+        root = root.child(tabs);
+
+        match tab {
+            0 => {
+                let Some(check) = self.portfolio.check.clone() else {
+                    root = root.child(card(t).child(empty_state(t, if self.portfolio.loading { "正在计算组合…" } else { "暂无组合数据" })));
+                    return root;
+                };
+                let s = &check.ledger;
+                let m = &check.metrics;
+                let mv: f64 = s.holdings.iter().map(|h| h.market_value).sum();
+                root = root.child(card(t)
+                    .child(section_header(t, "组合概览", None).child(tag(t, format!("持仓 {} 只 · 现金 {:.1}%", s.holdings.len(), if s.total_asset > 0.0 { s.cash / s.total_asset * 100.0 } else { 0.0 }), t.accent)))
+                    .child(div().flex().flex_row().gap(px(2.)).flex_wrap().w_full()
+                        .child(metric(t, "总资产", format!("{:.2}", s.total_asset), Some(format!("市值 {}", money(mv))), None))
+                        .child(metric(t, "可用现金", format!("{:.2}", s.cash), None, None))
+                        .child(metric(t, "已实现盈亏", format!("{:+.2}", s.realized_pnl), Some(format!("费用 {:.2}", s.total_fees)), Some(t.change_color(s.realized_pnl))))
+                        .child(metric(t, "累计收益 TWR", pct(m.total_return * 100.0), Some(format!("年化 {:.1}%", m.xirr * 100.0)), Some(t.change_color(m.total_return))))
+                        .child(metric(t, "年化波动", format!("{:.1}%", m.annual_vol * 100.0), None, None))
+                        .child(metric(t, "最大回撤", format!("{:.2}%", m.max_drawdown * 100.0), None, Some(t.down)))
+                        .child(metric(t, "集中度 HHI", format!("{:.2}", m.hhi), Some(format!("前3权重 {:.1}%", m.top3_weight)), None)))
+                    .when(!s.bad_rows.is_empty(), |d| d.child(banner(t, &format!("已忽略坏行：{}", s.bad_rows.join("；")), t.warn))));
+
+                let mut ai_box = div().flex().flex_col().gap(px(6.)).w_full();
+                if self.portfolio.ai_running { ai_box = ai_box.child(empty_state(t, "正在生成组合诊断…")); }
+                else if let Some(c) = &self.portfolio.ai_comment { ai_box = ai_box.child(div().text_size(px(12.)).line_height(px(19.)).text_color(rgb(t.text)).child(c.clone())); }
+                else if let Some(e) = &self.portfolio.ai_error { ai_box = ai_box.child(banner(t, &format!("AI 诊断失败：{e}"), t.warn)); }
+                else { ai_box = ai_box.child(div().flex().flex_row().items_center().gap(px(8.)).py(px(6.)).child(btn(t, "pf-ai-empty", "生成持仓诊断", false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.run_portfolio_ai(cx))))); }
+                root = root.child(card(t).child(section_header(t, "AI 持仓诊断", None)).child(ai_box));
+
+                let mut hrows = div().flex().flex_col().gap(px(1.)).w_full();
+                hrows = hrows.child(table_header(t, &[("股票", 0.0, true), ("数量", 56.0, false), ("成本价", 62.0, false), ("现价", 62.0, false), ("市值", 80.0, false), ("浮动盈亏", 76.0, false), ("盈亏%", 62.0, false), ("权重", 54.0, false)]));
+                if s.holdings.is_empty() {
+                    let mut empty = div().flex().flex_col().items_center().gap(px(8.)).py(px(24.))
+                        .child(div().flex().items_center().justify_center().w(px(30.)).h(px(30.)).rounded(px(99.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border_soft)).text_color(rgb(t.muted)).child("◇"))
+                        .child(div().text_size(px(12.)).text_color(rgb(t.muted)).child("当前无持仓"));
+                    empty = empty.child(btn(t, "pf-empty-add", "录入交易流水", false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.portfolio.tab = 3; cx.notify(); })));
+                    hrows = hrows.child(empty);
+                }
+                for (i, h) in s.holdings.iter().enumerate() {
+                    let sym = h.symbol.clone();
+                    let cells = vec![
+                        Cell::flex(format!("{} {}", h.symbol, h.name)).bold(),
+                        Cell::w(format!("{:.0}", h.qty), 56.),
+                        Cell::w(format!("{:.2}", h.avg_cost), 62.),
+                        Cell::w(format!("{:.2}", h.price), 62.).color(t.change_color(h.pnl)),
+                        Cell::w(money(h.market_value), 80.),
+                        Cell::w(format!("{:+.0}", h.pnl), 76.).color(t.change_color(h.pnl)),
+                        Cell::w(pct(h.pnl_pct), 62.).color(t.change_color(h.pnl_pct)),
+                        Cell::w(format!("{:.1}%", h.weight), 54.).color(t.accent),
+                    ];
+                    hrows = hrows.child(table_row_clickable(t, eid(format!("pf-holding-{i}")), &cells, i % 2 == 1).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.open_stock(sym.clone(), cx))));
+                }
+                root = root.child(card(t).child(section_header(t, "当前持仓", None).child(tag(t, format!("{} 只", s.holdings.len()), t.muted))).child(hrows));
+            }
+            1 => {
+                let Some(check) = self.portfolio.check.clone() else {
+                    root = root.child(card(t).child(empty_state(t, if self.portfolio.loading { "正在计算风险指标…" } else { "暂无组合数据" })));
+                    return root;
+                };
+                let m = &check.metrics;
+                let mut risk = div().flex().flex_col().gap(px(10.)).w_full();
+                risk = risk.child(
+                    div().flex().flex_row().gap(px(6.)).flex_wrap().w_full()
+                        .child(stat(t, "VaR 95%", format!("{:.2}%", m.var95 * 100.0), Some("单日损失分位".into()), Some(t.warn)))
+                        .child(stat(t, "ES 95%", format!("{:.2}%", m.es95 * 100.0), Some("尾部平均损失".into()), Some(t.warn)))
+                        .child(stat(t, "VaR 99%", format!("{:.2}%", m.var99 * 100.0), None, Some(t.up)))
+                        .child(stat(t, "ES 99%", format!("{:.2}%", m.es99 * 100.0), None, Some(t.up))),
+                );
+                if !m.gaps.is_empty() {
+                    risk = risk.child(banner(t, &format!("数据缺口：{}", m.gaps.join("；")), t.warn));
+                }
+                let rc_bars: Vec<(String, f64, Option<String>)> = m.risk_contributions.iter().map(|(sym, v)| (sym.clone(), v.max(0.0), Some(format!("{:.1}%", v)))).collect();
+                let ind_bars: Vec<(String, f64, Option<String>)> = m.industry_exposure.iter().map(|(name, v)| (name.clone(), *v, Some(format!("{:.1}%", v)))).collect();
+                let max_rc = rc_bars.iter().map(|x| x.1).fold(0.0_f64, f64::max).max(1.0);
+                let max_ind = ind_bars.iter().map(|x| x.1).fold(0.0_f64, f64::max).max(1.0);
+                risk = risk
+                    .child(divider(t))
+                    .child(div().flex().flex_row().flex_wrap().gap(px(16.)).items_start().w_full()
+                        .child(div().flex().flex_col().gap(px(5.)).flex_1().min_w(px(300.)).child(div().text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child("风险贡献（方差占比）")).child(hbar_list(t, rc_bars, max_rc, t.accent)))
+                        .child(div().flex().flex_col().gap(px(5.)).flex_1().min_w(px(300.)).child(div().text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child("行业暴露")).child(hbar_list(t, ind_bars, max_ind, t.ma10))));
+                if !m.correlation.is_empty() && m.symbols.len() <= 8 {
+                    let mut grid = div().flex().flex_col().gap(px(2.)).w_full();
+                    let mut head = div().flex().flex_row().gap(px(2.)).child(div().w(px(96.)).flex_none().text_size(px(10.)).text_color(rgb(t.muted)).child("相关性"));
+                    for sym in &m.symbols {
+                        head = head.child(div().w(px(68.)).flex_none().text_size(px(10.)).text_color(rgb(t.muted)).child(sym.clone()));
+                    }
+                    grid = grid.child(head);
+                    for (i, row) in m.correlation.iter().enumerate() {
+                        let mut r = div().flex().flex_row().gap(px(2.)).child(div().w(px(96.)).flex_none().text_size(px(10.)).text_color(rgb(t.text)).child(m.symbols[i].clone()));
+                        for v in row {
+                            let (bg, c) = if *v > 0.6 { (t.up_soft, t.up) } else if *v < -0.1 { (t.down_soft, t.down) } else { (t.surface2, t.muted) };
+                            r = r.child(div().w(px(68.)).flex_none().px(px(4.)).py(px(2.)).rounded(px(4.)).bg(rgb(bg)).text_size(px(10.)).text_color(rgb(c)).child(format!("{:.2}", v)));
+                        }
+                        grid = grid.child(r);
+                    }
+                    risk = risk.child(divider(t)).child(div().text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child("相关性矩阵（近 180 日日收益）")).child(grid);
+                }
+                root = root.child(card(t).child(section_header(t, "风险体检", None)).child(risk));
+            }
+            2 => {
+                let Some(check) = self.portfolio.check.clone() else {
+                    root = root.child(card(t).child(empty_state(t, if self.portfolio.loading { "正在计算压力情景…" } else { "暂无组合数据" })));
+                    return root;
+                };
+                let mut sc_rows = div().flex().flex_col().gap(px(1.)).w_full();
+                sc_rows = sc_rows.child(table_header(t, &[("情景", 126.0, false), ("区间", 150.0, false), ("组合收益", 70.0, false), ("最大回撤", 70.0, false), ("最差单日", 70.0, false), ("基准收益", 70.0, false), ("覆盖率", 56.0, false)]));
+                for (i, sc) in check.scenarios.iter().enumerate() {
+                    let cells = vec![
+                        Cell::w(&sc.name, 126.).bold(),
+                        Cell::w(format!("{} ~ {}", sc.start, sc.end), 150.).color(t.muted),
+                        Cell::w(pct(sc.portfolio_return), 70.).color(t.change_color(sc.portfolio_return)),
+                        Cell::w(format!("{:.2}%", sc.max_drawdown), 70.).color(t.down),
+                        Cell::w(format!("{:.2}%", sc.worst_day), 70.).color(t.down),
+                        Cell::w(pct(sc.benchmark_return), 70.).color(t.change_color(sc.benchmark_return)),
+                        Cell::w(format!("{:.0}%", sc.coverage), 56.),
+                    ];
+                    sc_rows = sc_rows.child(table_row(t, &cells, i % 2 == 1));
+                }
+                if check.scenarios.is_empty() {
+                    sc_rows = sc_rows.child(empty_state(t, "暂无持仓，无法进行压力测试"));
+                }
+                root = root.child(card(t).child(section_header(t, "压力测试", None).child(tag(t, format!("{} 个情景", check.scenarios.len()), t.muted))).child(sc_rows));
+            }
+            _ => {
+                let mut play_chips = div().flex().flex_row().gap(px(5.)).flex_wrap();
+                for (i, p) in PLAYBOOKS.iter().enumerate() {
+                    let active = self.portfolio.playbook_idx % PLAYBOOKS.len() == i;
+                    play_chips = play_chips.child(chip_btn(t, eid(format!("pf-pb-{i}")), *p, active).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| { this.portfolio.playbook_idx = i; cx.notify(); })));
+                }
+                let form = card(t)
+                    .child(section_header(t, "录入交易流水", None).child(div().flex().flex_row().items_center().gap(px(6.))
+                        .child(tag(t, format!("初始资金 {:.0} · 费用 5 元", self.portfolio.ledger.initial_cash), t.muted))
+                        .child(btn(t, "pf-clear", "清空流水", false, self.portfolio.ledger.trades.is_empty()).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.clear_trades(cx))))))
+                    .child(div().flex().flex_row().items_end().gap(px(8.)).flex_wrap().w_full()
+                        .child(div().w(px(150.)).child(field(t, "股票代码", self.trade_symbol_input.clone())))
+                        .child(div().w(px(170.)).child(field(t, "成交价（留空取现价）", self.trade_price_input.clone())))
+                        .child(div().w(px(110.)).child(field(t, "数量（股）", self.trade_qty_input.clone())))
+                        .child(btn(t, "pf-add", "保存流水", true, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.add_trade(cx)))))
+                    .child(div().flex().flex_row().items_center().gap(px(8.)).flex_wrap()
+                        .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child("方向"))
+                        .child(chip_btn(t, "pf-side-buy", "买入", self.portfolio.side_buy).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.portfolio.side_buy = true; cx.notify(); })))
+                        .child(chip_btn(t, "pf-side-sell", "卖出", !self.portfolio.side_buy).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.portfolio.side_buy = false; cx.notify(); })))
+                        .child(div().w(px(1.)).h(px(16.)).bg(rgb(t.border_soft)))
+                        .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child("玩法"))
+                        .child(play_chips));
+                root = root.child(form);
+
+                let mut trows = div().flex().flex_col().gap(px(1.)).w_full();
+                trows = trows.child(table_header(t, &[("日期", 86.0, false), ("股票", 130.0, false), ("方向", 54.0, false), ("价格", 74.0, false), ("数量", 68.0, false), ("费用", 54.0, false), ("玩法", 56.0, false), ("备注", 0.0, true)]));
+                let mut trades = self.portfolio.ledger.trades.clone();
+                trades.sort_by(|a, b| b.date.cmp(&a.date));
+                if trades.is_empty() {
+                    trows = trows.child(empty_state(t, "暂无交易流水"));
+                }
+                for (i, tr) in trades.iter().take(30).enumerate() {
+                    let side_color = if tr.side == TradeSide::Buy { t.up } else { t.down };
+                    let cells = vec![
+                        Cell::w(&tr.date, 86.).color(t.muted),
+                        Cell::w(format!("{} {}", tr.symbol, tr.name), 130.).bold(),
+                        Cell::w(if tr.side == TradeSide::Buy { "买入" } else { "卖出" }, 54.).color(side_color),
+                        Cell::w(format!("{:.2}", tr.price), 74.),
+                        Cell::w(format!("{:.0}", tr.qty), 68.),
+                        Cell::w(format!("{:.1}", tr.fee), 54.),
+                        Cell::w(&tr.playbook, 56.).color(t.accent),
+                        Cell::flex(&tr.note).color(t.muted),
+                    ];
+                    trows = trows.child(table_row(t, &cells, i % 2 == 1));
+                }
+                root = root.child(card(t).child(section_header(t, "交易流水", None).child(tag(t, format!("{} 笔", self.portfolio.ledger.trades.len()), t.accent))).child(trows));
+            }
+        }
+        root
+    }
+}

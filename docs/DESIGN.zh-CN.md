@@ -1,0 +1,99 @@
+# atw 设计说明
+
+## 1. 产品定位
+
+atw（Astock Trading Workbench）是面向中国 A 股市场的原生桌面投研终端（Rust + GPUI），整合行情、专业 K 线、选股、信号预警、量化研究、智能体、深度研究、复盘、持仓风险与 AI 分析。
+
+设计原则：
+
+- **数据真实**：行情与财务来自公开接口，不生成或回退到演示数据；测试夹具仅编译进 `#[cfg(test)]`。
+- **SOLID / KISS**：按能力拆数据源，领域引擎不依赖 UI；页面只做展示与交互，工作流通过 `workflows` 统一编排；无 Python、Node 或外部数据库服务依赖，行情历史持久化使用内置 SQLite（`rusqlite` bundled）。
+- **界面克制**：靠布局与数据层级传达信息，不堆叠解释性文案与来源项目说明。
+- **盘中实时、盘后复用**：交易时段短 TTL 拉新，非交易时段长 TTL；全市场历史日 K 持久化到 SQLite 并供图表、选股、因子、回测与 RL 共用。
+
+## 2. 架构
+
+```
+GPUI 界面（12 页 / 统一 Theme / 图表组件）
+        │  只调用 atw 应用状态与后台任务
+workflows.rs  ← UI / 本地 REST / MCP 共用编排
+        │
+screener · backtest · factor_lab · rl · agents · research · ai · review · portfolio · signal · decision · alert
+        │  纯函数 / 本地持久化
+MarketService（providers/service.rs）
+        │  内存 TTL + SQLite 历史库 + 上下文构建
+        │
+MarketDb（db.rs）rusqlite / SQLite WAL / 事务 + 预编译语句
+        ├─ bars / bar_series：日周月 K 线（OHLCV、成交额、换手率、涨跌幅、振幅、量比）
+        ├─ cache_entries：F10 / 全市场快照等持久缓存
+        └─ sync_meta：历史同步状态与保留天数
+DataHub（providers/mod.rs）8 条能力链
+  quote / kline / intraday / market / boards / flow / news / fundamentals
+        ├─ TencentProvider：实时行情与五档、K线/分时备选、资金流、全市场榜单备选
+        └─ EastmoneyProvider：K线、分时、全市场快照、涨停四池、板块、龙虎榜、F10、新闻/公告/研报
+```
+
+- **OCP/LSP**：新增数据源实现 `MarketDataProvider`，未支持能力返回默认错误，加入对应能力链即可；主备源可互换。
+- **SRP**：页面、状态、图表、数据源、缓存、引擎、工作流分层清晰。
+- **失败策略**：能力链 8 秒熔断，传输层最多 3 次退避重试；失败返回明确错误，界面可重试；历史行情与 F10/快照在有 SQLite 缓存时允许只读回退到真实缓存。
+
+## 3. 数据源
+
+| 能力 | 主源 | 备选 |
+|---|---|---|
+| 实时行情/五档 | 腾讯 `qt.gtimg.cn`（现价、买卖五档、均价、量比、涨跌停） | 东财 `push2 ulist.np` |
+| 日/周/月 K 线 | 东财 `push2his kline`（前复权，640 根） | 腾讯 `newfqkline` |
+| 分时 | 东财 `trends2` | 腾讯 `minute/query` |
+| 全市场快照 | 东财选股列表 `dataapi/xuangu/list`（500 条/页，约 5513 只） | 东财 clist 分页 / 腾讯榜单 |
+| 涨停四池 | 东财 `push2ex`（涨停/炸板/跌停/昨日涨停） + 同花顺涨停原因/连板 | — |
+| 板块/题材 | 东财 clist（行业/概念/资金/龙头） | 腾讯申万行业/概念 |
+| 个股资金流 | 腾讯 `hsfundtab`（含当日实时分单） | 东财 `fflow/daykline` |
+| 龙虎榜 | 东财 `RPT_DAILYBILLBOARD_DETAILSNEW` | — |
+| 快讯/新闻/公告/研报 | 东财 `getFastNewsList`、`search-api-web`、`np-anotice`、`reportapi` | 财联社电报（快讯） |
+| F10 | 东财 `ORG_BASICINFO`、财务主指标、单季、杜邦、现金流、分红、十大流通股东、题材、解禁 | — |
+
+财务口径：TTM 由季度单季滚动求和；股息率按近 365 天除权分红；一致预期取研报 EPS 预测均值；控制人持股缺失时以第一大流通股东比例补齐。
+
+## 4. 分层存储与 SQLite 历史行情数据库
+
+1. **内存 TTL**：行情盘中 2 秒 / 盘后 30 秒；分时 10 秒 / 300 秒；K 线 45 秒 / 6 小时；全市场快照 120 秒；板块 60 秒；新闻 90 秒；F10 6 小时；研报 30 分钟；龙虎榜 5 分钟。
+2. **持久化架构**：`data/atw.db`（SQLite，WAL、`synchronous=NORMAL`、10 秒 busy timeout）。所有 K 线写入走事务与预编译 UPSERT，按 `(symbol, period, trade_date)` 幂等覆盖；读走主键或 `(period, trade_date)` 索引，无 JSON 文件缓存。
+3. **`bars` 字段**：`open/high/low/close`、`volume`、`amount`、`turnover`、`change_pct`、`amplitude`、`volume_ratio`、`source`、`updated_at`。日量比 = 当日成交量 / 前 5 日均量；振幅 = (最高-最低)/昨收 × 100；腾讯 K 线解析补上换手率与成交额。
+4. **全市场历史同步**：`sync_history(days, force)` 默认保留 365 个自然日（可在设置中改 30–3650 天），12 线程拉取全市场约 5500 只股票的日线，按截止日过滤后逐只 upsert，完成后按保留窗口清理日线旧数据并记录同步元信息；周/月线数据量小，保留全部可得历史；同日同天数自动跳过。
+5. **单只 K 线读取**：先内存 TTL，再检查 `bar_series` 更新时间与根数，TTL 内直接读库；过期或缺失时从主备源拉 640 根，与库内旧历史按日期合并后 upsert；网络失败时以 SQLite 真实历史只读回退。图表、指标、信号、因子、回测、RL 共用此路径。
+6. **数据库回测/离线**：数据集 `MarketService::dataset` 通过 `kline` 读取 SQLite 历史日 K，F10 持久缓存也存入 `cache_entries`；F10/全市场快照网络失败时可回退到数据库中的最近真实快照，不生成合成数据。
+7. **旧数据迁移**：首次启动/同步时读取旧版 `cache/all_a_month_*.json` 导入 `bars`，成功后删除旧 JSON 缓存；发布包预置 `data/atw.db`。
+8. **盘中刷新**：行情与个股页按 `refresh_secs` 自动刷新；个股页只做行情/日K/分时/指标/信号轻量刷新，不打断当前标签和 AI 结果。
+
+## 5. K 线图表
+
+`crates/app/src/chart.rs` 使用 GPUI Canvas 绘制：
+
+- 三窗格：主图（蜡烛 + MA5/10/20/60）、成交量、可选副图（MACD / KDJ / RSI / VOL）。
+- 坐标轴：右侧 5 档价格刻度、底部 5 档日期刻度、收盘价标签；主图/副图最小最大值标注。
+- 交互：周期（日/周/月）、区间（30/60/120/250/500 根）、副图切换；鼠标移动显示垂直/水平十字线、日期标签，顶部数据条显示对应日开高低收、涨跌幅、成交量/额与 MA 值。
+- 鼠标位置通过绘制期写入的 `KlineGeom`（原点和绘图区宽、可视图数量）映射到 K 线索引，不依赖额外布局测量。
+
+## 6. 策略与研究引擎
+
+- **选股**：全市场快照硬过滤 → 真实 K 线技术过滤（80 候选并行）→ F10 基本面（30 候选）→ 9 因子全市场百分位 → 风险惩罚与行业集中度惩罚。AI 精选对前 15 名打分，`final = screen×0.6 + llm×0.4 − 风险惩罚`。
+- **回测**：数据集优先读取 SQLite 历史日 K（每只最多 640 根，按保留天数同步，可按需扩展）与数据库中缓存的 F10；T+1、整手、佣金/印花税/滑点、涨跌停限制；标的池按流通市值分四档轮动取流动性最好标的；输出净值、基准、回撤、交易明细、未成交记录、月度收益。
+- **因子实验室**：65 因子由真实 K 线与 F10 实算，缺失字段标注“缺失”。
+- **RL**：真实历史数据、5 维量价特征、softmax 权重动作、REINFORCE + 移动基线。
+- **多智能体**：7 分析师并行（DeepSeek 或规则回退）→ 质量门禁 → 多空辩论 → 风控 → 经理/交易员 → 组合经理；记录决策并按真实 5 日收益/沪深300超额结算。
+- **深度研究**：六阶段；证据台账带来源/期间/可信层级/FNV 校验和；计算记录带公式/输入/状态并校验；冲突缺口显式披露；报告 JSON/Markdown 归档。
+- **复盘**：真实四池与情绪分；连板天梯、板块轮动、龙虎榜、快讯、交易日志与明日验证。
+- **持仓**：移动平均成本回放；真实行情/F10 行业；TWR/XIRR、波动、回撤、VaR/ES（历史模拟）、风险贡献、相关性、参数化压力测试。
+
+## 7. DeepSeek 集成
+
+- OpenAI 兼容 `/chat/completions`，默认 `deepseek-flash`；配置存本机 `data/settings.json` 或环境变量 `DEEPSEEK_API_KEY`；不写入源码与发布包。
+- 适用：多智能体角色、辩论与裁决；深度研究阶段摘要/综合判断；AI 问答；问财解析与选股重排；复盘/持仓/个股点评；连接测试。
+- 失败不影响规则路径：自动回退到真实数据规则结论，错误显式记录。
+
+## 8. 存储与接口
+
+- `data/`：`settings.json`、`ledger.json`、`journal.json`、`decisions.json`、`alerts.json`、`alert_events.json`、`chat.json`、`research/`、`reports/`、`atw.db`、`local-api.json`；旧版 `cache/*.json` 自动迁移后清理。
+- SQLite 主表：`bars`、`bar_series`、`cache_entries`、`sync_meta`；依赖 `rusqlite = 0.32 (bundled)`，无需外部 SQLite 安装。
+- 本地 REST/MCP 只监听 `127.0.0.1`，Bearer / X-API-Key 鉴权，只读 43 工具；与 UI 共用 `workflows`。
+- 单元测试：44 项，覆盖指标、19 路信号、策略、回测、RL、因子、智能体、研究、组合、存储、接口解析、SQLite K 线读写/缓存/清理等。

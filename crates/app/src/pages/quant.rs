@@ -1,0 +1,230 @@
+//! 量化工坊：真实历史回测（41 策略）、65 因子真实计算实验室、分析技能目录、真实数据 RL 实验。
+
+use crate::state::{AtwApp, Page, QuantTab};
+use crate::widgets::*;
+use gpui::prelude::*;
+use gpui::{div, px, rgb, ClickEvent, Context, Div, FontWeight};
+use atw_core::backtest::{strategy_by_id, strategy_catalog};
+use atw_core::catalog::factor_catalog;
+use atw_core::util::{money, pct};
+
+impl AtwApp {
+    pub fn page_quant(&mut self, cx: &mut Context<Self>) -> Div {
+        let t = self.theme();
+        let tab = self.quant.tab.unwrap_or(QuantTab::Backtest);
+        let mut root = div().flex().flex_col().gap(px(14.)).w_full();
+        let mut tabs = tab_bar(t);
+        tabs = tabs
+            .child(tab_btn(t, "q-tab-backtest", "策略回测", tab == QuantTab::Backtest).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.quant.tab = Some(QuantTab::Backtest); cx.notify(); })))
+            .child(tab_btn(t, "q-tab-strategies", "策略库 41", tab == QuantTab::Strategies).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.quant.tab = Some(QuantTab::Strategies); cx.notify(); })))
+            .child(tab_btn(t, "q-tab-factors", "因子 65", tab == QuantTab::Factors).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.quant.tab = Some(QuantTab::Factors); cx.notify(); })))
+            .child(tab_btn(t, "q-tab-rl", "RL 实验", tab == QuantTab::Rl).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.quant.tab = Some(QuantTab::Rl); cx.notify(); })));
+        root = root.child(page_title(t, "量化工坊", "", Some(tabs)));
+        match tab {
+            QuantTab::Backtest => root = root.child(self.quant_backtest(cx)),
+            QuantTab::Strategies => root = root.child(self.quant_strategies(cx)),
+            QuantTab::Factors => root = root.child(self.quant_factors(cx)),
+            QuantTab::Rl => root = root.child(self.quant_rl(cx)),
+        }
+        root
+    }
+
+    fn quant_backtest(&mut self, cx: &mut Context<Self>) -> Div {
+        let t = self.theme();
+        let current = strategy_by_id(&self.quant.strategy);
+        let mut data_seg = seg_group(t);
+        data_seg = data_seg
+            .child(seg_btn(t, "q-data-liquid", "流动性池", !self.quant.use_watchlist).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.quant.use_watchlist = false; cx.notify(); })))
+            .child(seg_btn(t, "q-data-watch", "仅自选", self.quant.use_watchlist).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.quant.use_watchlist = true; cx.notify(); })));
+        let mut liq_seg = seg_group(t);
+        liq_seg = liq_seg
+            .child(seg_btn(t, "q-liq-8", "8只", self.quant.liquid_count == 8).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.quant.liquid_count = 8; cx.notify(); })))
+            .child(seg_btn(t, "q-liq-12", "12只", self.quant.liquid_count == 12).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.quant.liquid_count = 12; cx.notify(); })))
+            .child(seg_btn(t, "q-liq-20", "20只", self.quant.liquid_count == 20).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.quant.liquid_count = 20; cx.notify(); })));
+        let mut factor_tags = div().flex().flex_row().gap(px(4.)).flex_wrap();
+        for (f, asc) in &current.ranks {
+            factor_tags = factor_tags.child(tag(t, format!("{}{}", f.label(), if *asc { " ↑" } else { " ↓" }), t.accent));
+        }
+        let controls = card(t)
+            .child(section_header(t, "回测参数", None).child(tag(t, current.id.to_uppercase(), t.accent)))
+            .child(div().flex().flex_row().items_end().gap(px(8.)).flex_wrap().w_full()
+                .child(div().w(px(150.)).child(field(t, "策略 ID", self.strategy_input.clone())))
+                .child(div().flex().flex_col().gap(px(4.)).child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child("股票池")).child(data_seg))
+                .child(div().flex().flex_col().gap(px(4.)).child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child("流动性池数量")).child(liq_seg))
+                .child(btn(t, "q-run", if self.quant.running { "回测中…" } else { "运行回测" }, true, self.quant.running).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.run_backtest(cx)))))
+            .child(
+                div().flex().flex_row().items_center().gap(px(6.)).flex_wrap().w_full()
+                    .child(div().text_size(px(12.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(format!("{} · {}", current.name, current.category)))
+                    .child(tag(t, format!("调仓 {} 日", current.rebalance_days), t.muted))
+                    .child(tag(t, format!("持仓 {} 只", current.hold_n), t.muted))
+                    .child(factor_tags),
+            )
+            .child(div().text_size(px(11.)).text_color(rgb(t.muted)).child(current.description));
+        let mut out = div().flex().flex_col().gap(px(14.)).w_full().child(controls);
+        if let Some(e) = &self.quant.error {
+            return out.child(banner(t, &format!("回测失败：{e}"), t.up));
+        }
+        if self.quant.running && self.quant.report.is_none() {
+            return out.child(card(t).child(empty_state(t, "正在并行抓取真实K线/F10并运行回测（首次需要数秒）…")));
+        }
+        let Some(rep) = self.quant.report.clone() else {
+            return out.child(card(t).child(empty_state(t, "点击“运行回测”，将使用真实行情与真实财报")));
+        };
+        let m = &rep.metrics;
+        let stats = card(t)
+            .child(section_header(t, &format!("{} · {} → {}", rep.strategy_name, rep.start, rep.end), None).child(tag(t, format!("{} 笔交易", m.trade_count), t.muted)))
+            .child(div().flex().flex_row().gap(px(6.)).flex_wrap().w_full()
+                .child(stat(t, "总收益", pct(m.total_return * 100.0), None, Some(t.change_color(m.total_return))))
+                .child(stat(t, "年化收益", pct(m.annual_return * 100.0), None, Some(t.change_color(m.annual_return))))
+                .child(stat(t, "最大回撤", format!("{:.2}%", m.max_drawdown * 100.0), None, Some(t.down)))
+                .child(stat(t, "Sharpe", format!("{:.2}", m.sharpe), None, None))
+                .child(stat(t, "Sortino", format!("{:.2}", m.sortino), None, None))
+                .child(stat(t, "Calmar", format!("{:.2}", m.calmar), None, None))
+                .child(stat(t, "基准收益", pct(m.benchmark_return * 100.0), Some("股票池等权".into()), Some(t.change_color(m.benchmark_return))))
+                .child(stat(t, "胜率", format!("{:.1}%", m.win_rate), Some(format!("盈亏比 {:.2}", m.profit_factor)), None))
+                .child(stat(t, "费用", format!("{:.0}", m.fees), Some(format!("单日 {:+.2}% / {:+.2}%", m.best_day * 100.0, m.worst_day * 100.0)), None)));
+        let nav: Vec<f64> = rep.curve.iter().map(|p| p.nav / rep.initial_cash).collect();
+        let bench: Vec<f64> = rep.curve.iter().map(|p| p.benchmark / rep.initial_cash).collect();
+        let dd: Vec<f64> = rep.curve.iter().map(|p| p.drawdown * 100.0).collect();
+        let curve_card = card(t)
+            .child(section_header(t, "净值曲线", None).child(legend(t, &[("策略", t.accent), ("基准", t.muted)])))
+            .child(line_chart(t, vec![(nav, t.accent), (bench, t.muted)], 220.0))
+            .child(div().mt(px(4.)).child(section_header(t, "回撤 %", None).child(legend(t, &[("Drawdown", t.down)]))))
+            .child(line_chart(t, vec![(dd, t.down)], 100.0));
+        let mut trade_rows = div().flex().flex_col().gap(px(1.)).w_full();
+        trade_rows = trade_rows.child(table_header(t, &[("日期", 84.0, false), ("股票", 110.0, false), ("方向", 48.0, false), ("价格", 64.0, false), ("数量", 60.0, false), ("金额", 80.0, false), ("费用", 52.0, false), ("盈亏", 76.0, false), ("原因", 0.0, true)]));
+        for (i, tr) in rep.trades.iter().rev().take(18).enumerate() {
+            let cells = vec![
+                Cell::w(&tr.date, 84.), Cell::w(&tr.name, 110.), Cell::w(&tr.side, 48.).color(if tr.side == "买入" { t.up } else { t.down }),
+                Cell::w(format!("{:.2}", tr.price), 64.), Cell::w(format!("{:.0}", tr.qty), 60.), Cell::w(money(tr.amount), 80.), Cell::w(format!("{:.1}", tr.fee), 52.),
+                Cell::w(tr.pnl.map(|p| format!("{:+.0}", p)).unwrap_or_else(|| "--".into()), 76.).color(tr.pnl.map(|p| if p >= 0.0 { t.up } else { t.down }).unwrap_or(t.muted)),
+                Cell::flex(&tr.reason),
+            ];
+            trade_rows = trade_rows.child(table_row(t, &cells, i % 2 == 1));
+        }
+        let mut pos_row = div().flex().flex_row().gap(px(6.)).flex_wrap().w_full();
+        if rep.positions.is_empty() { pos_row = pos_row.child(div().text_size(px(12.)).text_color(rgb(t.muted)).child("期末空仓")); }
+        for (sym, name, qty, value) in &rep.positions { pos_row = pos_row.child(tag(t, &format!("{} {} ×{:.0} ≈ {}", sym, name, qty, money(*value)), t.accent)); }
+        let mut monthly = div().flex().flex_row().gap(px(6.)).flex_wrap().w_full();
+        for (m, ret) in &rep.monthly {
+            monthly = monthly.child(
+                div().flex().flex_col().gap(px(1.)).w(px(92.)).px(px(8.)).py(px(5.)).rounded(px(7.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border_soft))
+                    .child(div().text_size(px(10.)).text_color(rgb(t.muted)).child(m.clone()))
+                    .child(div().text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.change_color(*ret))).child(format!("{:+.2}%", ret))),
+            );
+        }
+        let mut warn_box = div().flex().flex_col().gap(px(2.)).w_full();
+        for w in &rep.warnings { warn_box = warn_box.child(div().text_size(px(11.)).text_color(rgb(t.muted)).child(format!("· {}", w))); }
+        for u in rep.unfilled.iter().take(8) { warn_box = warn_box.child(div().text_size(px(11.)).text_color(rgb(t.warn)).child(format!("· {}", u))); }
+        let mut pos_card = card(t).child(section_header(t, "期末持仓", None).child(tag(t, format!("{} 只", rep.positions.len()), t.accent))).child(pos_row);
+        if !rep.monthly.is_empty() { pos_card = pos_card.child(divider(t)).child(section_header(t, "月度收益", None)).child(monthly); }
+        if !rep.warnings.is_empty() || !rep.unfilled.is_empty() { pos_card = pos_card.child(divider(t)).child(warn_box); }
+        out = out.child(stats).child(curve_card).child(pos_card)
+            .child(card(t).child(section_header(t, "交易明细", None).child(tag(t, format!("最近 18 / 共 {} 笔", rep.trades.len()), t.muted))).child(trade_rows));
+        out
+    }
+
+    fn quant_strategies(&mut self, cx: &mut Context<Self>) -> Div {
+        let t = self.theme();
+        let catalog = strategy_catalog();
+        let mut rows = div().flex().flex_col().gap(px(1.)).w_full();
+        rows = rows.child(table_header(t, &[("ID", 48.0, false), ("名称", 150.0, false), ("分类", 70.0, false), ("调仓/持仓", 76.0, false), ("排名因子", 0.0, true), ("过滤", 90.0, false), ("", 90.0, false)]));
+        for (i, st) in catalog.iter().enumerate() {
+            let id = st.id.clone();
+            let ranks = st.ranks.iter().map(|(f, asc)| format!("{}{}", f.label(), if *asc { "↑" } else { "↓" })).collect::<Vec<_>>().join(" + ");
+            let filters = if st.filters.is_empty() { "无".to_string() } else { format!("{} 条", st.filters.len()) };
+            let cells = vec![
+                Cell::w(st.id.to_uppercase(), 48.).bold(), Cell::w(&st.name, 150.), Cell::w(&st.category, 70.).color(t.accent),
+                Cell::w(format!("{}日 / {}只", st.rebalance_days, st.hold_n), 76.), Cell::flex(&ranks), Cell::w(filters, 90.),
+                Cell::w("运行回测 →", 90.).color(t.accent),
+            ];
+            rows = rows.child(table_row_clickable(t, eid(format!("st-{}", st.id)), &cells, i % 2 == 1).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                this.quant.strategy = id.clone();
+                this.strategy_input.update(cx, |inp, cx| inp.set_text(id.clone(), cx));
+                this.quant.tab = Some(QuantTab::Backtest);
+                this.run_backtest(cx);
+                this.navigate(Page::Quant, cx);
+            })));
+        }
+        div().flex().flex_col().gap(px(14.)).w_full()
+            .child(card(t).child(section_header(t, "策略目录 41", None)).child(rows))
+    }
+
+    fn quant_factors(&mut self, cx: &mut Context<Self>) -> Div {
+        let t = self.theme();
+        let mut root = div().flex().flex_col().gap(px(14.)).w_full();
+        // 因子实验室（真实计算）
+        let lab_head = div().flex().flex_row().items_end().gap(px(8.)).flex_wrap().w_full()
+            .child(field(t, "股票代码", self.factor_input.clone()))
+            .child(btn(t, "factor-run", if self.quant.factor_loading { "计算中…" } else { "计算 65 因子" }, true, self.quant.factor_loading).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.load_factors(cx))));
+        let mut lab = div().flex().flex_col().gap(px(8.)).w_full().child(lab_head);
+        if let Some(e) = &self.quant.factor_error { lab = lab.child(banner(t, &format!("因子计算失败：{e}"), t.warn)); }
+        if self.quant.factor_rows.is_empty() {
+            lab = lab.child(empty_state(t, if self.quant.factor_loading { "计算中…" } else { "输入代码计算因子" }));
+        } else {
+            let mut grid = div().flex().flex_row().gap(px(6.)).flex_wrap().w_full();
+            for (i, row) in self.quant.factor_rows.iter().enumerate() {
+                let color = t.palette()[i % 6];
+                grid = grid.child(
+                    div().flex().flex_col().gap(px(3.)).w(px(150.)).p(px(8.)).rounded(px(8.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border))
+                        .child(div().flex().flex_row().items_center().justify_between().child(div().text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(row.name.clone())).child(tag(t, &row.category, color)))
+                        .child(div().text_size(px(14.)).font_weight(FontWeight::BOLD).text_color(rgb(if row.display == "缺失" { t.muted } else { t.accent_text })).child(row.display.clone())),
+                );
+            }
+            lab = lab.child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(format!("{} · 65 因子", self.quant.factor_symbol))).child(grid);
+        }
+        root = root.child(card(t).child(section_header(t, "因子实算（65）", None)).child(lab));
+
+        // 因子目录
+        let factors = factor_catalog();
+        let mut tiles = div().flex().flex_row().gap(px(6.)).flex_wrap().w_full();
+        for (i, (name, cat, _desc)) in factors.iter().enumerate() {
+            let color = t.palette()[i % 6];
+            tiles = tiles.child(
+                div().flex().flex_row().items_center().justify_between().gap(px(6.)).w(px(158.)).p(px(8.)).rounded(px(8.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border))
+                    .child(div().text_size(px(11.5)).font_weight(FontWeight::MEDIUM).text_color(rgb(t.text)).child(name.clone()))
+                    .child(tag(t, cat, color)),
+            );
+        }
+        root = root.child(card(t).child(section_header(t, "因子目录", None)).child(tiles));
+
+        root
+    }
+
+    fn quant_rl(&mut self, cx: &mut Context<Self>) -> Div {
+        let t = self.theme();
+        let mut root = div().flex().flex_col().gap(px(14.)).w_full();
+        let controls = card(t)
+            .child(section_header(t, "强化学习实验", None))
+            .child(div().flex().flex_row().items_center().gap(px(6.)).flex_wrap()
+                .child(chip_btn(t, "rl-mode-w", "仅自选股", self.quant.use_watchlist).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.quant.use_watchlist = true; cx.notify(); })))
+                .child(chip_btn(t, "rl-mode-l", "全市场流动性前6 + 自选", !self.quant.use_watchlist).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.quant.use_watchlist = false; cx.notify(); })))
+                .child(chip_btn(t, "rl-ep-20", "20 轮", self.quant.episodes == 20).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.quant.episodes = 20; cx.notify(); })))
+                .child(chip_btn(t, "rl-ep-50", "50 轮", self.quant.episodes == 50).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.quant.episodes = 50; cx.notify(); })))
+                .child(chip_btn(t, "rl-ep-100", "100 轮", self.quant.episodes == 100).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.quant.episodes = 100; cx.notify(); })))
+                .child(btn(t, "rl-run", if self.quant.rl_running { "训练中…" } else { "运行 RL 实验" }, true, self.quant.rl_running).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.run_rl(cx)))));
+        root = root.child(controls);
+        if let Some(e) = &self.quant.rl_error { return root.child(banner(t, &format!("RL 实验失败：{e}"), t.up)); }
+        if self.quant.rl_running && self.quant.rl.is_none() { return root.child(card(t).child(empty_state(t, "训练中…"))); }
+        let Some(rep) = self.quant.rl.clone() else { return root.child(card(t).child(empty_state(t, "选择参数后运行"))); };
+        let m = &rep.metrics;
+        let stats = card(t).child(section_header(t, "RL 评估结果", None))
+            .child(div().flex().flex_row().gap(px(8.)).flex_wrap().w_full()
+                .child(stat(t, "训练轮数", format!("{}", rep.episodes), None, None))
+                .child(stat(t, "评估总收益", pct(m.total_return * 100.0), None, Some(t.change_color(m.total_return))))
+                .child(stat(t, "年化收益", pct(m.annual_return * 100.0), None, Some(t.change_color(m.annual_return))))
+                .child(stat(t, "最大回撤", format!("{:.2}%", m.max_drawdown * 100.0), None, Some(t.down)))
+                .child(stat(t, "Sharpe", format!("{:.2}", m.sharpe), None, None))
+                .child(stat(t, "基准收益", pct(m.benchmark_return * 100.0), Some("等权基准".into()), None))
+                .child(stat(t, "胜率", format!("{:.1}%", m.win_rate), None, None))
+                .child(stat(t, "特征", rep.feature_names.join(" / "), None, None)));
+        let nav: Vec<f64> = rep.equity_curve.iter().map(|p| p.nav / 100.0).collect();
+        let bench: Vec<f64> = rep.equity_curve.iter().map(|p| p.benchmark / 100.0).collect();
+        let curve = card(t).child(section_header(t, "评估净值曲线", None))
+            .child(legend(t, &[("RL 策略", t.accent), ("等权基准", t.muted)]))
+            .child(line_chart(t, vec![(nav, t.accent), (bench, t.muted)], 200.0));
+        let train = card(t).child(section_header(t, "训练曲线（每轮累计收益 %）", None))
+            .child(line_chart(t, vec![(rep.train_curve.clone(), t.ma20)], 140.0));
+        root.child(stats).child(curve).child(train)
+    }
+}

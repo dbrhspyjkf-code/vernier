@@ -1,0 +1,16 @@
+[workspace]
+members = ["crates/core", "crates/app"]
+resolver = "2"
+
+[workspace.package]
+version = "0.3.0"
+edition = "2024"
+license = "MIT"
+
+[profile.release]
+opt-level = 2
+lto = "thin"
+strip = true
+# gpui 0.2.2 的 Windows 渲染器在 release 下默认用 fxc.exe 预编译 HLSL；
+# 开启 debug-assertions 后它会在运行时用系统 d3dcompiler 编译着色器，避免额外依赖 Windows SDK。
+debug-assertions = true

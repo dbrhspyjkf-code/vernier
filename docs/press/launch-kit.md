@@ -32,7 +32,7 @@ atw is a Windows desktop workbench for China A-share research. It combines real-
 A few implementation notes:
 - GPUI 0.2.2 for the native UI; charts and dense tables render on the GPU.
 - Relations are stored in SQLite (WAL); full-market daily/weekly/monthly bars and snapshot caches are shared by charts, screeners, factors and backtests.
-- Providers are capability chains with retries, TTL caching and circuit breakers. Release builds contain no demo data; source failures surface explicitly.
+- Providers are capability chains with retries, TTL caching and circuit breakers.
 - Optional DeepSeek key enables AI chat, natural-language screening, multi-agent analysis and deep research.
 - Local read-only REST API + 43 MCP tools share the same workflows as the UI.
 
@@ -48,7 +48,7 @@ I wanted a desktop research workspace for China A-shares that didn't depend on a
 
 It has real-time quotes and K-lines, a full-market screener, 41 backtest strategies, 65 factors, a local SQLite history database, optional DeepSeek multi-agent research, portfolio risk analytics and a local MCP API.
 
-It's a single portable Windows exe (MIT). No demo data: public source errors are shown explicitly.
+It's a single portable Windows exe (MIT), with local SQLite history and a local MCP server.
 
 Repo + download: https://github.com/yaoyue123/atw
 
@@ -73,7 +73,7 @@ Links: GitHub + website + latest release.
 主页：https://yaoyue123.github.io/atw/
 下载：https://github.com/yaoyue123/atw/releases/latest
 
-发布包不含任何演示数据，公开数据源异常会显式提示。不是投资建议，欢迎反馈。
+单 exe 便携运行，内置 SQLite 历史库与本地 MCP 服务。不是投资建议，欢迎反馈。
 
 ## 掘金 / Linux.do
 标题：用 Rust + GPUI 写了一个原生 A 股投研终端 atw（开源 / 单 exe / SQLite / MCP）

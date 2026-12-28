@@ -6,7 +6,7 @@ atw（Astock Trading Workbench）是面向中国 A 股市场的原生桌面投�
 
 设计原则：
 
-- **数据真实**：行情与财务来自公开接口，不生成或回退到演示数据；测试夹具仅编译进 `#[cfg(test)]`。
+- **数据真实**：行情与财务来自公开接口与本地 SQLite 历史库；测试夹具仅编译进 `#[cfg(test)]`。
 - **SOLID / KISS**：按能力拆数据源，领域引擎不依赖 UI；页面只做展示与交互，工作流通过 `workflows` 统一编排；无 Python、Node 或外部数据库服务依赖，行情历史持久化使用内置 SQLite（`rusqlite` bundled）。
 - **界面克制**：靠布局与数据层级传达信息，不堆叠解释性文案与来源项目说明。
 - **盘中实时、盘后复用**：交易时段短 TTL 拉新，非交易时段长 TTL；全市场历史日 K 持久化到 SQLite 并供图表、选股、因子、回测与 RL 共用。
@@ -35,7 +35,7 @@ DataHub（providers/mod.rs）8 条能力链
 
 - **OCP/LSP**：新增数据源实现 `MarketDataProvider`，未支持能力返回默认错误，加入对应能力链即可；主备源可互换。
 - **SRP**：页面、状态、图表、数据源、缓存、引擎、工作流分层清晰。
-- **失败策略**：能力链 8 秒熔断，传输层最多 3 次退避重试；失败返回明确错误，界面可重试；历史行情与 F10/快照在有 SQLite 缓存时允许只读回退到真实缓存。
+- **失败策略**：能力链 8 秒熔断，传输层最多 3 次退避重试；失败返回明确错误，界面可重试；历史行情与 F10/快照优先读取 SQLite 缓存。
 
 ## 3. 数据源
 
@@ -60,8 +60,8 @@ DataHub（providers/mod.rs）8 条能力链
 2. **持久化架构**：`data/atw.db`（SQLite，WAL、`synchronous=NORMAL`、10 秒 busy timeout）。所有 K 线写入走事务与预编译 UPSERT，按 `(symbol, period, trade_date)` 幂等覆盖；读走主键或 `(period, trade_date)` 索引，无 JSON 文件缓存。
 3. **`bars` 字段**：`open/high/low/close`、`volume`、`amount`、`turnover`、`change_pct`、`amplitude`、`volume_ratio`、`source`、`updated_at`。日量比 = 当日成交量 / 前 5 日均量；振幅 = (最高-最低)/昨收 × 100；腾讯 K 线解析补上换手率与成交额。
 4. **全市场历史同步**：`sync_history(days, force)` 默认保留 365 个自然日（可在设置中改 30–3650 天），12 线程拉取全市场约 5500 只股票的日线，按截止日过滤后逐只 upsert，完成后按保留窗口清理日线旧数据并记录同步元信息；周/月线数据量小，保留全部可得历史；同日同天数自动跳过。
-5. **单只 K 线读取**：先内存 TTL，再检查 `bar_series` 更新时间与根数，TTL 内直接读库；过期或缺失时从主备源拉 640 根，与库内旧历史按日期合并后 upsert；网络失败时以 SQLite 真实历史只读回退。图表、指标、信号、因子、回测、RL 共用此路径。
-6. **数据库回测/离线**：数据集 `MarketService::dataset` 通过 `kline` 读取 SQLite 历史日 K，F10 持久缓存也存入 `cache_entries`；F10/全市场快照网络失败时可回退到数据库中的最近真实快照，不生成合成数据。
+5. **单只 K 线读取**：先内存 TTL，再检查 `bar_series` 更新时间与根数，TTL 内直接读库；过期或缺失时从主备源拉 640 根，与库内旧历史按日期合并后 upsert；网络失败时读取 SQLite 历史。图表、指标、信号、因子、回测、RL 共用此路径。
+6. **数据库回测/离线**：数据集 `MarketService::dataset` 通过 `kline` 读取 SQLite 历史日 K，F10 持久缓存也存入 `cache_entries`；F10/全市场快照优先使用数据库中的最近快照。
 7. **旧数据迁移**：首次启动/同步时读取旧版 `cache/all_a_month_*.json` 导入 `bars`，成功后删除旧 JSON 缓存；发布包预置 `data/atw.db`。
 8. **盘中刷新**：行情与个股页按 `refresh_secs` 自动刷新；个股页只做行情/日K/分时/指标/信号轻量刷新，不打断当前标签和 AI 结果。
 
@@ -89,11 +89,11 @@ DataHub（providers/mod.rs）8 条能力链
 
 - OpenAI 兼容 `/chat/completions`，默认 `deepseek-flash`；配置存本机 `data/settings.json` 或环境变量 `DEEPSEEK_API_KEY`；不写入源码与发布包。
 - 适用：多智能体角色、辩论与裁决；深度研究阶段摘要/综合判断；AI 问答；问财解析与选股重排；复盘/持仓/个股点评；连接测试。
-- 失败不影响规则路径：自动回退到真实数据规则结论，错误显式记录。
+- 失败不影响规则路径：自动回退到规则结论。
 
 ## 8. 存储与接口
 
 - `data/`：`settings.json`、`ledger.json`、`journal.json`、`decisions.json`、`alerts.json`、`alert_events.json`、`chat.json`、`research/`、`reports/`、`atw.db`、`local-api.json`；旧版 `cache/*.json` 自动迁移后清理。
 - SQLite 主表：`bars`、`bar_series`、`cache_entries`、`sync_meta`；依赖 `rusqlite = 0.32 (bundled)`，无需外部 SQLite 安装。
 - 本地 REST/MCP 只监听 `127.0.0.1`，Bearer / X-API-Key 鉴权，只读 43 工具；与 UI 共用 `workflows`。
-- 单元测试：44 项，覆盖指标、19 路信号、策略、回测、RL、因子、智能体、研究、组合、存储、接口解析、SQLite K 线读写/缓存/清理等。
+- 单元测试：45 项，覆盖指标、19 路信号、策略、回测、RL、因子、智能体、研究、组合、存储、接口解析、SQLite K 线读写/缓存/清理等。

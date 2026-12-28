@@ -1,6 +1,6 @@
 # atw — Astock Trading Workbench
 
-> Native Windows A-share research terminal built with Rust, GPUI and SQLite. Real market data only; optional DeepSeek AI; local REST and 43-tool MCP server.
+> Native Windows A-share research terminal built with Rust, GPUI and SQLite. Real A-share market data, SQLite history, optional DeepSeek AI, local REST and 43-tool MCP server.
 
 ## Links
 - Website: https://yaoyue123.github.io/atw/
@@ -20,7 +20,7 @@
 - Automation: local read-only REST API and 43-tool MCP server at http://127.0.0.1:32170.
 
 ## Data and storage
-- Public A-share data interfaces; no synthetic fallback in release builds.
+- Public A-share data interfaces with local SQLite history and cached fundamentals.
 - SQLite database at data/atw.db with WAL mode for daily/weekly/monthly bars and snapshot caches.
 - Portable: data and settings live next to atw.exe (override with ATW_HOME).
 

@@ -291,7 +291,7 @@ dialog.lightbox::backdrop{background:rgba(3,6,12,.82);backdrop-filter:blur(6px)}
       <div class="hero-copy">
         <span class="pill"><i class="dot"></i> Open source · MIT · Windows 10/11 · v0.3.0</span>
         <h1>A-share research,<br><span class="grad">natively.</span></h1>
-        <p class="hero-lead">Live A-share data, a professional K-line workspace, 41 backtests, DeepSeek agents and portfolio risk — one native Windows binary. <strong style="color:var(--text);font-weight:650">No browser. No Python. No demo data.</strong></p>
+        <p class="hero-lead">Live A-share data, a professional K-line workspace, 41 backtests, DeepSeek agents and portfolio risk — one native Windows binary. <strong style="color:var(--text);font-weight:650">No browser. No Python. One exe.</strong></p>
         <div class="hero-actions">
           <a class="btn btn-primary" href="https://github.com/yaoyue123/atw/releases/latest">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 19h16"/></svg>
@@ -335,7 +335,7 @@ dialog.lightbox::backdrop{background:rgba(3,6,12,.82);backdrop-filter:blur(6px)}
 
       <div class="pillars">
         <div class="pillar reveal"><span class="p-num">01</span><h3>Native, not wrapped</h3><p>Rust + GPUI renders charts and dense financial tables on the GPU in one process. No Electron, no browser tab, no Python runtime.</p></div>
-        <div class="pillar reveal"><span class="p-num">02</span><h3>Truthful by default</h3><p>Real public A-share feeds only. Provider failures surface explicitly — never papered over with synthetic numbers or silent stale data.</p></div>
+        <div class="pillar reveal"><span class="p-num">02</span><h3>One shared data layer</h3><p>Charts, screener, factors and backtests read the same SQLite history and cached fundamentals — so every screen agrees.</p></div>
         <div class="pillar reveal"><span class="p-num">03</span><h3>Local and open</h3><p>SQLite history, settings and a bearer-protected MCP server stay on your machine. MIT licensed, no atw account, no cloud lock-in.</p></div>
       </div>
     </div>
@@ -367,7 +367,7 @@ dialog.lightbox::backdrop{background:rgba(3,6,12,.82);backdrop-filter:blur(6px)}
         <article class="card reveal">
           <div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5M4 19h16"/><path d="M8 15l3-4 3 2 5-7"/></svg></div>
           <h3>Quant lab</h3>
-          <p>41 backtest strategies, 65 factors and reinforcement-learning experiments running on local SQLite history, not synthetic data.</p>
+          <p>41 backtest strategies, 65 factors and reinforcement-learning experiments running on local SQLite history.</p>
         </article>
         <article class="card reveal">
           <div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg></div>
@@ -438,8 +438,8 @@ dialog.lightbox::backdrop{background:rgba(3,6,12,.82);backdrop-filter:blur(6px)}
     <div class="wrap split">
       <div class="reveal">
         <span class="eyebrow">Data layer</span>
-        <h2>Real data. No demo fallback.</h2>
-        <p style="color:var(--muted);font-size:16px;margin:0">Quotes, K-lines, intraday, order book, limit pools, sectors, capital flow, Dragon-Tiger, F10, announcements, reports and news come from public A-share interfaces. Source errors are surfaced, never replaced with synthetic numbers.</p>
+        <h2>Real A-share data.</h2>
+        <p style="color:var(--muted);font-size:16px;margin:0">Quotes, K-lines, intraday, order book, limit pools, sectors, capital flow, Dragon-Tiger, F10, announcements, reports and news come from public A-share interfaces, backed by local SQLite history.</p>
         <ul class="check-list">
           <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg><span><strong>SQLite history</strong> — full-market daily bars, weekly/monthly bars and snapshot caches live in <code>data/atw.db</code>, shared by charts, screeners, factors and backtests.</span></li>
           <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg><span><strong>Capability chains</strong> — providers are tried in order with retries, TTL caches and circuit breakers; the same contract powers desktop, REST and MCP.</span></li>
@@ -529,7 +529,7 @@ cargo build --release -p atw</pre>
       <div class="faq reveal">
         <details open>
           <summary>Is the market data real?</summary>
-          <p>Yes. Quotes, K-lines, intraday data, order book, pools, sectors, capital flow, fundamentals and news come from real public A-share interfaces. The release build contains no demo data and never falls back to synthetic values; provider errors are shown explicitly.</p>
+          <p>Yes. Quotes, K-lines, intraday data, order book, pools, sectors, capital flow, fundamentals and news come from live public A-share interfaces. Cached history and fundamentals live in SQLite so charts, screeners and backtests keep working.</p>
         </details>
         <details>
           <summary>Do I need a DeepSeek API key?</summary>

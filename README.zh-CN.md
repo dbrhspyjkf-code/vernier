@@ -11,6 +11,7 @@
 ![UI](https://img.shields.io/badge/UI-GPUI-0ea5e9)
 ![Storage](https://img.shields.io/badge/storage-SQLite-003B57)
 ![License](https://img.shields.io/badge/license-MIT-green)
+![Release](https://img.shields.io/github/v/release/yaoyue123/atw?color=6c5ce7)
 
 ## 概述
 

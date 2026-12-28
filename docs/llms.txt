@@ -1,0 +1,28 @@
+# atw — Astock Trading Workbench
+
+> Native Windows A-share research terminal built with Rust, GPUI and SQLite. Real market data only; optional DeepSeek AI; local REST and 43-tool MCP server.
+
+## Links
+- Website: https://yaoyue123.github.io/atw/
+- Repository: https://github.com/yaoyue123/atw
+- Releases: https://github.com/yaoyue123/atw/releases
+- README (English): https://github.com/yaoyue123/atw/blob/main/README.md
+- README (Chinese): https://github.com/yaoyue123/atw/blob/main/README.zh-CN.md
+- Design notes (Chinese): https://github.com/yaoyue123/atw/blob/main/docs/DESIGN.zh-CN.md
+
+## What it does
+- Market overview: indices, breadth, turnover, limit-up ladder, hot sectors, capital flow, Dragon-Tiger list, 7x24 news.
+- Stock workspace: daily/weekly/monthly K-lines, MA5/10/20/60, volume, MACD/KDJ/RSI, 19 technical indicators, intraday, 5-level order book, F10 fundamentals, announcements and broker reports.
+- Smart screener: 12 built-in strategies, full-market snapshot, technical and F10 filters, 9-factor scoring, AI re-ranking, natural-language screening.
+- Quant lab: 41 backtest strategies, 65 factors, reinforcement-learning experiments on local SQLite history.
+- AI: optional DeepSeek integration for multi-agent research, deep research reports, AI chat, screening and portfolio/review diagnosis.
+- Portfolio and review: trade replay, returns, drawdown, VaR/ES, stress tests, limit-up pools, sentiment cycle, sector rotation.
+- Automation: local read-only REST API and 43-tool MCP server at http://127.0.0.1:32170.
+
+## Data and storage
+- Public A-share data interfaces; no synthetic fallback in release builds.
+- SQLite database at data/atw.db with WAL mode for daily/weekly/monthly bars and snapshot caches.
+- Portable: data and settings live next to atw.exe (override with ATW_HOME).
+
+## Install
+Download atw-portable-win64.zip from GitHub Releases, extract and run atw.exe. Windows 10/11 x64. MIT License.

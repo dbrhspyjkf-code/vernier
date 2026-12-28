@@ -10,7 +10,7 @@
 <a href="https://github.com/yaoyue123/atw/releases/latest"><img src="https://img.shields.io/badge/Download-atw--portable--win64-2563eb?style=for-the-badge&logo=windows&logoColor=white" alt="下载 atw portable win64" height="40"></a>
 <a href="https://github.com/yaoyue123/atw"><img src="https://img.shields.io/github/stars/yaoyue123/atw?style=for-the-badge&logo=github&label=Star" alt="GitHub stars" height="40"></a>
 
-[English](README.md) · [核心功能](#核心功能) · [界面](#界面) · [快速开始](#快速开始) · [架构](#架构) · [本地-API--MCP](#本地-api--mcp) · [从源码构建](#从源码构建)
+[官网](https://yaoyue123.github.io/atw/) · [English](README.md) · [核心功能](#核心功能) · [界面](#界面) · [快速开始](#快速开始) · [架构](#架构) · [本地-API--MCP](#本地-api--mcp) · [从源码构建](#从源码构建)
 
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4)
 ![Rust](https://img.shields.io/badge/Rust-2024%20edition-orange)

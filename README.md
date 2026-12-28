@@ -10,7 +10,7 @@ Real-time A-share data · SQLite history · professional K-line workspace · scr
 <a href="https://github.com/yaoyue123/atw/releases/latest"><img src="https://img.shields.io/badge/Download-atw--portable--win64-2563eb?style=for-the-badge&logo=windows&logoColor=white" alt="Download atw portable win64" height="40"></a>
 <a href="https://github.com/yaoyue123/atw"><img src="https://img.shields.io/github/stars/yaoyue123/atw?style=for-the-badge&logo=github&label=Star" alt="GitHub stars" height="40"></a>
 
-[中文文档](README.zh-CN.md) · [Features](#features) · [Screenshots](#screenshots) · [Quick Start](#quick-start) · [Architecture](#architecture) · [API & MCP](#local-api--mcp) · [Build from Source](#build-from-source)
+[Website](https://yaoyue123.github.io/atw/) · [中文文档](README.zh-CN.md) · [Features](#features) · [Screenshots](#screenshots) · [Quick Start](#quick-start) · [Architecture](#architecture) · [API & MCP](#local-api--mcp) · [Build from Source](#build-from-source)
 
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4)
 ![Rust](https://img.shields.io/badge/Rust-2024%20edition-orange)

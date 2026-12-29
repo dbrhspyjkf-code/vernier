@@ -1,5 +1,6 @@
 //! 智能选股：12 个真实策略（全市场快照 → K线技术 → F10 → 9因子 → 风险/集中度）+ DeepSeek AI 精选重排。
 
+use crate::icons::Icon;
 use crate::state::{AtwApp, Page};
 use crate::widgets::*;
 use gpui::prelude::*;
@@ -12,6 +13,7 @@ impl AtwApp {
         let mut root = div().flex().flex_col().gap(px(14.)).w_full();
         let right = div().flex().flex_row().gap(px(6.)).flex_wrap()
             .child(chip_btn(t, "screen-view-toggle", if self.screen.compact { "紧凑视图" } else { "卡片视图" }, self.screen.compact).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.screen.compact = !this.screen.compact; cx.notify(); })))
+            .child(btn_icon(t, "screen-export", Icon::Download, "导出 CSV", false, self.screen.picks.is_empty()).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.export_screen_csv(cx))))
             .child(btn(t, "screen-ask", "问财选股", false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Ai, cx))))
             .child(btn(t, "screen-run", if self.screen.running && self.screen.last_label == "规则多因子" { "选股中…" } else { "运行选股" }, true, self.screen.running).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.run_screen(cx, false))))
             .child(btn(t, "screen-ai", if self.screen.running && self.screen.last_label == "AI 精选重排" { "AI 评审中…" } else { "AI 精选重排" }, false, self.screen.running).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.run_screen(cx, true))));
@@ -149,18 +151,22 @@ impl AtwApp {
                             .child(tag(t, format!("{:+.2}%", p.change_pct), t.change_color(p.change_pct)))
                             .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child(format!("规则 {:.1} − 风险扣 {:.1}{}", p.screen_score, p.risk_penalty, if p.llm_score > 0.0 { format!(" · AI {:.1}", p.llm_score) } else { String::new() })))),
                 );
+            let sym_watch = p.symbol.clone();
+            let in_watch = self.settings.watchlist.contains(&p.symbol);
             let scores = div().flex().flex_row().items_center().gap(px(8.)).flex_none()
-                .child(
-                    div().flex().flex_col().items_end().gap(px(1.))
-                        .child(div().text_size(px(22.)).font_weight(FontWeight::BOLD).text_color(rgb(t.accent)).child(format!("{:.1}", p.final_score)))
-                        .child(div().text_size(px(9.5)).text_color(rgb(t.muted)).child("最终分（扣风险后）")),
-                )
-                .child(btn(t, eid(format!("sc-open-{}", p.symbol)), "查看个股", false, false).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.open_stock(sym.clone(), cx))));
+                .child(ring_gauge(t, p.final_score, 56.0, t.accent, "最终分"))
+                .child(div().flex().flex_col().gap(px(4.))
+                    .child(chip_btn(t, eid(format!("sc-watch-{}", p.symbol)), if in_watch { "已自选" } else { "加自选" }, in_watch).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.toggle_watchlist(sym_watch.clone(), cx))))
+                    .child(btn(t, eid(format!("sc-open-{}", p.symbol)), "查看个股", false, false).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.open_stock(sym.clone(), cx)))));
+            let pairs = fs.as_pairs();
+            let radar = radar_chart(t, &pairs, 172.0);
             root = root.child(
                 card(t)
                     .child(div().flex().flex_row().justify_between().items_center().gap(px(10.)).flex_wrap().w_full().child(head).child(scores))
                     .child(div().text_size(px(11.5)).text_color(rgb(t.text)).child(format!("{} · {}", p.thesis, p.llm_thesis)))
-                    .child(factor_grid)
+                    .child(div().flex().flex_row().items_center().gap(px(10.)).flex_wrap().w_full()
+                        .child(radar)
+                        .child(div().flex().flex_col().gap(px(6.)).flex_1().min_w(px(360.)).child(factor_grid)))
                     .when(!p.risk_flags.is_empty() || !p.llm_risks.is_empty(), |d| d.child(flags)),
             );
         }

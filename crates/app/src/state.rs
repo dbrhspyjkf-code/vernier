@@ -7,7 +7,7 @@ use gpui::{
     ElementInputHandler, Entity, EntityInputHandler, EventEmitter, FocusHandle, Focusable, GlobalElementId, InspectorElementId,
     LayoutId, Pixels, ShapedLine, SharedString, Style, TextRun, UTF16Selection, Window,
 };
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
 pub mod atw_input {
@@ -174,6 +174,8 @@ pub struct DashboardData {
     pub total_amount: f64,
     pub updated_at: String,
     pub errors: Vec<String>,
+    pub index_sparks: Vec<Vec<f64>>,
+    pub watch_sparks: HashMap<String, Vec<f64>>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -202,6 +204,8 @@ pub struct DashboardState {
     pub data: Option<DashboardData>,
     pub loading: bool,
     pub error: Option<String>,
+    /// 自选股排序：(列, 是否升序)。None 表示默认顺序。
+    pub watch_sort: Option<(usize, bool)>,
 }
 
 pub struct StockState {
@@ -224,6 +228,8 @@ pub struct StockState {
     pub ai_comment: Option<String>,
     pub ai_loading: bool,
     pub ai_error: Option<String>,
+    pub ma_visible: [bool; 4],
+    pub chart_expanded: bool,
 }
 
 impl Default for StockState {
@@ -248,6 +254,8 @@ impl Default for StockState {
             ai_comment: None,
             ai_loading: false,
             ai_error: None,
+            ma_visible: [true, true, true, true],
+            chart_expanded: false,
         }
     }
 }
@@ -284,6 +292,7 @@ pub struct QuantState {
     pub factor_error: Option<String>,
     pub factor_symbol: String,
     pub show_all_trades: bool,
+    pub strategy_filter: String,
 }
 
 pub struct AgentsState {
@@ -992,6 +1001,7 @@ pub struct AtwApp {
     pub strategy_input: Entity<TextInput>,
     pub trade_csv_input: Entity<TextInput>,
     pub sensitivity: atw_core::signal::Sensitivity,
+    pub sidebar_collapsed: bool,
 }
 
 pub fn make_input(cx: &mut Context<AtwApp>, placeholder: &str, initial: &str, password: bool) -> Entity<TextInput> {

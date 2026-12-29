@@ -1,6 +1,7 @@
 //! 个股行情：交互式 K 线（周期/区间/副图/十字光标）、分时、五档、技术指标、资金筹码、财务、资讯、信号与决策。
 
 use crate::chart::{kline_chart, KlineSub};
+use crate::icons::{icon, Icon};
 use crate::state::AtwApp;
 use crate::state::*;
 use crate::widgets::*;
@@ -45,13 +46,15 @@ impl AtwApp {
         } else {
             div()
                 .flex().flex_row().items_center().gap(px(6.)).flex_wrap()
-                .child(div().w(px(118.)).child(self.stock_input.clone()))
-                .child(btn(t, "stock-load", "加载", true, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.on_load_stock_click(cx))))
-                .child(btn(t, "stock-watch", if in_watch { "移出自选" } else { "加入自选" }, false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                .child(icon(t, Icon::Search, 14.0, t.muted))
+                .child(div().w(px(132.)).child(self.stock_input.clone()))
+                .child(btn_icon(t, "stock-load", Icon::Search, "加载", true, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.on_load_stock_click(cx))))
+                .child(btn_icon(t, "stock-watch", Icon::Star, if in_watch { "移出自选" } else { "加入自选" }, false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                     let sym = this.stock.symbol.clone();
                     this.toggle_watchlist(sym, cx);
                 })))
-                .child(btn(t, "stock-ai", if self.stock.ai_loading { "AI 分析中…" } else { "AI 点评" }, false, self.stock.ai_loading).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.stock_ai_comment(cx))))
+                .child(btn_icon(t, "stock-alert", Icon::Bell, "预警", false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Signal, cx))))
+                .child(btn_icon(t, "stock-ai", Icon::Sparkles, if self.stock.ai_loading { "AI 分析中…" } else { "AI 点评" }, false, self.stock.ai_loading).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.stock_ai_comment(cx))))
         };
 
         let mut root = div().flex().flex_col().gap(px(10.)).w_full();
@@ -104,27 +107,26 @@ impl AtwApp {
         let color = t.change_color(q.change_pct);
 
         // 顶部报价
-        let stats: Vec<(String, String, Option<u32>)> = vec![
-            ("今开".into(), fmt(q.open, 2), None),
-            ("最高".into(), if q.high > 0.0 { fmt(q.high, 2) } else { "--".into() }, None),
-            ("最低".into(), if q.low > 0.0 { fmt(q.low, 2) } else { "--".into() }, None),
-            ("昨收".into(), if q.prev_close > 0.0 { fmt(q.prev_close, 2) } else { "--".into() }, None),
-            ("成交量".into(), money(q.volume), None),
-            ("成交额".into(), money(q.amount), None),
-            ("换手率".into(), format!("{:.2}%", q.turnover), None),
-            ("量比".into(), format!("{:.2}", q.volume_ratio), None),
-            ("PE".into(), if q.pe != 0.0 { fmt(q.pe, 2) } else { "--".into() }, None),
-            ("PB".into(), if q.pb != 0.0 { fmt(q.pb, 2) } else { "--".into() }, None),
-            ("总市值".into(), if q.market_cap > 0.0 { money(q.market_cap) } else { "--".into() }, None),
-            ("涨停 / 跌停".into(), if q.high_limit > 0.0 { format!("{:.2} / {:.2}", q.high_limit, q.low_limit) } else { "--".into() }, Some(t.up)),
+        // 6 格关键指标：每格两行键值，等宽对齐。
+        let stat_cells: Vec<[(&str, String, Option<u32>); 2]> = vec![
+            [("今开", fmt(q.open, 2), None), ("最高", if q.high > 0.0 { fmt(q.high, 2) } else { "--".into() }, None)],
+            [("最低", if q.low > 0.0 { fmt(q.low, 2) } else { "--".into() }, None), ("昨收", if q.prev_close > 0.0 { fmt(q.prev_close, 2) } else { "--".into() }, None)],
+            [("成交量", money(q.volume), None), ("成交额", money(q.amount), None)],
+            [("换手率", format!("{:.2}%", q.turnover), None), ("量比", format!("{:.2}", q.volume_ratio), None)],
+            [("PE", if q.pe != 0.0 { fmt(q.pe, 2) } else { "--".into() }, None), ("PB", if q.pb != 0.0 { fmt(q.pb, 2) } else { "--".into() }, None)],
+            [("总市值", if q.market_cap > 0.0 { money(q.market_cap) } else { "--".into() }, None), ("涨停/跌停", if q.high_limit > 0.0 { format!("{:.2}/{:.2}", q.high_limit, q.low_limit) } else { "--".into() }, Some(t.up))],
         ];
-        let mut head_stats = div().flex().flex_col().gap(px(6.)).w_full();
-        for chunk in stats.chunks(6) {
-            let mut row = div().flex().flex_row().gap(px(6.)).w_full();
-            for (k, v, c) in chunk {
-                row = row.child(quote_stat(t, k, v.clone(), *c));
+        let mut head_stats = div().flex().flex_row().gap(px(6.)).flex_wrap().w_full();
+        for cell in &stat_cells {
+            let mut col = div().flex().flex_col().gap(px(3.)).flex_1().min_w(px(142.)).px(px(9.)).py(px(6.)).rounded(px(6.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border_soft));
+            for (k, v, c) in cell {
+                col = col.child(
+                    div().flex().flex_row().items_center().justify_between().gap(px(6.))
+                        .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child(*k))
+                        .child(div().font_family("Consolas").text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(c.unwrap_or(t.text))).child(v.clone())),
+                );
             }
-            head_stats = head_stats.child(row);
+            head_stats = head_stats.child(col);
         }
         let head = card(t)
             .child(
@@ -153,11 +155,11 @@ impl AtwApp {
             .child(head_stats);
         root = root.child(head);
 
-        // 页签
-        let mut tab_row = tab_bar(t);
+        // 页签（下划线滑动样式）
+        let mut tab_row = underline_tabs(t);
         for tab in StockTab::ALL {
             let active = self.stock.tab == tab;
-            tab_row = tab_row.child(tab_btn(t, eid(format!("stock-tab-{:?}", tab)), tab.label(), active).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+            tab_row = tab_row.child(underline_tab(t, eid(format!("stock-tab-{:?}", tab)), tab.label(), active).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                 this.stock.tab = tab;
                 cx.notify();
             })));
@@ -246,10 +248,30 @@ impl AtwApp {
                         range,
                         self.stock.chart_hover,
                         self.stock.chart_geom.clone(),
-                        380.0,
+                        if self.stock.chart_expanded { 620.0 } else { 380.0 },
+                        self.stock.ma_visible,
                     ));
+                let mut ma_row = div().flex().flex_row().items_center().gap(px(4.)).flex_wrap().w_full();
+                for (i, (label, c)) in [("MA5", t.ma5), ("MA10", t.ma10), ("MA20", t.ma20), ("MA60", t.ma60)].into_iter().enumerate() {
+                    let vis = self.stock.ma_visible[i];
+                    ma_row = ma_row.child(
+                        div().id(eid(format!("ma-toggle-{i}"))).flex().flex_row().items_center().gap(px(4.)).px(px(6.)).py(px(2.)).rounded(px(5.))
+                            .cursor_pointer()
+                            .when(!vis, |d| d.opacity(0.4))
+                            .hover(move |s| s.bg(rgb(t.surface2)))
+                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| { this.stock.ma_visible[i] = !this.stock.ma_visible[i]; cx.notify(); }))
+                            .child(div().w(px(8.)).h(px(2.)).rounded(px(99.)).bg(rgb(c)))
+                            .child(div().font_family("Consolas").text_size(px(10.5)).text_color(rgb(c)).child(label)),
+                    );
+                }
+                ma_row = ma_row.child(div().flex_1())
+                    .child(chip_btn(t, "chart-expand", if self.stock.chart_expanded { "收起图表" } else { "展开图表" }, self.stock.chart_expanded).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.stock.chart_expanded = !this.stock.chart_expanded;
+                        cx.notify();
+                    })));
                 let kline_card = card(t)
                     .child(toolbar)
+                    .child(ma_row)
                     .child(info_row)
                     .child(chart_box);
 
@@ -320,44 +342,71 @@ impl AtwApp {
                 root = root.child(div().flex().flex_row().flex_wrap().gap(px(10.)).items_start().w_full().child(intra_card).child(ob_card));
             }
             StockTab::Indicators => {
-                let ma_grp = vec![
-                    ("MA5", fmt(ind.ma5, 2), None), ("MA10", fmt(ind.ma10, 2), None), ("MA20", fmt(ind.ma20, 2), None), ("MA60", fmt(ind.ma60, 2), None),
-                    ("EMA12", fmt(ind.ema12, 3), None), ("EMA26", fmt(ind.ema26, 3), None), ("TEMA", fmt(ind.tema, 2), None), ("BBI", fmt(ind.bbi, 2), None),
-                    ("VWAP", fmt(ind.vwap, 2), None), ("Supertrend", format!("{} {}", fmt(ind.supertrend, 2), if ind.supertrend_up { "多" } else { "空" }), Some(if ind.supertrend_up { t.up } else { t.down })),
-                ];
-                let mom_grp = vec![
-                    ("MACD DIF", fmt(ind.macd_dif, 3), Some(if ind.macd_dif >= 0.0 { t.up } else { t.down })),
-                    ("MACD DEA", fmt(ind.macd_dea, 3), Some(if ind.macd_dea >= 0.0 { t.up } else { t.down })),
-                    ("MACD 柱", fmt(ind.macd_hist, 3), Some(if ind.macd_hist >= 0.0 { t.up } else { t.down })),
-                    ("RSI6", fmt(ind.rsi6, 1), Some(if ind.rsi6 >= 70.0 { t.up } else if ind.rsi6 <= 30.0 { t.down } else { t.text })),
-                    ("RSI14", fmt(ind.rsi14, 1), Some(if ind.rsi14 >= 70.0 { t.up } else if ind.rsi14 <= 30.0 { t.down } else { t.text })),
-                    ("KDJ K", fmt(ind.kdj_k, 1), None), ("KDJ D", fmt(ind.kdj_d, 1), None),
-                    ("KDJ J", fmt(ind.kdj_j, 1), Some(if ind.kdj_j >= 100.0 { t.up } else if ind.kdj_j <= 0.0 { t.down } else { t.text })),
-                    ("CCI14", fmt(ind.cci14, 1), None), ("MFI14", fmt(ind.mfi14, 1), None),
-                    ("SMI", fmt(ind.smi, 1), None), ("ADX14", fmt(ind.adx14, 1), None), ("TRIX", fmt(ind.trix, 3), None),
-                ];
-                let vol_grp = vec![
-                    ("BIAS5", format!("{:.2}%", ind.bias5), None), ("BIAS10", format!("{:.2}%", ind.bias10), None), ("BIAS20", format!("{:.2}%", ind.bias20), None),
-                    ("BOLL 上", fmt(ind.boll_upper, 2), None), ("BOLL 中", fmt(ind.boll_mid, 2), None), ("BOLL 下", fmt(ind.boll_lower, 2), None),
-                    ("ATR14", fmt(ind.atr14, 2), None), ("CMF20", fmt(ind.cmf20, 3), None), ("量比(5日)", fmt(ind.volume_ratio5, 2), None),
-                ];
-                let tile = |k: &str, v: String, c: Option<u32>| -> Div {
-                    div().flex().flex_col().gap(px(2.)).w(px(126.)).p(px(9.)).rounded(px(9.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border_soft))
-                        .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child(k.to_string()))
-                        .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(c.unwrap_or(t.text))).child(v))
+                let price = q.price;
+                let bull = |ok: bool| -> Option<(&'static str, u32)> { Some(if ok { ("多", t.up) } else { ("空", t.down) }) };
+                let osc = |v: f64, lo: f64, hi: f64| -> Option<(&'static str, u32)> {
+                    if v >= hi { Some(("超买", t.up)) } else if v <= lo { Some(("超卖", t.down)) } else { Some(("中性", t.muted)) }
                 };
-                let group_card = |title: &str, items: Vec<(&str, String, Option<u32>)>, tag_color: u32, cx: &mut Context<Self>| -> Div {
-                    let _ = cx;
+                let sign = |v: f64| -> Option<(&'static str, u32)> { Some(if v >= 0.0 { ("多", t.up) } else { ("空", t.down) }) };
+                let ma_grp: Vec<(&str, String, Option<u32>, Option<(&str, u32)>)> = vec![
+                    ("MA5", fmt(ind.ma5, 2), None, bull(price >= ind.ma5)),
+                    ("MA10", fmt(ind.ma10, 2), None, bull(price >= ind.ma10)),
+                    ("MA20", fmt(ind.ma20, 2), None, bull(price >= ind.ma20)),
+                    ("MA60", fmt(ind.ma60, 2), None, bull(price >= ind.ma60)),
+                    ("EMA12", fmt(ind.ema12, 3), None, bull(price >= ind.ema12)),
+                    ("EMA26", fmt(ind.ema26, 3), None, bull(price >= ind.ema26)),
+                    ("TEMA", fmt(ind.tema, 2), None, bull(price >= ind.tema)),
+                    ("BBI", fmt(ind.bbi, 2), None, bull(price >= ind.bbi)),
+                    ("VWAP", fmt(ind.vwap, 2), None, bull(price >= ind.vwap)),
+                    ("Supertrend", fmt(ind.supertrend, 2), Some(if ind.supertrend_up { t.up } else { t.down }), Some(if ind.supertrend_up { ("多", t.up) } else { ("空", t.down) })),
+                ];
+                let mom_grp: Vec<(&str, String, Option<u32>, Option<(&str, u32)>)> = vec![
+                    ("MACD DIF", fmt(ind.macd_dif, 3), Some(if ind.macd_dif >= 0.0 { t.up } else { t.down }), sign(ind.macd_dif)),
+                    ("MACD DEA", fmt(ind.macd_dea, 3), Some(if ind.macd_dea >= 0.0 { t.up } else { t.down }), sign(ind.macd_dea)),
+                    ("MACD 柱", fmt(ind.macd_hist, 3), Some(if ind.macd_hist >= 0.0 { t.up } else { t.down }), sign(ind.macd_hist)),
+                    ("RSI6", fmt(ind.rsi6, 1), Some(osc(ind.rsi6, 30.0, 70.0).map(|x| x.1).unwrap_or(t.text)), osc(ind.rsi6, 30.0, 70.0)),
+                    ("RSI14", fmt(ind.rsi14, 1), Some(osc(ind.rsi14, 30.0, 70.0).map(|x| x.1).unwrap_or(t.text)), osc(ind.rsi14, 30.0, 70.0)),
+                    ("KDJ K", fmt(ind.kdj_k, 1), None, bull(ind.kdj_k >= ind.kdj_d)),
+                    ("KDJ D", fmt(ind.kdj_d, 1), None, None),
+                    ("KDJ J", fmt(ind.kdj_j, 1), Some(if ind.kdj_j >= 100.0 { t.up } else if ind.kdj_j <= 0.0 { t.down } else { t.text }), osc(ind.kdj_j, 0.0, 100.0)),
+                    ("CCI14", fmt(ind.cci14, 1), None, osc(ind.cci14, -100.0, 100.0)),
+                    ("MFI14", fmt(ind.mfi14, 1), None, osc(ind.mfi14, 20.0, 80.0)),
+                    ("SMI", fmt(ind.smi, 1), None, sign(ind.smi)),
+                    ("ADX14", fmt(ind.adx14, 1), None, None),
+                    ("TRIX", fmt(ind.trix, 3), None, sign(ind.trix)),
+                ];
+                let vol_grp: Vec<(&str, String, Option<u32>, Option<(&str, u32)>)> = vec![
+                    ("BIAS5", format!("{:.2}%", ind.bias5), None, sign(ind.bias5)),
+                    ("BIAS10", format!("{:.2}%", ind.bias10), None, sign(ind.bias10)),
+                    ("BIAS20", format!("{:.2}%", ind.bias20), None, sign(ind.bias20)),
+                    ("BOLL 上", fmt(ind.boll_upper, 2), None, None),
+                    ("BOLL 中", fmt(ind.boll_mid, 2), None, bull(price >= ind.boll_mid)),
+                    ("BOLL 下", fmt(ind.boll_lower, 2), None, None),
+                    ("ATR14", fmt(ind.atr14, 2), None, None),
+                    ("CMF20", fmt(ind.cmf20, 3), None, sign(ind.cmf20)),
+                    ("量比(5日)", fmt(ind.volume_ratio5, 2), None, Some(if ind.volume_ratio5 >= 1.5 { ("放量", t.warn) } else { ("平稳", t.muted) })),
+                ];
+                let group_card = |title: &str, items: Vec<(&str, String, Option<u32>, Option<(&str, u32)>)>, tag_color: u32| -> Div {
                     let mut grid = div().flex().flex_row().gap(px(6.)).flex_wrap().w_full();
                     let count = items.len();
-                    for (k, v, c) in items {
-                        grid = grid.child(tile(k, v, c));
+                    for (k, v, c, sig) in items {
+                        let mut tile = div().flex().flex_col().gap(px(3.)).w(px(136.)).p(px(8.)).rounded(px(7.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border_soft));
+                        let mut top = div().flex().flex_row().items_center().justify_between().gap(px(4.)).w_full()
+                            .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child(k.to_string()));
+                        if let Some((label, sc)) = sig {
+                            top = top.child(div().flex().flex_row().items_center().gap(px(3.))
+                                .child(div().w(px(5.)).h(px(5.)).rounded(px(99.)).bg(rgb(sc)))
+                                .child(div().text_size(px(9.5)).text_color(rgb(sc)).child(label.to_string())));
+                        }
+                        tile = tile.child(top)
+                            .child(div().font_family("Consolas").text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(c.unwrap_or(t.text))).child(v));
+                        grid = grid.child(tile);
                     }
                     card(t).child(section_header(t, title, None).child(tag(t, format!("{} 项", count), tag_color))).child(grid)
                 };
-                root = root.child(group_card("均线趋势", ma_grp, t.accent, cx));
-                root = root.child(group_card("动量振荡", mom_grp, t.ma20, cx));
-                root = root.child(group_card("波动与量能", vol_grp, t.ma10, cx));
+                root = root.child(group_card("均线趋势", ma_grp, t.accent));
+                root = root.child(group_card("动量振荡", mom_grp, t.ma20));
+                root = root.child(group_card("波动与量能", vol_grp, t.ma10));
             }
             StockTab::Flow => {
                 let flow_card = if let Some(flow) = &ctx.flow {
@@ -374,6 +423,13 @@ impl AtwApp {
                         ];
                         rows = rows.child(table_row(t, &cells, i % 2 == 1));
                     }
+                    let main_hist: Vec<(String, f64)> = flow.history.iter().take(20).rev().map(|f| (f.date.clone(), f.main)).collect();
+                    let flow_donut = donut_chart(t, vec![
+                        ("超大单".into(), flow.latest.super_large.abs(), t.accent),
+                        ("大单".into(), flow.latest.large.abs(), t.ma10),
+                        ("中单".into(), flow.latest.medium.abs(), t.warn),
+                        ("小单".into(), flow.latest.small.abs(), t.muted),
+                    ], 104.0);
                     card(t).child(section_header(t, "资金流向", None))
                         .child(div().flex().flex_row().gap(px(8.)).w_full()
                             .child(stat(t, "主力净流入", money(flow.latest.main), None, Some(if flow.latest.main >= 0.0 { t.up } else { t.down })))
@@ -381,6 +437,11 @@ impl AtwApp {
                             .child(stat(t, "大单", money(flow.latest.large), None, None))
                             .child(stat(t, "中单", money(flow.latest.medium), None, None))
                             .child(stat(t, "小单", money(flow.latest.small), None, None)))
+                        .child(div().flex().flex_row().flex_wrap().gap(px(12.)).items_center().w_full()
+                            .child(div().flex().flex_col().gap(px(4.)).flex_1().min_w(px(300.))
+                                .child(div().text_size(px(11.)).text_color(rgb(t.muted)).child("主力净流入（近 20 日，红入绿出）"))
+                                .child(flow_bars(t, main_hist, 110.0)))
+                            .child(flow_donut))
                         .child(table_header(t, &cols)).child(rows)
                 } else {
                     card(t).child(section_header(t, "资金流向", None)).child(empty_state(t, "暂无资金流"))
@@ -561,10 +622,26 @@ impl AtwApp {
                 for w in &dash.watch_conditions { watch = watch.child(div().text_size(px(12.)).text_color(rgb(t.text)).child(w.clone())); }
                 let mut checks = div().flex().flex_col().gap(px(3.)).w_full();
                 for item in &dash.checklist { checks = checks.child(div().text_size(px(12.)).text_color(rgb(t.text)).child(item.clone())); }
+                let dc = score_color(t, dash.sentiment_score).0;
+                let price_card = |label: &str, v: f64, c: u32| -> Div {
+                    div().flex().flex_col().gap(px(2.)).flex_1().px(px(9.)).py(px(7.)).rounded(px(6.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border_soft))
+                        .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child(label.to_string()))
+                        .child(div().font_family("Consolas").text_size(px(16.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(c)).child(format!("{:.2}", v)))
+                };
+                let price_cards = div().flex().flex_row().gap(px(6.)).w_full()
+                    .child(price_card("参考买点", dash.ideal_buy, t.up))
+                    .child(price_card("参考止损", dash.stop_loss, t.down))
+                    .child(price_card("参考止盈", dash.take_profit, t.accent));
                 let dash_card = card(t).flex_1().min_w(px(360.))
-                    .child(section_header(t, "决策仪表盘", None).child(tag(t, &dash.decision_type, score_color(t, dash.sentiment_score).0)))
-                    .child(score_gauge(t, dash.sentiment_score, &dash.operation_advice, &dash.decision_type))
-                    .child(div().text_size(px(13.)).text_color(rgb(t.text)).child(dash.one_sentence.clone()))
+                    .child(section_header(t, "决策仪表盘", None).child(tag(t, &dash.decision_type, dc)))
+                    .child(div().flex().flex_row().items_center().gap(px(12.)).w_full()
+                        .child(ring_gauge(t, dash.sentiment_score, 92.0, dc, "情绪评分"))
+                        .child(div().flex().flex_col().gap(px(4.)).flex_1().min_w(px(0.))
+                            .child(div().flex().flex_row().items_center().gap(px(5.)).flex_wrap()
+                                .child(tag(t, dash.operation_advice.clone(), dc))
+                                .child(tag(t, dash.decision_type.clone(), dc)))
+                            .child(div().text_size(px(12.5)).line_height(px(19.)).text_color(rgb(t.text)).child(dash.one_sentence.clone()))))
+                    .child(price_cards)
                     .child(divider(t))
                     .child(kv(t, "趋势 / 量能", format!("{} · {}", dash.ma_alignment, dash.volume_status), None))
                     .child(kv(t, "参考买点 / 次级参考", format!("{:.2} / {:.2}", dash.ideal_buy, dash.secondary_buy), Some(t.up)))
@@ -710,7 +787,8 @@ impl AtwApp {
                 range,
                 self.stock.chart_hover,
                 self.stock.chart_geom.clone(),
-                420.0,
+                if self.stock.chart_expanded { 640.0 } else { 420.0 },
+                self.stock.ma_visible,
             ));
         root.child(card(t).child(toolbar).child(info_row).child(chart_box))
     }

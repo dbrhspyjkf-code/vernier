@@ -3,7 +3,9 @@
 use crate::state::AtwApp;
 use crate::widgets::*;
 use gpui::prelude::*;
-use gpui::{div, px, rgb, ClickEvent, Context, Div, FontWeight};
+use crate::icons::Icon;
+use gpui::{div, px, rgb, Animation, AnimationExt, ClickEvent, Context, Div, FontWeight};
+use std::time::Duration;
 
 impl AtwApp {
     pub fn page_research(&mut self, cx: &mut Context<Self>) -> Div {
@@ -13,11 +15,23 @@ impl AtwApp {
         let controls = div().flex().flex_row().items_center().gap(px(6.)).flex_wrap()
             .child(div().w(px(110.)).child(self.research_input.clone()))
             .child(chip_btn(t, "rs-llm", if self.research.use_llm && llm_ready { "DeepSeek · 开" } else { "DeepSeek · 关" }, self.research.use_llm && llm_ready).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.research.use_llm = !this.research.use_llm; cx.notify(); })))
-            .child(btn(t, "rs-run", if self.research.running { "研究中…" } else { "运行深度研究" }, true, self.research.running).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.run_research(cx))));
+            .child(btn_icon(t, "rs-export", Icon::Download, "导出报告", false, self.research.report.is_none()).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.export_research_md(cx))))
+            .child(btn_icon(t, "rs-run", Icon::Play, if self.research.running { "研究中…" } else { "运行深度研究" }, true, self.research.running).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.run_research(cx))));
         root = root.child(page_title(t, "深度研究", "", Some(controls)));
         if let Some(e) = &self.research.error { root = root.child(banner(t, &format!("研究失败：{e}"), t.up)); }
         if self.research.running {
-            root = root.child(card(t).child(empty_state(t, "研究进行中…")));
+            let steps = ["数据采集", "业务质量", "估值与预期", "资金筹码", "风险校验", "综合结论"];
+            let mut list = div().flex().flex_col().gap(px(6.)).w_full();
+            for (i, name) in steps.iter().enumerate() {
+                list = list.child(
+                    div().flex().flex_row().items_center().gap(px(8.)).w_full()
+                        .child(div().w(px(7.)).h(px(7.)).rounded(px(99.)).bg(rgb(if i == 0 { t.accent } else { t.border })).with_animation(("rs-step", i), Animation::new(Duration::from_millis(950)).repeat().with_easing(|x| if x < 0.5 { x * 2.0 } else { (1.0 - x) * 2.0 }), |el, d| el.opacity(0.4 + 0.6 * d)))
+                        .child(div().font_family("Consolas").text_size(px(10.5)).text_color(rgb(t.faint)).child(format!("0{}", i + 1)))
+                        .child(div().text_size(px(12.)).font_weight(FontWeight::MEDIUM).text_color(rgb(t.text)).child(*name))
+                        .child(div().flex_1().h(px(6.)).child(skeleton(t, if i == 0 { 0.35 } else { 0.18 }, 6.0))),
+                );
+            }
+            root = root.child(card(t).child(section_header(t, "研究进行中", None).child(tag(t, format!("{} {}", self.research.symbol, self.research_input.read(cx).text()), t.accent))).child(list));
         }
         if !self.research.history.is_empty() {
             let mut hist = tab_bar(t);

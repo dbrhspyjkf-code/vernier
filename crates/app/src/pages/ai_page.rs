@@ -20,7 +20,7 @@ impl AtwApp {
                 .child(div().flex().flex_col().gap(px(2.))
                     .child(div().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child("尚未配置 DeepSeek API Key"))
                     .child(div().text_size(px(11.)).text_color(rgb(t.muted)).child("配置后可启用 AI 问答、问财选股与多智能体研究；不配置时仍可使用智能选股、回测、信号与复盘等规则功能。")))
-                .child(btn(t, "ai-go-settings", "去配置 DeepSeek", true, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.settings_state.tab = 2; this.navigate(Page::Settings, cx); }))));
+                .child(btn(t, "ai-go-settings", "去配置 DeepSeek", true, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.settings_state.tab = 4; this.navigate(Page::Settings, cx); }))));
         }
 
         // 左：对话
@@ -33,7 +33,9 @@ impl AtwApp {
                             .bg(linear_gradient(135., linear_color_stop(rgb(t.accent), 0.), linear_color_stop(rgb(t.accent2), 1.)))
                             .text_color(rgb(0xFFFFFF)).text_size(px(19.)).child("✦"),
                     )
-                    .child(div().text_size(px(13.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child("DeepSeek 投研助手")),
+                    .child(div().text_size(px(13.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child("DeepSeek 投研助手"))
+                    .when(!llm.is_ready(), |d| d.child(div().text_size(px(11.5)).text_color(rgb(t.muted)).child("配置 API Key 后即可提问个股、涨停与主线"))
+                        .child(btn_icon(t, "ai-empty-config", crate::icons::Icon::Sparkles, "配置 DeepSeek Key", true, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.settings_state.tab = 4; this.navigate(Page::Settings, cx); })))),
             );
         }
         for m in &self.ai.messages {

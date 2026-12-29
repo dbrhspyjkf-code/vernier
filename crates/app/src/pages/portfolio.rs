@@ -1,5 +1,6 @@
 //! 持仓与交易日志：流水回放、组合风险体检、VaR/ES、风险贡献、相关性、压力情景。
 
+use crate::icons::Icon;
 use crate::state::AtwApp;
 use crate::widgets::*;
 use gpui::prelude::*;
@@ -48,6 +49,17 @@ impl AtwApp {
                         .child(metric(t, "最大回撤", format!("{:.2}%", m.max_drawdown * 100.0), None, Some(t.down)))
                         .child(metric(t, "集中度 HHI", format!("{:.2}", m.hhi), Some(format!("前3权重 {:.1}%", m.top3_weight)), None)))
                     .when(!s.bad_rows.is_empty(), |d| d.child(banner(t, &format!("已忽略坏行：{}", s.bad_rows.join("；")), t.warn))));
+                if !s.holdings.is_empty() {
+                    let mut items: Vec<(String, f64, u32)> = s.holdings.iter().take(6).map(|h| (format!("{} {}", h.symbol, h.name), h.weight, t.palette()[0])).collect();
+                    for (i, item) in items.iter_mut().enumerate() {
+                        item.2 = t.palette()[i % 6];
+                    }
+                    let cash_pct = if s.total_asset > 0.0 { (s.cash / s.total_asset * 100.0).max(0.0) } else { 0.0 };
+                    if cash_pct > 0.5 {
+                        items.push(("现金".into(), cash_pct, t.muted));
+                    }
+                    root = root.child(card(t).child(section_header(t, "资产配置", None).child(tag(t, format!("{} 只持仓", s.holdings.len()), t.muted))).child(donut_chart(t, items, 128.0)));
+                }
 
                 let mut ai_box = div().flex().flex_col().gap(px(6.)).w_full();
                 if self.portfolio.ai_running { ai_box = ai_box.child(empty_state(t, "正在生成组合诊断…")); }
@@ -212,7 +224,9 @@ impl AtwApp {
                     ];
                     trows = trows.child(table_row(t, &cells, i % 2 == 1));
                 }
-                root = root.child(card(t).child(section_header(t, "交易流水", None).child(tag(t, format!("{} 笔", self.portfolio.ledger.trades.len()), t.accent))).child(trows));
+                root = root.child(card(t).child(section_header(t, "交易流水", None).child(div().flex().flex_row().items_center().gap(px(5.))
+                    .child(tag(t, format!("{} 笔", self.portfolio.ledger.trades.len()), t.accent))
+                    .child(btn_icon(t, "pf-export-csv", Icon::Download, "导出 CSV", false, self.portfolio.ledger.trades.is_empty()).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.export_trades_csv(cx)))))).child(trows));
             }
         }
         root

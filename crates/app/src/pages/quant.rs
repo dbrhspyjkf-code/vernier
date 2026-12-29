@@ -96,12 +96,13 @@ impl AtwApp {
         }
         let nav: Vec<f64> = rep.curve.iter().map(|p| p.nav / rep.initial_cash).collect();
         let bench: Vec<f64> = rep.curve.iter().map(|p| p.benchmark / rep.initial_cash).collect();
-        let dd: Vec<f64> = rep.curve.iter().map(|p| p.drawdown * 100.0).collect();
+        let dd: Vec<f64> = rep.curve.iter().map(|p| -p.drawdown.abs() * 100.0).collect();
+        stats = stats.child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child("指标口径：Sharpe 风险调整收益（>1 较好）· Sortino 仅计下行波动 · Calmar 年化收益/最大回撤 · 最大回撤为净值高点到低点跌幅 · 胜率与盈亏比基于已平仓交易。"));
         let curve_card = card(t)
             .child(section_header(t, "净值曲线", None).child(legend(t, &[("策略净值", t.accent), ("基准（股票池等权）", t.muted)])))
-            .child(line_chart(t, vec![(nav, t.accent), (bench, t.muted)], 220.0))
-            .child(div().mt(px(4.)).child(section_header(t, "回撤 %", None).child(legend(t, &[("策略回撤", t.down)]))))
-            .child(line_chart(t, vec![(dd, t.down)], 100.0));
+            .child(line_chart(t, vec![(nav, t.accent), (bench, t.muted)], 230.0))
+            .child(div().mt(px(6.)).child(section_header(t, "回撤面积", None).child(legend(t, &[("策略回撤", t.down)]))))
+            .child(drawdown_chart(t, dd, 112.0));
         let mut trade_rows = div().flex().flex_col().gap(px(1.)).w_full();
         trade_rows = trade_rows.child(table_header(t, &[("日期", 84.0, false), ("股票", 110.0, false), ("方向", 48.0, false), ("价格", 64.0, false), ("数量", 60.0, false), ("金额", 80.0, false), ("费用", 52.0, false), ("盈亏", 76.0, false), ("原因", 0.0, true)]));
         let show_limit = if self.quant.show_all_trades { rep.trades.len() } else { 18.min(rep.trades.len()) };
@@ -143,27 +144,57 @@ impl AtwApp {
     fn quant_strategies(&mut self, cx: &mut Context<Self>) -> Div {
         let t = self.theme();
         let catalog = strategy_catalog();
-        let mut rows = div().flex().flex_col().gap(px(1.)).w_full();
-        rows = rows.child(table_header(t, &[("ID", 48.0, false), ("名称", 150.0, false), ("分类", 70.0, false), ("调仓/持仓", 76.0, false), ("排名因子", 0.0, true), ("过滤", 90.0, false), ("", 90.0, false)]));
-        for (i, st) in catalog.iter().enumerate() {
-            let id = st.id.clone();
-            let ranks = st.ranks.iter().map(|(f, asc)| format!("{}{}", f.label(), if *asc { "↑" } else { "↓" })).collect::<Vec<_>>().join(" + ");
-            let filters = if st.filters.is_empty() { "无".to_string() } else { format!("{} 条", st.filters.len()) };
-            let cells = vec![
-                Cell::w(st.id.to_uppercase(), 48.).bold(), Cell::w(&st.name, 150.), Cell::w(&st.category, 70.).color(t.accent),
-                Cell::w(format!("{}日 / {}只", st.rebalance_days, st.hold_n), 76.), Cell::flex(&ranks), Cell::w(filters, 90.),
-                Cell::w("运行回测 →", 90.).color(t.accent),
-            ];
-            rows = rows.child(table_row_clickable(t, eid(format!("st-{}", st.id)), &cells, i % 2 == 1).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                this.quant.strategy = id.clone();
-                this.strategy_input.update(cx, |inp, cx| inp.set_text(id.clone(), cx));
-                this.quant.tab = Some(QuantTab::Backtest);
-                this.run_backtest(cx);
-                this.navigate(Page::Quant, cx);
-            })));
+        let mut cats: Vec<String> = Vec::new();
+        for st in &catalog {
+            if !cats.contains(&st.category) {
+                cats.push(st.category.clone());
+            }
         }
-        div().flex().flex_col().gap(px(14.)).w_full()
-            .child(card(t).child(section_header(t, "策略目录 41", None)).child(rows))
+        let mut filter = div().flex().flex_row().items_center().gap(px(5.)).flex_wrap().w_full();
+        filter = filter.child(chip_btn(t, "stf-all", "全部", self.quant.strategy_filter.is_empty()).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.quant.strategy_filter.clear(); cx.notify(); })));
+        for (i, c) in cats.iter().enumerate() {
+            let cat = c.clone();
+            filter = filter.child(chip_btn(t, eid(format!("stf-{i}")), c.clone(), self.quant.strategy_filter == *c).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| { this.quant.strategy_filter = cat.clone(); cx.notify(); })));
+        }
+        let shown: Vec<_> = catalog.iter().filter(|s| self.quant.strategy_filter.is_empty() || s.category == self.quant.strategy_filter).collect();
+        let mut grid = div().flex().flex_row().gap(px(8.)).flex_wrap().w_full();
+        for st in &shown {
+            let id = st.id.clone();
+            let ranks = st.ranks.iter().map(|(f, asc)| format!("{}{}", f.label(), if *asc { "↑" } else { "↓" })).collect::<Vec<_>>().join(" · ");
+            let filters = if st.filters.is_empty() { "无过滤".to_string() } else { format!("{} 条过滤", st.filters.len()) };
+            grid = grid.child(
+                div()
+                    .id(eid(format!("st-{}", st.id)))
+                    .flex()
+                    .flex_col()
+                    .gap(px(4.))
+                    .w(px(250.))
+                    .p(px(10.))
+                    .rounded(px(8.))
+                    .bg(rgb(t.surface2))
+                    .border_1()
+                    .border_color(rgb(t.border_soft))
+                    .cursor_pointer()
+                    .hover(move |s| s.border_color(rgb(t.accent)).bg(rgb(t.surface3)))
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.quant.strategy = id.clone();
+                        this.strategy_input.update(cx, |inp, cx| inp.set_text(id.clone(), cx));
+                        this.quant.tab = Some(QuantTab::Backtest);
+                        this.run_backtest(cx);
+                        this.navigate(Page::Quant, cx);
+                    }))
+                    .child(div().flex().flex_row().items_center().justify_between().gap(px(4.))
+                        .child(tag(t, st.id.to_uppercase(), t.accent))
+                        .child(tag(t, st.category.clone(), t.muted)))
+                    .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(st.name.clone()))
+                    .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child(format!("调仓 {} 日 · 持仓 {} 只 · {}", st.rebalance_days, st.hold_n, filters)))
+                    .child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child(ranks))
+                    .child(div().text_size(px(10.5)).text_color(rgb(t.accent_text)).child("运行回测 →")),
+            );
+        }
+        div().flex().flex_col().gap(px(12.)).w_full()
+            .child(card(t).child(section_header(t, "策略库", None).child(div().flex().flex_row().items_center().gap(px(5.)).child(tag(t, format!("{} 条", catalog.len()), t.accent)).child(tag(t, format!("显示 {}", shown.len()), t.muted)))).child(filter))
+            .child(div().flex().flex_row().gap(px(8.)).flex_wrap().w_full().child(grid))
     }
 
     fn quant_factors(&mut self, cx: &mut Context<Self>) -> Div {
@@ -188,8 +219,9 @@ impl AtwApp {
                             .child(div().text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(row.description.clone()))
                             .child(tag(t, &row.category, color)))
                         .child(div().flex().flex_row().items_baseline().justify_between()
-                            .child(div().text_size(px(14.)).font_weight(FontWeight::BOLD).text_color(rgb(if row.display == "缺失" { t.muted } else { t.accent_text })).child(row.display.clone()))
+                            .child(div().font_family("Consolas").text_size(px(14.)).font_weight(FontWeight::BOLD).text_color(rgb(if row.display == "缺失" { t.muted } else { t.accent_text })).child(row.display.clone()))
                             .when_some(pct_opt, |d, p| d.child(div().text_size(px(9.5)).text_color(rgb(t.muted)).child(format!("分位 {:.0}%", p)))))
+                        .when_some(pct_opt, |d, p| d.child(div().w_full().h(px(3.)).rounded(px(99.)).bg(rgb(t.surface3)).child(div().h_full().w(gpui::relative((p / 100.0).clamp(0.0, 1.0) as f32)).rounded(px(99.)).bg(rgb(color)))))
                         .child(div().text_size(px(9.5)).text_color(rgb(t.faint)).child(row.name.clone())),
                 );
             }

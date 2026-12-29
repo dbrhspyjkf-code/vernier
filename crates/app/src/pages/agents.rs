@@ -3,21 +3,39 @@
 use crate::state::AtwApp;
 use crate::widgets::*;
 use gpui::prelude::*;
-use gpui::{div, linear_color_stop, linear_gradient, px, rgb, ClickEvent, Context, Div, FontWeight};
+use crate::icons::{icon, Icon};
+use gpui::{div, linear_color_stop, linear_gradient, px, rgb, Animation, AnimationExt, ClickEvent, Context, Div, FontWeight};
+use std::time::Duration;
 
-fn workflow_strip(t: crate::theme::Theme) -> Div {
-    let steps = ["分析师", "多空辩论", "研究经理", "交易员", "三方风控", "组合经理"];
-    let mut row = div().flex().flex_row().items_center().justify_center().gap(px(4.)).flex_wrap().w_full();
-    for (i, s) in steps.iter().enumerate() {
-        row = row.child(
-            div().flex().flex_row().items_center().gap(px(4.))
-                .child(
-                    div().flex().flex_row().items_center().gap(px(5.)).px(px(8.)).py(px(4.)).rounded(px(7.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border_soft))
-                        .child(div().text_size(px(9.5)).font_weight(FontWeight::BOLD).text_color(rgb(t.accent)).child(format!("{:02}", i + 1)))
-                        .child(div().text_size(px(10.5)).text_color(rgb(t.text)).child(*s)),
-                )
-                .when(i + 1 < steps.len(), |d| d.child(div().text_size(px(10.)).text_color(rgb(t.faint)).child("›"))),
-        );
+fn workflow_strip(t: crate::theme::Theme, running: bool) -> Div {
+    let steps: [(&str, Icon); 6] = [
+        ("分析师", Icon::Users),
+        ("多空辩论", Icon::Zap),
+        ("研究经理", Icon::Telescope),
+        ("交易员", Icon::Activity),
+        ("三方风控", Icon::AlertTriangle),
+        ("组合经理", Icon::Wallet),
+    ];
+    let mut row = div().flex().flex_row().items_center().justify_center().flex_wrap().w_full();
+    for (i, (label, ic)) in steps.iter().enumerate() {
+        let node = div().flex().flex_col().items_center().gap(px(4.)).w(px(86.))
+            .child(
+                div().flex().items_center().justify_center().w(px(34.)).h(px(34.)).rounded(px(99.))
+                    .bg(if running { rgb(t.accent_soft) } else { rgb(t.surface2) })
+                    .border_1().border_color(rgb(if running { t.accent } else { t.border_soft }))
+                    .child(icon(t, *ic, 16.0, if running { t.accent_text } else { t.muted })),
+            )
+            .child(div().text_size(px(10.5)).font_weight(FontWeight::MEDIUM).text_color(rgb(if running { t.text } else { t.muted })).child(*label))
+            .child(div().font_family("Consolas").text_size(px(9.)).text_color(rgb(t.faint)).child(format!("STEP {}", i + 1)));
+        let node = if running {
+            node.with_animation(("agent-step", i), Animation::new(Duration::from_millis(950)).repeat().with_easing(|x| if x < 0.5 { x * 2.0 } else { (1.0 - x) * 2.0 }), |el, d| el.opacity(0.55 + 0.45 * d)).into_any_element()
+        } else {
+            node.into_any_element()
+        };
+        row = row.child(node);
+        if i + 1 < steps.len() {
+            row = row.child(div().w(px(18.)).h(px(1.)).bg(rgb(if running { t.accent } else { t.border })).mt(px(-16.)));
+        }
     }
     row
 }
@@ -59,7 +77,7 @@ impl AtwApp {
                                 "使用规则引擎逐个分析师计算；配置 DeepSeek 后可启用大模型推理"
                             }),
                     )
-                    .child(workflow_strip(t)),
+                    .child(workflow_strip(t, true)),
             );
         } else if self.agents.analysis.is_none() {
             root = root.child(
@@ -71,7 +89,7 @@ impl AtwApp {
                                 .text_color(rgb(0xFFFFFF)).text_size(px(19.)).child("❖"),
                         )
                         .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child("多智能体投研流程"))
-                        .child(workflow_strip(t))
+                        .child(workflow_strip(t, false))
                         .child(div().text_size(px(11.5)).text_color(rgb(t.muted)).child("输入股票代码运行，或直接一键分析示例标的；结果会自动保存到历史分析。"))
                         .child(div().flex().flex_row().gap(px(6.))
                             .child(btn(t, "ag-example", "一键分析示例：600519 贵州茅台", true, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {

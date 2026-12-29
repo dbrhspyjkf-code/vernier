@@ -3,6 +3,7 @@
 
 mod app;
 mod chart;
+mod icons;
 mod pages;
 mod state;
 mod theme;

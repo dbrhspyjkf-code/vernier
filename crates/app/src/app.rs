@@ -1,5 +1,6 @@
 //! 应用外壳：状态初始化、后台任务（真实数据）、导航与根视图渲染。
 
+use crate::icons::{icon, Icon};
 use crate::state::*;
 use crate::theme::{Theme, ThemeGlobal};
 use crate::widgets::*;
@@ -58,7 +59,7 @@ impl AtwApp {
         let stock_symbol = "600519".to_string();
         let llm_ready = settings.llm_with_proxy().is_ready();
 
-        let search_input = make_input(cx, "搜索代码 / 名称 / 拼音 · Ctrl K", "", false);
+        let search_input = make_input(cx, "搜索代码 / 名称 / 拼音", "", false);
         let stock_input = make_input(cx, "股票代码 / 名称", &stock_symbol, false);
         let agents_input = make_input(cx, "股票代码", &stock_symbol, false);
         let research_input = make_input(cx, "股票代码", &stock_symbol, false);
@@ -148,6 +149,7 @@ impl AtwApp {
             strategy_input,
             trade_csv_input,
             sensitivity,
+            sidebar_collapsed: false,
         };
         let mut subs = Vec::new();
         subs.push(cx.subscribe(&app.search_input, |this, _, _: &InputEvent, cx| this.on_search(cx)));
@@ -173,7 +175,7 @@ impl AtwApp {
         cx.notify();
         let exec = cx.background_executor().clone();
         cx.spawn(async move |this, cx| {
-            exec.timer(Duration::from_millis(2800)).await;
+            exec.timer(Duration::from_millis(4000)).await;
             let _ = this.update(cx, |this, cx| {
                 if this.toast.as_deref() == Some(msg.as_str()) {
                     this.toast = None;
@@ -425,6 +427,8 @@ impl AtwApp {
                 total_amount,
                 updated_at: now_str(),
                 errors,
+                index_sparks: Vec::new(),
+                watch_sparks: HashMap::new(),
             }
         });
         cx.spawn(async move |this, cx| {
@@ -438,7 +442,42 @@ impl AtwApp {
                 }
                 this.dash.data = Some(data);
                 this.dash.loading = false;
+                this.spawn_dashboard_sparks(cx);
                 cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// 迷你走势在首屏数据之后异步补齐，不阻塞总览渲染。
+    fn spawn_dashboard_sparks(&mut self, cx: &mut Context<Self>) {
+        let svc = self.svc.clone();
+        let index_syms: Vec<String> = self.dash.data.as_ref().map(|d| d.indices.iter().map(|q| q.symbol.clone()).collect()).unwrap_or_default();
+        let watch = self.settings.watchlist.clone();
+        let task = cx.background_spawn(async move {
+            let index_sparks: Vec<Vec<f64>> = index_syms.iter().map(|s| {
+                svc.index_kline(s, Period::Daily, 24).map(|bars| bars.iter().map(|b| b.close).collect()).unwrap_or_default()
+            }).collect();
+            let mut watch_sparks: HashMap<String, Vec<f64>> = HashMap::new();
+            for sym in watch.iter().take(8) {
+                if let Ok(bars) = svc.kline(sym, Period::Daily, 24) {
+                    watch_sparks.insert(sym.clone(), bars.iter().map(|b| b.close).collect());
+                }
+            }
+            (index_sparks, watch_sparks)
+        });
+        cx.spawn(async move |this, cx| {
+            let (index_sparks, watch_sparks) = task.await;
+            let _ = this.update(cx, |this, cx| {
+                if let Some(d) = this.dash.data.as_mut() {
+                    if d.index_sparks.len() == index_sparks.len() {
+                        d.index_sparks = index_sparks;
+                    }
+                    for (k, v) in watch_sparks {
+                        d.watch_sparks.insert(k, v);
+                    }
+                    cx.notify();
+                }
             });
         })
         .detach();
@@ -1846,191 +1885,319 @@ impl AtwApp {
         self.load_portfolio(cx);
     }
 
+    fn csv_cell(s: &str) -> String {
+        format!("\"{}\"", s.replace('"', "\"\""))
+    }
+
+    fn exports_dir() -> std::path::PathBuf {
+        let dir = data_dir().join("exports");
+        let _ = std::fs::create_dir_all(&dir);
+        dir
+    }
+
+    /// 导出当前选股结果为 CSV（UTF-8 BOM，Excel 直接打开不乱码）。
+    pub fn export_screen_csv(&mut self, cx: &mut Context<Self>) {
+        if self.screen.picks.is_empty() {
+            self.set_toast("暂无可导出的选股结果", cx);
+            return;
+        }
+        let stamp = chrono::Local::now().format("%Y%m%d_%H%M%S");
+        let path = Self::exports_dir().join(format!("screen_{}_{}.csv", self.screen.strategy, stamp));
+        let mut out = String::from("\u{FEFF}排名,代码,名称,现价,涨跌幅%,规则分,风险扣分,最终分,风险等级,行业,逻辑\n");
+        for p in &self.screen.picks {
+            out.push_str(&format!(
+                "{},{},{},{:.2},{:.2},{:.1},{:.1},{:.1},{},{},{}\n",
+                p.rank,
+                Self::csv_cell(&p.symbol),
+                Self::csv_cell(&p.name),
+                p.price,
+                p.change_pct,
+                p.screen_score,
+                p.risk_penalty,
+                p.final_score,
+                Self::csv_cell(&p.risk_level),
+                Self::csv_cell(&p.industry),
+                Self::csv_cell(&p.thesis),
+            ));
+        }
+        match std::fs::write(&path, out.as_bytes()) {
+            Ok(_) => self.set_toast(format!("已导出 {}", path.display()), cx),
+            Err(e) => self.set_toast(format!("导出失败：{e}"), cx),
+        }
+    }
+
+    /// 导出交易流水 CSV。
+    pub fn export_trades_csv(&mut self, cx: &mut Context<Self>) {
+        if self.portfolio.ledger.trades.is_empty() {
+            self.set_toast("暂无交易流水可导出", cx);
+            return;
+        }
+        let stamp = chrono::Local::now().format("%Y%m%d_%H%M%S");
+        let path = Self::exports_dir().join(format!("trades_{stamp}.csv"));
+        let mut out = String::from("\u{FEFF}成交日期,证券代码,证券名称,操作,成交价格,成交数量,手续费,玩法,备注\n");
+        for tr in &self.portfolio.ledger.trades {
+            out.push_str(&format!(
+                "{},{},{},{},{:.2},{:.0},{:.2},{},{}\n",
+                Self::csv_cell(&tr.date),
+                Self::csv_cell(&tr.symbol),
+                Self::csv_cell(&tr.name),
+                if tr.side == atw_core::domain::TradeSide::Buy { "买入" } else { "卖出" },
+                tr.price,
+                tr.qty,
+                tr.fee,
+                Self::csv_cell(&tr.playbook),
+                Self::csv_cell(&tr.note),
+            ));
+        }
+        match std::fs::write(&path, out.as_bytes()) {
+            Ok(_) => self.set_toast(format!("已导出 {}", path.display()), cx),
+            Err(e) => self.set_toast(format!("导出失败：{e}"), cx),
+        }
+    }
+
+    /// 导出深度研究报告 Markdown 到 data/exports。
+    pub fn export_research_md(&mut self, cx: &mut Context<Self>) {
+        let Some(rep) = self.research.report.clone() else {
+            self.set_toast("暂无研究报告可导出", cx);
+            return;
+        };
+        let stamp = chrono::Local::now().format("%Y%m%d_%H%M%S");
+        let path = Self::exports_dir().join(format!("research_{}_{}.md", rep.symbol, stamp));
+        match std::fs::write(&path, rep.report_md.as_bytes()) {
+            Ok(_) => self.set_toast(format!("已导出 {}", path.display()), cx),
+            Err(e) => self.set_toast(format!("导出失败：{e}"), cx),
+        }
+    }
     // ----------------------------------------------------------------- 根渲染
 
+    fn page_icon(page: Page) -> Icon {
+        match page {
+            Page::Dashboard => Icon::Grid,
+            Page::Stock => Icon::Candle,
+            Page::News => Icon::News,
+            Page::Screen => Icon::Filter,
+            Page::Ai => Icon::Bot,
+            Page::Agents => Icon::Users,
+            Page::Research => Icon::Telescope,
+            Page::Quant => Icon::Flask,
+            Page::Review => Icon::Refresh,
+            Page::Signal => Icon::Bell,
+            Page::Portfolio => Icon::Wallet,
+            Page::Settings => Icon::Settings,
+        }
+    }
+
     fn render_sidebar(&self, t: Theme, cx: &mut Context<Self>) -> impl IntoElement {
-        let mut nav = div().flex().flex_col().gap(px(1.5)).w_full().mt(px(8.));
+        let collapsed = self.sidebar_collapsed;
+        let mut nav = div().flex().flex_col().gap(px(1.)).w_full();
         let mut current_group = "";
         for (idx, page) in Page::ALL.iter().enumerate() {
-            let active = self.page == *page;
+            if *page == Page::Settings {
+                continue;
+            }
             let page = *page;
+            let active = self.page == page;
             if page.group() != current_group {
                 current_group = page.group();
-                nav = nav.child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap(px(4.))
-                        .mt(px(if idx == 0 { 6. } else { 12. }))
-                        .mb(px(3.))
-                        .w_full()
-                        .when(idx > 0, |d| d.child(div().w_full().h(px(1.)).bg(rgb(t.border_soft)).mb(px(3.))))
-                        .child(
-                            div()
-                                .px(px(8.))
-                                .text_size(px(10.))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(rgb(t.muted))
-                                .child(current_group),
-                        ),
-                );
-            }
-            nav = nav.child(
-                div()
-                    .id(SharedString::from(format!("nav-{idx}")))
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap(px(7.))
-                    .w_full()
-                    .py(px(7.))
-                    .pl(px(7.))
-                    .pr(px(10.))
-                    .rounded(px(8.))
-                    .cursor_pointer()
-                    .bg(rgb(if active { t.accent_soft } else { t.sidebar }))
-                    .text_color(rgb(if active { t.accent_text } else { t.muted }))
-                    .hover(move |s| s.bg(rgb(if active { t.accent_soft } else { t.surface2 })).text_color(rgb(if active { t.accent_text } else { t.text })))
-                    .active(move |s| s.bg(rgb(t.surface3)))
-                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.navigate(page, cx)))
-                    .child(div().w(px(3.)).h(px(13.)).rounded(px(99.)).bg(rgb(if active { t.accent } else { t.sidebar })))
-                    .child(div().text_size(px(12.)).font_weight(if active { FontWeight::SEMIBOLD } else { FontWeight::NORMAL }).child(page.label())),
-            );
-        }
-        let api_ready = self.service_started;
-        let api_line = if api_ready { "本地服务运行中" } else { "本地服务未启动" };
-        div()
-            .flex()
-            .flex_col()
-            .justify_between()
-            .w(px(190.))
-            .flex_none()
-            .h_full()
-            .bg(rgb(t.sidebar))
-            .border_r_1()
-            .border_color(rgb(t.border_soft))
-            .px(px(10.))
-            .pt(px(12.))
-            .pb(px(10.))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .child(
+                if collapsed {
+                    if idx > 0 && current_group != "行情" {
+                        nav = nav.child(div().w(px(26.)).h(px(1.)).bg(rgb(t.border_soft)).my(px(5.)).mx(px(15.)).flex_none());
+                    }
+                } else {
+                    nav = nav.child(
                         div()
                             .flex()
                             .flex_row()
                             .items_center()
-                            .gap(px(8.))
-                            .px(px(4.))
-                            .py(px(4.))
+                            .gap(px(4.))
+                            .w_full()
+                            .mt(px(if idx == 0 { 4. } else { 10. }))
+                            .mb(px(2.))
+                            .px(px(8.))
+                            .text_size(px(10.5))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(t.faint))
+                            .child(current_group),
+                    );
+                }
+            }
+            let btn = div()
+                .id(SharedString::from(format!("nav-{idx}")))
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(9.))
+                .w_full()
+                .h(px(31.))
+                .when(collapsed, |d| d.justify_center())
+                .when(!collapsed, |d| d.pl(px(9.)).pr(px(6.)))
+                .rounded(px(6.))
+                .cursor_pointer()
+                .relative()
+                .bg(rgb(if active { t.accent_soft } else { t.sidebar }))
+                .hover(move |s| s.bg(rgb(if active { t.accent_soft } else { t.surface2 })))
+                .active(move |s| s.bg(rgb(t.surface3)))
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.navigate(page, cx)))
+                .when(active, |d| d.child(div().absolute().left(px(0.)).top(px(7.)).w(px(3.)).h(px(17.)).rounded(px(99.)).bg(rgb(t.accent))))
+                .child(icon(t, Self::page_icon(page), 16.0, if active { t.accent_text } else { t.muted }))
+                .when(!collapsed, |d| {
+                    d.child(
+                        div()
+                            .text_size(px(12.5))
+                            .font_weight(if active { FontWeight::SEMIBOLD } else { FontWeight::NORMAL })
+                            .text_color(rgb(if active { t.accent_text } else { t.muted }))
+                            .child(page.label()),
+                    )
+                });
+            nav = nav.child(btn);
+        }
+        let statuses = self.svc.data_status();
+        let ok_src = statuses.iter().any(|s| s.ok);
+        let api_ready = self.service_started;
+        let dot_color = if statuses.is_empty() { t.faint } else if ok_src { t.good } else { t.up };
+        div()
+            .flex()
+            .flex_col()
+            .justify_between()
+            .w(px(if collapsed { 56. } else { 208. }))
+            .flex_none()
+            .h_full()
+            .bg(rgb(t.sidebar))
+            .border_r_1()
+            .border_color(rgb(t.border))
+            .when(collapsed, |d| d.px(px(6.)).py(px(8.)))
+            .when(!collapsed, |d| d.px(px(10.)).py(px(10.)))
+            .child(
+                div().flex().flex_col().w_full()
+                    .child(
+                        div().flex().flex_row().items_center().mb(px(4.))
+                            .when(collapsed, |d| d.justify_center())
+                            .when(!collapsed, |d| d.justify_end())
                             .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .w(px(28.))
-                                    .h(px(28.))
-                                    .rounded(px(8.))
-                                    .bg(linear_gradient(
-                                        135.,
-                                        linear_color_stop(rgb(t.accent), 0.),
-                                        linear_color_stop(rgb(t.accent2), 1.),
-                                    ))
-                                    .text_color(rgb(0xFFFFFF))
-                                    .font_weight(FontWeight::BOLD)
-                                    .text_size(px(14.))
-                                    .child("a"),
-                            )
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_row()
-                                    .items_center()
-                                    .gap(px(6.))
-                                    .child(div().text_size(px(14.5)).font_weight(FontWeight::BOLD).text_color(rgb(t.text)).child("atw"))
-                                    .child(tag(t, format!("v{}", env!("CARGO_PKG_VERSION")), t.muted)),
+                                div().id("nav-collapse").flex().items_center().justify_center().w(px(26.)).h(px(26.)).rounded(px(6.)).cursor_pointer()
+                                    .hover(move |s| s.bg(rgb(t.surface2)))
+                                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.sidebar_collapsed = !this.sidebar_collapsed; cx.notify(); }))
+                                    .child(icon(t, Icon::PanelLeft, 15.0, t.muted)),
                             ),
                     )
                     .child(nav),
             )
             .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(4.))
-                    .p(px(9.))
-                    .rounded(px(9.))
-                    .bg(rgb(t.surface2))
-                    .border_1()
-                    .border_color(rgb(t.border_soft))
+                div().flex().flex_col().gap(px(4.)).w_full()
+                    .child(
+                        div()
+                            .id("nav-settings")
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap(px(9.))
+                            .w_full()
+                            .h(px(30.))
+                            .rounded(px(6.))
+                            .cursor_pointer()
+                            .when(collapsed, |d| d.justify_center())
+                            .when(!collapsed, |d| d.px(px(9.)))
+                            .bg(rgb(if self.page == Page::Settings { t.accent_soft } else { t.sidebar }))
+                            .hover(move |s| s.bg(rgb(t.surface2)))
+                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Settings, cx)))
+                            .child(icon(t, Icon::Settings, 16.0, if self.page == Page::Settings { t.accent_text } else { t.muted }))
+                            .when(!collapsed, |d| d.child(div().text_size(px(12.5)).text_color(rgb(if self.page == Page::Settings { t.accent_text } else { t.muted })).child("系统设置"))),
+                    )
                     .child(
                         div()
                             .flex()
                             .flex_row()
                             .items_center()
-                            .gap(px(6.))
-                            .child(div().w(px(6.)).h(px(6.)).rounded(px(99.)).bg(rgb(if api_ready { t.good } else { t.warn })))
-                            .child(div().text_size(px(11.)).text_color(rgb(t.text)).child(api_line)),
-                    )
+                            .gap(px(7.))
+                            .w_full()
+                            .when(collapsed, |d| d.justify_center())
+                            .when(!collapsed, |d| d.px(px(9.)).py(px(6.)).rounded(px(6.)).bg(rgb(t.surface2)))
+                            .child(div().w(px(7.)).h(px(7.)).rounded(px(99.)).flex_none().bg(rgb(dot_color)))
+                            .when(!collapsed, |d| d.child(div().text_size(px(11.)).text_color(rgb(t.muted)).whitespace_nowrap().child(if api_ready { "本地服务运行中" } else { "本地服务未启动" }))),
+                    ),
             )
     }
 
     fn render_topbar(&self, t: Theme, cx: &mut Context<Self>) -> impl IntoElement {
-        let trading = cache::is_trading_time();
         let phase = cache::market_phase();
+        let phase_color = if phase.contains("交易") && !phase.contains("非") {
+            t.good
+        } else if phase.contains("集合") {
+            t.warn
+        } else {
+            t.muted
+        };
+        let clock = chrono::Local::now().format("%H:%M:%S").to_string();
         let sync_running = self.history_status.running;
         let sync_total = self.history_status.total.max(self.history_status.done).max(1);
         let sync_pct = (self.history_status.done as f64 / sync_total as f64 * 100.0).clamp(0.0, 100.0);
-        let phase_text = if sync_running {
-            format!("A 股 · {} · 同步历史 {:.0}%", phase, sync_pct)
-        } else {
-            format!("A 股 · {}", phase)
-        };
+        let alert_count = self.signal.events.len();
         div()
             .flex()
             .flex_row()
             .items_center()
             .justify_between()
+            .gap(px(10.))
             .w_full()
-            .h(px(52.))
+            .h(px(48.))
             .flex_none()
             .relative()
-            .px(px(18.))
+            .px(px(14.))
             .bg(rgb(t.topbar))
             .border_b_1()
-            .border_color(rgb(t.border_soft))
+            .border_color(rgb(t.border))
             .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap(px(8.))
+                div().flex().flex_row().items_center().gap(px(9.)).flex_none()
                     .child(
                         div()
                             .flex()
-                            .flex_row()
                             .items_center()
-                            .gap(px(6.))
-                            .px(px(10.))
-                            .py(px(4.))
-                            .rounded(px(99.))
-                            .bg(rgb(t.surface2))
-                            .border_1()
-                            .border_color(rgb(t.border_soft))
-                            .child(div().w(px(6.)).h(px(6.)).rounded(px(99.)).bg(rgb(if trading { t.up } else { t.muted })))
-                            .child(div().text_size(px(11.)).text_color(rgb(t.muted)).child(phase_text)),
-                    ),
+                            .justify_center()
+                            .w(px(26.))
+                            .h(px(26.))
+                            .rounded(px(7.))
+                            .bg(linear_gradient(135., linear_color_stop(rgb(t.accent), 0.), linear_color_stop(rgb(t.accent2), 1.)))
+                            .text_color(rgb(0xFFFFFF))
+                            .font_weight(FontWeight::BOLD)
+                            .text_size(px(14.))
+                            .child("a"),
+                    )
+                    .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).text_color(rgb(t.text)).child("atw"))
+                    .child(div().text_size(px(11.)).text_color(rgb(t.muted)).child("A股智能投研终端"))
+                    .child(tag(t, format!("v{}", env!("CARGO_PKG_VERSION")), t.muted)),
             )
             .child(
                 div()
                     .flex()
                     .flex_row()
                     .items_center()
-                    .gap(px(6.))
-                    .child(div().w(px(250.)).child(self.search_input.clone()))
-                    .child(btn(t, "top-search", "⌕ 查询", true, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.on_search(cx))))
-                    .child(btn(t, "top-refresh", "↻ 刷新", false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    .gap(px(7.))
+                    .px(px(10.))
+                    .py(px(4.))
+                    .rounded(px(99.))
+                    .bg(rgb(t.surface))
+                    .border_1()
+                    .border_color(rgb(t.border_soft))
+                    .child(div().w(px(6.)).h(px(6.)).rounded(px(99.)).bg(rgb(phase_color)))
+                    .child(div().text_size(px(11.)).text_color(rgb(t.muted)).child(format!("A 股 · {}", phase)))
+                    .child(div().w(px(1.)).h(px(10.)).bg(rgb(t.border)))
+                    .child(div().font_family("Consolas").text_size(px(11.)).text_color(rgb(t.text)).child(clock))
+                    .when(sync_running, |d| d.child(div().w(px(1.)).h(px(10.)).bg(rgb(t.border))).child(div().text_size(px(10.5)).text_color(rgb(t.accent_text)).child(format!("同步 {:.0}%", sync_pct)))),
+            )
+            .child(
+                div().flex().flex_row().items_center().gap(px(6.)).flex_none()
+                    .child(
+                        div().flex().flex_row().items_center().gap(px(5.))
+                            .child(icon(t, Icon::Search, 14.0, t.muted))
+                            .child(div().w(px(208.)).child(self.search_input.clone()))
+                            .child(kbd(t, "Ctrl K")),
+                    )
+                    .child(
+                        div().relative()
+                            .child(icon_btn_i(t, "top-bell", Icon::Bell).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Signal, cx))))
+                            .when(alert_count > 0, |d| d.child(div().absolute().top(px(4.)).right(px(4.)).w(px(6.)).h(px(6.)).rounded(px(99.)).bg(rgb(t.up)))),
+                    )
+                    .child(icon_btn_i(t, "top-refresh", Icon::Refresh).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                         match this.page {
                             Page::Dashboard => this.refresh_dashboard(cx),
                             Page::Stock => {
@@ -2048,10 +2215,9 @@ impl AtwApp {
                         }
                         this.set_toast("已刷新", cx);
                     })))
-                    .child(btn(t, "top-ai", "✦ AI 助手", false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Ai, cx))))
-                    .child(div().w(px(1.)).h(px(18.)).bg(rgb(t.border_soft)))
-                    .child(btn(t, "top-theme", if self.settings.is_theme_dark() { "☾ 浅色" } else { "☀ 深色" }, false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_theme(cx))))
-                    .child(icon_btn(t, "top-settings", "⚙").on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Settings, cx)))),
+                    .child(btn_icon(t, "top-ai", Icon::Sparkles, "AI 助手", false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Ai, cx))))
+                    .child(icon_btn_i(t, "top-theme", if self.settings.is_theme_dark() { Icon::Sun } else { Icon::Moon }).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_theme(cx))))
+                    .child(icon_btn_i(t, "top-settings", Icon::Settings).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Settings, cx)))),
             )
             .when(sync_running, |d| {
                 d.child(
@@ -2065,6 +2231,51 @@ impl AtwApp {
                 )
             })
     }
+
+    fn render_statusbar(&self, t: Theme, cx: &mut Context<Self>) -> impl IntoElement {
+        let statuses = self.svc.data_status();
+        let ok_src = statuses.iter().any(|s| s.ok);
+        let latency = statuses.iter().filter(|s| s.ok).map(|s| s.latency_ms).min().unwrap_or(0);
+        let src_color = if statuses.is_empty() { t.faint } else if ok_src { t.good } else { t.up };
+        let hist = &self.history_status;
+        let latest = if hist.latest.is_empty() { "--".to_string() } else { hist.latest.clone() };
+        let api_ready = self.service_started;
+        let port = self.api_info.as_ref().map(|i| i.port).unwrap_or(self.settings.api_port);
+        div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .justify_between()
+            .gap(px(10.))
+            .w_full()
+            .h(px(28.))
+            .flex_none()
+            .px(px(14.))
+            .bg(rgb(t.topbar))
+            .border_t_1()
+            .border_color(rgb(t.border))
+            .text_size(px(10.5))
+            .text_color(rgb(t.muted))
+            .child(
+                div().flex().flex_row().items_center().gap(px(8.)).min_w(px(0.))
+                    .child(div().flex().flex_row().items_center().gap(px(4.))
+                        .child(div().w(px(6.)).h(px(6.)).rounded(px(99.)).bg(rgb(src_color)))
+                        .child(div().whitespace_nowrap().child(if statuses.is_empty() { "数据源待检测".to_string() } else if ok_src { format!("数据源正常 · {}ms", latency) } else { "数据源异常".to_string() })))
+                    .child(div().w(px(1.)).h(px(10.)).bg(rgb(t.border_soft)))
+                    .child(div().flex().flex_row().items_center().gap(px(4.))
+                        .child(icon(t, Icon::Database, 11.0, t.muted))
+                        .child(div().whitespace_nowrap().child(format!("历史库 {}", latest))))
+                    .child(div().w(px(1.)).h(px(10.)).bg(rgb(t.border_soft)))
+                    .child(div().flex().flex_row().items_center().gap(px(4.))
+                        .child(icon(t, Icon::Activity, 11.0, if api_ready { t.good } else { t.faint }))
+                        .child(div().whitespace_nowrap().child(if api_ready { format!("API :{} 运行中", port) } else { "API 未启动".to_string() }))),
+            )
+            .child(
+                div().flex().flex_row().items_center().gap(px(8.))
+                    .child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child("仅供研究学习，不构成投资建议"))
+                    .child(div().id("status-settings").flex().items_center().justify_center().w(px(18.)).h(px(18.)).rounded(px(4.)).cursor_pointer().hover(move |s| s.bg(rgb(t.surface2))).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Settings, cx))).child(icon(t, Icon::Info, 12.0, t.faint))),
+            )
+    }
 }
 
 impl gpui::Render for AtwApp {
@@ -2072,9 +2283,9 @@ impl gpui::Render for AtwApp {
         let t = self.theme();
         cx.set_global(ThemeGlobal(t));
         let vw = f32::from(window.viewport_size().width);
-        let vh = f32::from(window.viewport_size().height);
-        let col_w = (vw - 190.0).max(620.0);
-        let content_w = (col_w - 32.0).max(560.0);
+        let sidebar_w = if self.sidebar_collapsed { 56.0 } else { 208.0 };
+        let col_w = (vw - sidebar_w).max(640.0);
+        let content_w = (col_w - 28.0).max(560.0);
         let page = match self.page {
             Page::Dashboard => self.page_dashboard(cx),
             Page::Stock => self.page_stock(cx),
@@ -2091,69 +2302,65 @@ impl gpui::Render for AtwApp {
         };
         div()
             .flex()
-            .flex_row()
+            .flex_col()
             .size_full()
             .bg(rgb(t.bg))
             .text_color(rgb(t.text))
             .font_family("Microsoft YaHei UI")
             .text_size(px(13.))
             .on_action(cx.listener(|this, _: &atw_app::FocusSearch, window, cx| this.focus_search(window, cx)))
-            .child(self.render_sidebar(t, cx))
+            .child(self.render_topbar(t, cx))
             .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .w(px(col_w))
-                    .h(px(vh.max(320.0)))
-                    .overflow_hidden()
-                    .relative()
-                    .child(self.render_topbar(t, cx))
+                div().flex().flex_row().flex_1().min_h(px(0.)).w_full()
+                    .child(self.render_sidebar(t, cx))
                     .child(
-                        div()
-                            .id("main-scroll")
-                            .flex_1()
-                            .w(px(col_w))
-                            .overflow_y_scroll()
-                            .overflow_x_hidden()
-                            .p(px(16.))
+                        div().flex().flex_col().flex_1().min_w(px(0.)).h_full().relative().overflow_hidden()
                             .child(
-                                div().w(px(content_w)).child(
-                                    div().w_full().child(
-                                        div()
-                                            .w_full()
-                                            .with_animation(
-                                                ("page-fade", self.nav_seq),
-                                                Animation::new(Duration::from_millis(180)).with_easing(|t| 1.0 - (1.0 - t).powi(3)),
-                                                |el, delta| el.opacity(0.2 + 0.8 * delta).mt(px((1.0 - delta) * 5.0)),
-                                            )
-                                            .map_element(|el| el.child(page)),
+                                div()
+                                    .id("main-scroll")
+                                    .flex_1()
+                                    .w_full()
+                                    .overflow_y_scroll()
+                                    .overflow_x_hidden()
+                                    .p(px(14.))
+                                    .child(
+                                        div().w(px(content_w)).child(
+                                            div()
+                                                .w_full()
+                                                .with_animation(
+                                                    ("page-fade", self.nav_seq),
+                                                    Animation::new(Duration::from_millis(120)).with_easing(|t| 1.0 - (1.0 - t).powi(3)),
+                                                    |el, delta| el.opacity(0.25 + 0.75 * delta).mt(px((1.0 - delta) * 4.0)),
+                                                )
+                                                .map_element(|el| el.child(page)),
+                                        ),
                                     ),
-                                ),
-                            ),
-                    )
-                    .when_some(self.toast.clone(), |d, msg| {
-                        d.child(
-                            div()
-                                .id("toast")
-                                .absolute()
-                                .bottom(px(18.))
-                                .right(px(20.))
-                                .flex()
-                                .flex_row()
-                                .items_center()
-                                .gap(px(7.))
-                                .px(px(13.))
-                                .py(px(9.))
-                                .rounded(px(10.))
-                                .bg(rgb(if t.is_dark() { t.surface3 } else { t.text }))
-                                .border_1()
-                                .border_color(rgb(t.accent))
-                                .text_size(px(12.))
-                                .text_color(rgb(if t.is_dark() { t.text } else { 0xFFFFFF }))
-                                .child(div().w(px(6.)).h(px(6.)).rounded(px(99.)).bg(rgb(t.accent)))
-                                .child(msg),
-                        )
-                    }),
+                            )
+                            .child(self.render_statusbar(t, cx))
+                            .when_some(self.toast.clone(), |d, msg| {
+                                d.child(
+                                    div()
+                                        .id("toast")
+                                        .absolute()
+                                        .top(px(12.))
+                                        .right(px(16.))
+                                        .flex()
+                                        .flex_row()
+                                        .items_center()
+                                        .gap(px(7.))
+                                        .px(px(13.))
+                                        .py(px(9.))
+                                        .rounded(px(8.))
+                                        .bg(rgb(if t.is_dark() { t.surface3 } else { t.text }))
+                                        .border_1()
+                                        .border_color(rgb(t.accent))
+                                        .text_size(px(12.))
+                                        .text_color(rgb(if t.is_dark() { t.text } else { 0xFFFFFF }))
+                                        .child(div().w(px(6.)).h(px(6.)).rounded(px(99.)).bg(rgb(t.accent)))
+                                        .child(msg),
+                                )
+                            }),
+                    ),
             )
     }
 }

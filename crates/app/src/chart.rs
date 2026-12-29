@@ -111,6 +111,7 @@ pub fn kline_chart(
     hover: Option<usize>,
     geom: Arc<Mutex<KlineGeom>>,
     height: f32,
+    ma_mask: [bool; 4],
 ) -> Div {
     let vis_len = bars_all.len().min(range.max(20));
     if vis_len < 2 {
@@ -147,6 +148,9 @@ pub fn kline_chart(
     let c10 = t.ma10;
     let c20 = t.ma20;
     let c60 = t.ma60;
+    let panel_bg = t.surface2;
+    let panel_border = t.border;
+    let text_color = t.text;
     let has_sub = sub != KlineSub::Vol;
 
     div()
@@ -264,9 +268,11 @@ pub fn kline_chart(
                     thin_h(window, inner_left, vol_top - 4.0, inner_w, grid, 1.0);
                     paint_text(window, cx, "VOL", inner_left + 2.0, vol_top - 1.0, muted, 9.5);
 
-                    // 主图均线
-                    for (arr, color) in [(&ma5, c5), (&ma10, c10), (&ma20, c20), (&ma60, c60)] {
-                        dot_line(window, line_path(arr, |i| x_of(i), |v| y_of(v), 1.2), color);
+                    // 主图均线（可按图例开关）
+                    for (idx, (arr, color)) in [(&ma5, c5), (&ma10, c10), (&ma20, c20), (&ma60, c60)].into_iter().enumerate() {
+                        if ma_mask[idx] {
+                            dot_line(window, line_path(arr, |i| x_of(i), |v| y_of(v), 1.2), color);
+                        }
                     }
 
                     // 副图
@@ -342,16 +348,23 @@ pub fn kline_chart(
                         paint_text(window, cx, &format!("{:.2}", last.close), ox + w - pad_r + 5.0, y + 1.0, 0xFFFFFF, 10.0);
                     }
 
-                    // 十字光标
+                    // 十字光标 + OHLC 浮窗
                     if let Some(hi) = hover {
                         if hi < n {
                             let x = x_of(hi);
                             let b = &bars[hi];
                             let y = y_of(b.close).clamp(price_top, price_top + price_h);
-                            // 竖线贯穿主图/成交量/副图
                             let y_end = if has_sub { sub_top + sub_h } else { vol_top + vol_h };
                             thin_v(window, x, price_top, y_end - price_top, accent, 0.75);
                             thin_h(window, inner_left, y, inner_w, accent, 0.55);
+                            // 价格轴光标标签
+                            let mut pc = rgb(accent);
+                            pc.a = 0.92;
+                            window.paint_quad(gpui::quad(
+                                Bounds { origin: point(px(ox + w - pad_r + 2.0), px(y - 8.0)), size: size(px(pad_r - 4.0), px(15.0)) },
+                                px(3.), pc, px(0.), gpui::transparent_black(), BorderStyle::Solid,
+                            ));
+                            paint_text(window, cx, &format!("{:.2}", b.close), ox + w - pad_r + 4.0, y - 7.0, 0xFFFFFF, 9.5);
                             let date = b.date.clone();
                             let dx = (x - 30.0).clamp(inner_left, ox + w - pad_r - 62.0);
                             let mut chip = rgb(accent);
@@ -361,6 +374,25 @@ pub fn kline_chart(
                                 px(3.), chip, px(0.), gpui::transparent_black(), BorderStyle::Solid,
                             ));
                             paint_text(window, cx, &date, dx + 3.0, oy + h - pad_b + 2.0, 0xFFFFFF, 9.5);
+                            // OHLC 浮窗
+                            let pw = 132.0f32;
+                            let ph = 86.0f32;
+                            let px0 = if x > ox + w * 0.55 { inner_left + 8.0 } else { ox + w - pad_r - pw - 6.0 };
+                            let py0 = price_top + 6.0;
+                            let mut pbg = rgb(panel_bg);
+                            pbg.a = 0.94;
+                            window.paint_quad(gpui::quad(
+                                Bounds { origin: point(px(px0), px(py0)), size: size(px(pw), px(ph)) },
+                                px(4.), pbg, px(1.0), rgb(panel_border), BorderStyle::Solid,
+                            ));
+                            let chg = if b.open > 0.0 { (b.close / b.open - 1.0) * 100.0 } else { 0.0 };
+                            let chg_color = if b.close >= b.open { up } else { down };
+                            paint_text(window, cx, &b.date, px0 + 8.0, py0 + 5.0, text_color, 10.0);
+                            paint_text(window, cx, &format!("开 {:.2}  高 {:.2}", b.open, b.high), px0 + 8.0, py0 + 20.0, muted, 9.5);
+                            paint_text(window, cx, &format!("低 {:.2}  收 {:.2}", b.low, b.close), px0 + 8.0, py0 + 33.0, muted, 9.5);
+                            paint_text(window, cx, &format!("涨跌 {:+.2}%", chg), px0 + 8.0, py0 + 46.0, chg_color, 9.5);
+                            paint_text(window, cx, &format!("量 {:.0} 手", b.volume / 100.0), px0 + 8.0, py0 + 59.0, muted, 9.5);
+                            paint_text(window, cx, &format!("额 {:.2} 亿", b.amount / 1e8), px0 + 8.0, py0 + 72.0, muted, 9.5);
                         }
                     }
                     let _ = text;

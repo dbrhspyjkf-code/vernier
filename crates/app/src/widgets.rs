@@ -11,12 +11,12 @@ pub fn card(t: Theme) -> Div {
     div()
         .flex()
         .flex_col()
-        .gap(px(10.))
-        .p(px(14.))
-        .rounded(px(12.))
+        .gap(px(9.))
+        .p(px(12.))
+        .rounded(px(8.))
         .bg(rgb(t.surface))
         .border_1()
-        .border_color(rgb(t.border_soft))
+        .border_color(rgb(t.border))
         .overflow_hidden()
 }
 
@@ -37,7 +37,7 @@ pub fn section_header(t: Theme, title: &str, _sub: Option<&str>) -> Div {
                 .items_center()
                 .gap(px(7.))
                 .child(div().w(px(3.)).h(px(12.)).rounded(px(99.)).bg(rgb(t.accent)))
-                .child(div().text_size(px(13.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(title.to_string())),
+                .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(title.to_string())),
         )
 }
 
@@ -57,7 +57,7 @@ pub fn page_title(t: Theme, title: &str, _sub: &str, right: Option<Div>) -> Div 
                 .items_center()
                 .gap(px(9.))
                 .child(div().w(px(4.)).h(px(18.)).rounded(px(99.)).bg(rgb(t.accent)))
-                .child(div().text_size(px(19.)).font_weight(FontWeight::BOLD).text_color(rgb(t.text)).child(title.to_string())),
+                .child(div().text_size(px(20.)).font_weight(FontWeight::BOLD).text_color(rgb(t.text)).child(title.to_string())),
         )
         .when_some(right, |d, r| d.child(r))
 }
@@ -77,7 +77,7 @@ pub fn btn(t: Theme, id: impl Into<SharedString>, label: impl Into<SharedString>
         .gap(px(5.))
         .px(px(11.))
         .py(px(5.5))
-        .rounded(px(8.))
+        .rounded(px(6.))
         .bg(rgb(bg))
         .border_1()
         .border_color(rgb(border))
@@ -862,4 +862,508 @@ pub fn legend(t: Theme, items: &[(&str, u32)]) -> Div {
         );
     }
     row
+}
+
+// ---------------------------------------------------------------------------
+// 图标按钮 / 键盘键帽 / 开关 / 骨架屏 / 下划线页签
+// ---------------------------------------------------------------------------
+
+use crate::icons::{icon, Icon};
+
+pub fn icon_btn_i(t: Theme, id: impl Into<SharedString>, kind: Icon) -> Stateful<Div> {
+    let id: SharedString = id.into();
+    div()
+        .id(id)
+        .flex()
+        .items_center()
+        .justify_center()
+        .w(px(30.))
+        .h(px(30.))
+        .rounded(px(6.))
+        .border_1()
+        .border_color(rgb(t.border_soft))
+        .bg(rgb(t.surface))
+        .cursor_pointer()
+        .hover(move |s| s.bg(rgb(t.surface2)).border_color(rgb(t.border)))
+        .active(move |s| s.bg(rgb(t.surface3)))
+        .child(icon(t, kind, 16.0, t.muted))
+}
+
+pub fn btn_icon(t: Theme, id: impl Into<SharedString>, kind: Icon, label: impl Into<SharedString>, primary: bool, disabled: bool) -> Stateful<Div> {
+    let id: SharedString = id.into();
+    let label: SharedString = label.into();
+    let bg = if primary { t.accent } else { t.surface2 };
+    let fg = if primary { 0xFFFFFF } else { t.text };
+    let border = if primary { t.accent } else { t.border_soft };
+    div()
+        .id(id)
+        .flex()
+        .flex_row()
+        .items_center()
+        .justify_center()
+        .gap(px(5.))
+        .px(px(10.))
+        .py(px(5.))
+        .rounded(px(6.))
+        .bg(rgb(bg))
+        .border_1()
+        .border_color(rgb(border))
+        .text_size(px(12.))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(rgb(fg))
+        .whitespace_nowrap()
+        .when(disabled, |d| d.opacity(0.45))
+        .when(!disabled, |d| {
+            d.cursor_pointer()
+                .hover(move |s| s.bg(rgb(if primary { t.accent_hover } else { t.surface3 })).border_color(rgb(if primary { t.accent_hover } else { t.border })))
+                .active(move |s| s.bg(rgb(if primary { t.accent_hover } else { t.surface2 })))
+        })
+        .child(icon(t, kind, 14.0, fg))
+        .child(label)
+}
+
+pub fn kbd(t: Theme, label: &str) -> Div {
+    div()
+        .px(px(5.))
+        .py(px(1.))
+        .rounded(px(4.))
+        .bg(rgb(t.surface2))
+        .border_1()
+        .border_color(rgb(t.border))
+        .text_size(px(10.))
+        .font_family("Consolas")
+        .text_color(rgb(t.muted))
+        .whitespace_nowrap()
+        .child(label.to_string())
+}
+
+pub fn switch(t: Theme, on: bool) -> Div {
+    let (bg, knob_x) = if on { (t.accent, 13.0) } else { (t.surface3, 1.0) };
+    div()
+        .w(px(32.))
+        .h(px(18.))
+        .flex_none()
+        .rounded(px(99.))
+        .bg(rgb(bg))
+        .border_1()
+        .border_color(rgb(if on { t.accent } else { t.border }))
+        .relative()
+        .child(div().absolute().top(px(1.0)).left(px(knob_x)).w(px(14.)).h(px(14.)).rounded(px(99.)).bg(rgb(0xFFFFFF)))
+}
+
+pub fn skeleton(t: Theme, width: f32, height: f32) -> Div {
+    div().w(gpui::relative(width.clamp(0.04, 1.0))).h(px(height)).rounded(px(4.)).bg(rgb(t.surface3))
+}
+
+pub fn skeleton_lines(t: Theme, n: usize) -> Div {
+    let ws = [0.92_f32, 0.78, 0.86, 0.64, 0.72, 0.55];
+    let mut col = div().flex().flex_col().gap(px(6.)).w_full();
+    for i in 0..n {
+        col = col.child(skeleton(t, ws[i % ws.len()], 9.0));
+    }
+    col
+}
+
+pub fn underline_tabs(t: Theme) -> Div {
+    div().flex().flex_row().items_end().gap(px(2.)).w_full().border_b_1().border_color(rgb(t.border_soft))
+}
+
+pub fn underline_tab(t: Theme, id: impl Into<SharedString>, label: impl Into<SharedString>, active: bool) -> Stateful<Div> {
+    let id: SharedString = id.into();
+    let label: SharedString = label.into();
+    div()
+        .id(id)
+        .flex()
+        .flex_col()
+        .items_center()
+        .gap(px(5.))
+        .px(px(11.))
+        .pt(px(6.))
+        .pb(px(0.))
+        .cursor_pointer()
+        .child(div().text_size(px(12.5)).font_weight(if active { FontWeight::SEMIBOLD } else { FontWeight::MEDIUM }).text_color(rgb(if active { t.text } else { t.muted })).child(label))
+        .child(div().w_full().h(px(2.)).rounded(px(99.)).bg(rgb(if active { t.accent } else { t.surface })))
+}
+
+pub fn mono(text: impl Into<String>, size: f32, color: u32) -> Div {
+    div().font_family("Consolas").text_size(px(size)).text_color(rgb(color)).child(text.into())
+}
+
+/// 迷你走势（指数卡片 / 自选股）。
+pub fn sparkline(t: Theme, values: Vec<f64>, color: u32, height: f32) -> Div {
+    let bg = t.chart_bg;
+    let grid = t.grid;
+    let _ = bg;
+    div().w_full().h(px(height)).child(
+        canvas(
+            move |_, _, _| {},
+            move |bounds, _, window, _| {
+                let w = f32::from(bounds.size.width);
+                let h = f32::from(bounds.size.height);
+                let ox = f32::from(bounds.origin.x);
+                let oy = f32::from(bounds.origin.y);
+                let vals: Vec<f64> = values.iter().copied().filter(|v| v.is_finite()).collect();
+                if vals.len() < 2 {
+                    return;
+                }
+                let min = vals.iter().cloned().fold(f64::INFINITY, f64::min);
+                let max = vals.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
+                let span = if (max - min).abs() < 1e-9 { 1.0 } else { max - min };
+                let n = vals.len();
+                let x_of = |i: usize| ox + 1.0 + (w - 2.0) * i as f32 / (n - 1) as f32;
+                let y_of = |v: f64| oy + 2.0 + (h - 4.0) * (1.0 - ((v - min) / span) as f32);
+                let mut fill = PathBuilder::fill();
+                fill.move_to(point(px(x_of(0)), px(oy + h)));
+                for (i, v) in vals.iter().enumerate() {
+                    fill.line_to(point(px(x_of(i)), px(y_of(*v))));
+                }
+                fill.line_to(point(px(x_of(n - 1)), px(oy + h)));
+                fill.close();
+                if let Ok(path) = fill.build() {
+                    let mut c = rgb(color);
+                    c.a = 0.12;
+                    window.paint_path(path, c);
+                }
+                let mut b = PathBuilder::stroke(px(1.4));
+                for (i, v) in vals.iter().enumerate() {
+                    let p = point(px(x_of(i)), px(y_of(*v)));
+                    if i == 0 { b.move_to(p); } else { b.line_to(p); }
+                }
+                if let Ok(path) = b.build() {
+                    window.paint_path(path, rgb(color));
+                }
+                let _ = grid;
+            },
+        )
+        .size_full(),
+    )
+}
+
+/// 半圆情绪仪表盘：分档色带 + 指针 + 中心分数。
+pub fn arc_gauge(t: Theme, score: f64, width: f32, height: f32) -> Div {
+    let surface3 = t.surface3;
+    let accent2 = t.accent2;
+    let warn = t.warn;
+    let up = t.up;
+    let text = t.text;
+    let muted = t.muted;
+    div().w(px(width)).h(px(height)).child(
+        canvas(
+            move |_, _, _| {},
+            move |bounds, _, window, cx| {
+                let w = f32::from(bounds.size.width);
+                let h = f32::from(bounds.size.height);
+                let ox = f32::from(bounds.origin.x);
+                let oy = f32::from(bounds.origin.y);
+                let cx0 = ox + w * 0.5;
+                let cy0 = oy + h * 0.78;
+                let r = (w * 0.5 - 12.0).min(h * 0.66).max(20.0);
+                let thick = (r * 0.16).max(6.0);
+                let mut arc = |from: f32, to: f32, rad: f32, color: u32, alpha: f32| {
+                    let mut b = PathBuilder::stroke(px(thick));
+                    let steps = 40usize;
+                    for i in 0..=steps {
+                        let frac = i as f32 / steps as f32;
+                        let ang = (180.0 + from + (to - from) * frac).to_radians();
+                        let p = point(px(cx0 + rad * ang.cos()), px(cy0 + rad * ang.sin()));
+                        if i == 0 { b.move_to(p); } else { b.line_to(p); }
+                    }
+                    if let Ok(path) = b.build() {
+                        let mut c = rgb(color);
+                        c.a = alpha;
+                        window.paint_path(path, c);
+                    }
+                };
+                arc(0.0, 180.0, r, surface3, 0.9);
+                arc(0.0, 60.0, r, accent2, 0.95);
+                arc(60.0, 120.0, r, warn, 0.95);
+                arc(120.0, 180.0, r, up, 0.95);
+                let frac = (score.clamp(0.0, 100.0) as f32) / 100.0;
+                let ang = (180.0 + 180.0 * frac).to_radians();
+                let r_in = r * 0.58;
+                let r_out = r * 0.86;
+                let mut needle = PathBuilder::stroke(px(2.2));
+                needle.move_to(point(px(cx0 + r_in * ang.cos()), px(cy0 + r_in * ang.sin())));
+                needle.line_to(point(px(cx0 + r_out * ang.cos()), px(cy0 + r_out * ang.sin())));
+                if let Ok(path) = needle.build() {
+                    window.paint_path(path, rgb(text));
+                }
+                let dot = gpui::Bounds { origin: point(px(cx0 - 3.0), px(cy0 - 3.0)), size: gpui::size(px(6.0), px(6.0)) };
+                window.paint_quad(quad(dot, px(3.0), rgb(text), px(0.), transparent_black(), BorderStyle::Solid));
+                let s = format!("{:.0}", score);
+                paint_chart_text(window, cx, &s, cx0 - s.chars().count() as f32 * 5.8, cy0 - thick - 44.0, text, 23.0);
+                paint_chart_text(window, cx, "/100", cx0 + 10.0, cy0 - thick - 20.0, muted, 9.5);
+                let _ = oy;
+                paint_chart_text(window, cx, "冰点", ox + 6.0, cy0 + 4.0, muted, 9.5);
+                paint_chart_text(window, cx, "亢奋", ox + w - 26.0, cy0 + 4.0, muted, 9.5);
+            },
+        )
+        .size_full(),
+    )
+}
+
+/// 环形评分图（决策 / 选股 / 因子）。
+pub fn ring_gauge(t: Theme, score: f64, size: f32, color: u32, caption: &str) -> Div {
+    let track = t.surface3;
+    let text = t.text;
+    let muted = t.muted;
+    let cap = caption.to_string();
+    div().flex().flex_row().items_center().gap(px(10.))
+        .child(div().w(px(size)).h(px(size)).flex_none().child(
+            canvas(
+                move |_, _, _| {},
+                move |bounds, _, window, cx| {
+                    let w = f32::from(bounds.size.width);
+                    let ox = f32::from(bounds.origin.x);
+                    let oy = f32::from(bounds.origin.y);
+                    let cx0 = ox + w * 0.5;
+                    let cy0 = oy + w * 0.5;
+                    let thick = (w * 0.09).max(4.0);
+                    let r = w * 0.5 - thick * 0.5 - 1.0;
+                    let mut arc = |frac: f32, c: u32, width: f32| {
+                        if frac <= 0.0 { return; }
+                        let mut b = PathBuilder::stroke(px(width));
+                        let steps = 48usize;
+                        for i in 0..=steps {
+                            let f = frac * i as f32 / steps as f32;
+                            let a = (-90.0 + 360.0 * f).to_radians();
+                            let p = point(px(cx0 + r * a.cos()), px(cy0 + r * a.sin()));
+                            if i == 0 { b.move_to(p); } else { b.line_to(p); }
+                        }
+                        if let Ok(path) = b.build() {
+                            window.paint_path(path, rgb(c));
+                        }
+                    };
+                    arc(1.0, track, thick);
+                    arc((score / 100.0).clamp(0.0, 1.0) as f32, color, thick);
+                    let s = format!("{:.0}", score);
+                    paint_chart_text(window, cx, &s, cx0 - s.chars().count() as f32 * size * 0.14, cy0 - size * 0.12, text, size * 0.30);
+                },
+            )
+            .size_full(),
+        ))
+        .child(div().flex().flex_col().gap(px(2.))
+            .child(div().text_size(px(11.)).text_color(rgb(muted)).child(cap))
+            .child(div().text_size(px(11.)).text_color(rgb(color)).font_weight(FontWeight::SEMIBOLD).child("0–100 综合分")))
+}
+
+/// 因子雷达图。
+pub fn radar_chart(t: Theme, items: &[(String, f64)], size: f32) -> Div {
+    let items: Vec<(String, f64)> = items.to_vec();
+    let grid = t.grid;
+    let accent = t.accent;
+    let muted = t.muted;
+    div().w(px(size)).h(px(size)).flex_none().child(
+        canvas(
+            move |_, _, _| {},
+            move |bounds, _, window, cx| {
+                let w = f32::from(bounds.size.width);
+                let ox = f32::from(bounds.origin.x);
+                let oy = f32::from(bounds.origin.y);
+                let n = items.len();
+                if n < 3 { return; }
+                let cx0 = ox + w * 0.5;
+                let cy0 = oy + w * 0.5;
+                let r = w * 0.5 - 26.0;
+                let pt = |i: usize, val: f64| -> gpui::Point<gpui::Pixels> {
+                    let a = (-90.0 + 360.0 * i as f32 / n as f32).to_radians();
+                    let rr = r * (val.clamp(0.0, 100.0) / 100.0) as f32;
+                    point(px(cx0 + rr * a.cos()), px(cy0 + rr * a.sin()))
+                };
+                for ring in [0.25_f64, 0.5, 0.75, 1.0] {
+                    let mut b = PathBuilder::stroke(px(1.0));
+                    for i in 0..=n {
+                        let p = pt(i % n, ring * 100.0);
+                        if i == 0 { b.move_to(p); } else { b.line_to(p); }
+                    }
+                    b.close();
+                    if let Ok(path) = b.build() { window.paint_path(path, rgb(grid)); }
+                }
+                for i in 0..n {
+                    let mut b = PathBuilder::stroke(px(1.0));
+                    b.move_to(point(px(cx0), px(cy0)));
+                    let outer = pt(i, 100.0);
+                    b.line_to(outer);
+                    if let Ok(path) = b.build() { window.paint_path(path, rgb(grid)); }
+                }
+                let mut fill = PathBuilder::fill();
+                let mut line = PathBuilder::stroke(px(1.6));
+                for (i, (_, v)) in items.iter().enumerate() {
+                    let p = pt(i, *v);
+                    if i == 0 {
+                        fill.move_to(p);
+                        line.move_to(p);
+                    } else {
+                        fill.line_to(p);
+                        line.line_to(p);
+                    }
+                }
+                fill.close();
+                if let Ok(path) = fill.build() {
+                    let mut c = rgb(accent);
+                    c.a = 0.20;
+                    window.paint_path(path, c);
+                }
+                if let Ok(path) = line.build() { window.paint_path(path, rgb(accent)); }
+                for (i, (name, _)) in items.iter().enumerate() {
+                    let p = pt(i, 118.0);
+                    let label: String = name.chars().take(4).collect();
+                    let lx = (f32::from(p.x) - ox) - label.chars().count() as f32 * 5.0;
+                    let ly = f32::from(p.y) - oy - 5.0;
+                    paint_chart_text(window, cx, &label, ox + lx.clamp(0.0, w - 34.0), oy + ly.clamp(0.0, w - 12.0), muted, 9.5);
+                }
+            },
+        )
+        .size_full(),
+    )
+}
+
+/// 资金流柱状图（正值红 / 负值绿）。
+pub fn flow_bars(t: Theme, items: Vec<(String, f64)>, height: f32) -> Div {
+    let grid = t.grid;
+    let up = t.up;
+    let down = t.down;
+    div().w_full().h(px(height)).child(
+        canvas(
+            move |_, _, _| {},
+            move |bounds, _, window, _| {
+                let w = f32::from(bounds.size.width);
+                let h = f32::from(bounds.size.height);
+                let ox = f32::from(bounds.origin.x);
+                let oy = f32::from(bounds.origin.y);
+                let n = items.len();
+                if n == 0 { return; }
+                let max_abs = items.iter().map(|(_, v)| v.abs()).fold(0.0_f64, f64::max).max(1e-9);
+                let mid = oy + h * 0.5;
+                let half = h * 0.42;
+                let step = w / n as f32;
+                let bw = (step * 0.56).clamp(2.0, 16.0);
+                let mut gb = PathBuilder::stroke(px(1.0));
+                gb.move_to(point(px(ox), px(mid)));
+                gb.line_to(point(px(ox + w), px(mid)));
+                if let Ok(path) = gb.build() { window.paint_path(path, rgb(grid)); }
+                for (i, (_, v)) in items.iter().enumerate() {
+                    let x = ox + step * (i as f32 + 0.5);
+                    let bh = ((v.abs() / max_abs) as f32 * half).max(1.0);
+                    let (y, color) = if *v >= 0.0 { (mid - bh, up) } else { (mid, down) };
+                    window.paint_quad(quad(
+                        gpui::Bounds { origin: point(px(x - bw * 0.5), px(y)), size: gpui::size(px(bw), px(bh)) },
+                        px(1.5), rgb(color), px(0.), transparent_black(), BorderStyle::Solid,
+                    ));
+                }
+            },
+        )
+        .size_full(),
+    )
+}
+
+/// 回撤面积图（values 为负百分比）。
+pub fn drawdown_chart(t: Theme, values: Vec<f64>, height: f32) -> Div {
+    let grid = t.grid;
+    let down = t.down;
+    let muted = t.muted;
+    div().w_full().h(px(height)).rounded(px(6.)).bg(rgb(t.chart_bg)).overflow_hidden().child(
+        canvas(
+            move |_, _, _| {},
+            move |bounds, _, window, cx| {
+                let w = f32::from(bounds.size.width);
+                let h = f32::from(bounds.size.height);
+                let ox = f32::from(bounds.origin.x);
+                let oy = f32::from(bounds.origin.y);
+                let vals: Vec<f64> = values.iter().copied().filter(|v| v.is_finite()).collect();
+                if vals.len() < 2 { return; }
+                let pad_t = 10.0;
+                let pad_b = 8.0;
+                let pad_r = 46.0;
+                let pw = w - 8.0 - pad_r;
+                let ph = h - pad_t - pad_b;
+                let min = vals.iter().cloned().fold(0.0_f64, f64::min).min(-0.01);
+                let y_of = |v: f64| oy + pad_t + ph * ((v / min) as f32).clamp(0.0, 1.0);
+                let x_of = |i: usize| ox + 8.0 + pw * i as f32 / (vals.len() - 1) as f32;
+                let mut gb = PathBuilder::stroke(px(1.0));
+                gb.move_to(point(px(ox + 8.0), px(oy + pad_t)));
+                gb.line_to(point(px(ox + 8.0 + pw), px(oy + pad_t)));
+                if let Ok(path) = gb.build() { window.paint_path(path, rgb(grid)); }
+                let mut fill = PathBuilder::fill();
+                fill.move_to(point(px(x_of(0)), px(oy + pad_t)));
+                for (i, v) in vals.iter().enumerate() {
+                    fill.line_to(point(px(x_of(i)), px(y_of(*v))));
+                }
+                fill.line_to(point(px(x_of(vals.len() - 1)), px(oy + pad_t)));
+                fill.close();
+                if let Ok(path) = fill.build() {
+                    let mut c = rgb(down);
+                    c.a = 0.22;
+                    window.paint_path(path, c);
+                }
+                let mut line = PathBuilder::stroke(px(1.3));
+                for (i, v) in vals.iter().enumerate() {
+                    let p = point(px(x_of(i)), px(y_of(*v)));
+                    if i == 0 { line.move_to(p); } else { line.line_to(p); }
+                }
+                if let Ok(path) = line.build() { window.paint_path(path, rgb(down)); }
+                paint_chart_text(window, cx, &format!("{:.1}%", min), ox + w - pad_r + 4.0, y_of(min) - 6.0, muted, 10.0);
+                paint_chart_text(window, cx, "0.0%", ox + w - pad_r + 4.0, oy + pad_t - 5.0, muted, 10.0);
+            },
+        )
+        .size_full(),
+    )
+}
+
+/// 环形占比图 + 图例。
+pub fn donut_chart(t: Theme, items: Vec<(String, f64, u32)>, size: f32) -> Div {
+    let total: f64 = items.iter().map(|(_, v, _)| v.max(0.0)).sum::<f64>().max(1e-9);
+    let data = items.clone();
+    let track = t.surface3;
+    let legend = {
+        let mut col = div().flex().flex_col().gap(px(4.)).flex_1().min_w(px(80.));
+        for (name, v, c) in &items {
+            col = col.child(
+                div().flex().flex_row().items_center().gap(px(6.))
+                    .child(div().w(px(8.)).h(px(8.)).rounded(px(2.)).flex_none().bg(rgb(*c)))
+                    .child(div().flex_1().min_w(px(0.)).text_size(px(11.)).text_color(rgb(t.text)).whitespace_nowrap().child(name.clone()))
+                    .child(div().font_family("Consolas").text_size(px(11.)).text_color(rgb(t.muted)).child(format!("{:.1}%", v / total * 100.0))),
+            );
+        }
+        col
+    };
+    div().flex().flex_row().items_center().gap(px(12.)).w_full()
+        .child(div().w(px(size)).h(px(size)).flex_none().child(
+            canvas(
+                move |_, _, _| {},
+                move |bounds, _, window, _| {
+                    let w = f32::from(bounds.size.width);
+                    let ox = f32::from(bounds.origin.x);
+                    let oy = f32::from(bounds.origin.y);
+                    let cx0 = ox + w * 0.5;
+                    let cy0 = oy + w * 0.5;
+                    let thick = (w * 0.16).max(6.0);
+                    let r = w * 0.5 - thick * 0.5 - 1.0;
+                    let mut b = PathBuilder::stroke(px(thick));
+                    for i in 0..=48 {
+                        let a = (i as f32 / 48.0 * 360.0).to_radians();
+                        let p = point(px(cx0 + r * a.cos()), px(cy0 + r * a.sin()));
+                        if i == 0 { b.move_to(p); } else { b.line_to(p); }
+                    }
+                    if let Ok(path) = b.build() { window.paint_path(path, rgb(track)); }
+                    let mut acc = 0.0_f64;
+                    for (_, v, c) in &data {
+                        let frac = (v.max(0.0) / total) as f32;
+                        if frac <= 0.0 { continue; }
+                        let a0 = -90.0 + 360.0 * (acc as f32);
+                        acc += v.max(0.0) / total;
+                        let mut seg = PathBuilder::stroke(px(thick));
+                        let steps = ((frac * 64.0).ceil() as usize).max(2);
+                        for i in 0..=steps {
+                            let a = (a0 + 360.0 * frac * i as f32 / steps as f32).to_radians();
+                            let p = point(px(cx0 + r * a.cos()), px(cy0 + r * a.sin()));
+                            if i == 0 { seg.move_to(p); } else { seg.line_to(p); }
+                        }
+                        if let Ok(path) = seg.build() { window.paint_path(path, rgb(*c)); }
+                    }
+                },
+            )
+            .size_full(),
+        ))
+        .child(legend)
 }

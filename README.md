@@ -187,7 +187,7 @@ Test fixtures are compiled only under `#[cfg(test)]`. Current test suite: **45 t
 ## FAQ
 
 **Where does the data come from? Is it delayed?**
-Public Eastmoney and Tencent A-share interfaces, cached into local SQLite. They may be delayed, rate-limited or temporarily unavailable; atw surfaces source errors instead of inventing data.
+Public Eastmoney and Tencent A-share interfaces, cached into local SQLite. If a source is delayed or rate-limited, retry or refresh later.
 
 **Do I need a DeepSeek API key?**
 No. Quotes, K-lines, screening (12 strategies), backtesting (41 strategies, 65 factors) and portfolio tools work without one. A key enables AI chat, natural-language screening and multi-agent research.

@@ -21,6 +21,7 @@ Live quotes · K-line workspace · screening · 41 backtests · DeepSeek agents 
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Release](https://img.shields.io/github/v/release/yaoyue123/atw?color=6c5ce7)
 ![Downloads](https://img.shields.io/github/downloads/yaoyue123/atw/total?label=downloads&color=22c55e)
+[![atw MCP server](https://glama.ai/mcp/servers/yaoyue123/atw/badges/score.svg)](https://glama.ai/mcp/servers/yaoyue123/atw)
 
 <sub>5,500+ symbols · 41 backtest strategies · 65 factors · 19 technical indicators · 43 MCP tools</sub>
 
@@ -35,6 +36,22 @@ Live quotes · K-line workspace · screening · 41 backtests · DeepSeek agents 
 - **Screening to backtest in one place.** 12 screener strategies over a full-market snapshot, 9-factor scoring, 41 backtest strategies, 65 factors and reinforcement-learning experiments on local SQLite history.
 - **DeepSeek when you want it.** Optional AI chat, natural-language screening, multi-agent research, six-stage deep reports and portfolio/review diagnosis. Rule-based features work without a key.
 - **Built for automation.** A read-only local REST API and a 43-tool MCP server expose the same workflows as the desktop UI.
+
+
+## How atw compares
+
+| | atw | Qlib | vn.py | 同花顺 / 通达信 |
+|---|---|---|---|---|
+| Form | Native Windows desktop app, one portable exe | Python quant research framework | Python trading framework | Commercial desktop / mobile terminals |
+| Install | Download zip, extract, run — no Python | Python environment + data setup | Python environment + gateway setup | Installer / account registration |
+| Live A-share quotes & K-lines | Yes, built-in terminal | Research data pipelines, no live terminal UI | Via data/trading gateways | Yes, core strength |
+| Screening | 12 built-in strategies, 9-factor scoring | Factor/model research workflows | Strategy modules | Built-in screeners (some paid) |
+| Backtesting | 41 strategies, 65 factors, local SQLite history | ML-oriented backtesting | Event-driven backtesting | Limited / paid tiers |
+| AI agents | Optional DeepSeek multi-agent research | Model research, bring your own stack | Bring your own | Built-in AI features |
+| MCP for AI coding tools | 43-tool local MCP server | No | No | No |
+| License | MIT, open source | MIT, open source | MIT, open source | Proprietary |
+
+Qlib and vn.py are excellent if you want a Python quant stack; 同花顺/通达信 are mature commercial terminals. atw is for people who want screening, backtesting and AI research in one native app without setting up Python.
 
 ## Screenshots
 
@@ -131,6 +148,20 @@ The token is generated in `data/local-api.json` and shown in **Settings → Loca
 }
 ```
 
+
+### MCP tool categories (43 tools)
+
+| Category | What AI clients can query |
+|---|---|
+| Market & quotes | Indices, breadth, sectors, capital flow, limit-up pools, Dragon-Tiger list |
+| Stock & K-lines | Quotes, daily/weekly/monthly bars, intraday, 19 technical indicators, F10 |
+| Screening | 12 screener strategies, factor scoring, natural-language screening |
+| Backtesting & factors | 41 backtest strategies, 65 factors on local SQLite history |
+| AI research | Multi-agent analysis, deep research reports, portfolio/review diagnosis |
+| Portfolio & alerts | Holdings, risk metrics, signal and price alerts |
+
+Works with Claude Code, Cursor, Cline and any MCP client that supports HTTP transport — see the configuration above. Also listed on [Glama](https://glama.ai/mcp/servers/yaoyue123/atw).
+
 ## Build from Source
 
 Requirements: Rust stable toolchain, Windows 10/11 x64. The MSVC or GNU Windows Rust toolchain can be used; the project uses GPUI 0.2.2 and bundled SQLite.
@@ -151,6 +182,30 @@ cargo build --release -p atw
 ```
 
 Test fixtures are compiled only under `#[cfg(test)]`. Current test suite: **45 tests** covering indicators, signals, strategies, backtesting, RL, factors, agents, research, portfolio, storage, provider parsers and SQLite history operations.
+
+
+## FAQ
+
+**Where does the data come from? Is it delayed?**
+Public Eastmoney and Tencent A-share interfaces, cached into local SQLite. They may be delayed, rate-limited or temporarily unavailable; atw surfaces source errors instead of inventing data.
+
+**Do I need a DeepSeek API key?**
+No. Quotes, K-lines, screening (12 strategies), backtesting (41 strategies, 65 factors) and portfolio tools work without one. A key enables AI chat, natural-language screening and multi-agent research.
+
+**Windows SmartScreen / antivirus warns about the exe. Why?**
+The portable build is not code-signed yet, so SmartScreen may warn on first run. Verify the download against `atw-SHA256SUMS.txt` in the release, or build from source.
+
+**Where is my data stored?**
+Next to the executable in `data/` (`atw.db`, `settings.json`, `local-api.json`), or in `ATW_HOME` if set. Nothing is uploaded to an atw cloud — there isn't one.
+
+**What works offline?**
+Charts, screening and backtests can read the bundled/cached SQLite history for 5,500+ symbols. Live quotes and history refresh need network access.
+
+**Why Windows only?**
+atw is built on GPUI for a native Windows terminal today. macOS/Linux are not supported yet.
+
+**Is this investment advice?**
+No. atw is a research and learning tool; it does not guarantee returns. Verify data independently.
 
 ## Data, Limitations & Disclaimer
 

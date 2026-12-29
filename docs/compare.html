@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>atw vs Qlib vs vn.py vs 同花顺 — 开源 A股终端对比</title>
+<meta name="description" content="atw、Qlib、vn.py 与同花顺/通达信事实对比:安装方式、是否需要 Python、实时行情、选股、回测、AI、MCP 与开源协议。">
+<meta name="keywords" content="atw,Qlib,vn.py,同花顺对比,开源A股终端,选股,回测">
+<link rel="canonical" href="https://yaoyue123.github.io/atw/compare.html">
+<link rel="alternate" hreflang="en" href="https://yaoyue123.github.io/atw/">
+<link rel="alternate" hreflang="zh-CN" href="https://yaoyue123.github.io/atw/zh.html">
+<meta property="og:type" content="website"><meta property="og:site_name" content="atw">
+<meta property="og:title" content="atw vs Qlib vs vn.py vs 同花顺 — 开源 A股终端对比"><meta property="og:description" content="atw、Qlib、vn.py 与同花顺/通达信事实对比:安装方式、是否需要 Python、实时行情、选股、回测、AI、MCP 与开源协议。">
+<meta property="og:url" content="https://yaoyue123.github.io/atw/compare.html"><meta property="og:image" content="https://yaoyue123.github.io/atw/assets/hero.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "atw — Astock Trading Workbench", "operatingSystem": "Windows 10, Windows 11", "applicationCategory": "FinanceApplication", "description": "atw、Qlib、vn.py 与同花顺/通达信事实对比:安装方式、是否需要 Python、实时行情、选股、回测、AI、MCP 与开源协议。", "url": "https://yaoyue123.github.io/atw/compare.html", "downloadUrl": "https://github.com/yaoyue123/atw/releases/latest", "codeRepository": "https://github.com/yaoyue123/atw", "programmingLanguage": "Rust", "license": "https://opensource.org/licenses/MIT", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "author": {"@type": "Person", "name": "yaoyue123"}}</script>
+<style>:root{--bg:#0a0e16;--surface:#111827;--border:#1e293b;--text:#e8eef8;--muted:#93a4bd;--accent:#3b82f6}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.7 system-ui,-apple-system,"Segoe UI","Noto Sans SC","Microsoft YaHei",sans-serif}
+.wrap{max-width:960px;margin:0 auto;padding:32px 24px 64px}a{color:var(--accent)}h1{font-size:32px;line-height:1.25}h2{margin-top:36px}
+.muted{color:var(--muted)}table{border-collapse:collapse;width:100%;margin:16px 0;font-size:14px}th,td{border:1px solid var(--border);padding:8px 10px;text-align:left}th{background:var(--surface)}
+code,pre{background:var(--surface);border:1px solid var(--border);border-radius:8px}code{padding:1px 6px}pre{padding:14px;overflow:auto}
+.btn{display:inline-block;background:var(--accent);color:#fff;padding:10px 20px;border-radius:10px;font-weight:600;margin:8px 8px 8px 0}
+nav{margin-bottom:24px}nav a{margin-right:16px}img{max-width:100%;border-radius:12px}</style>
+</head>
+<body><div class="wrap">
+<nav><a href="./">atw</a><a href="zh.html">中文</a><a href="compare.html">对比 Compare</a><a href="mcp.html">MCP</a><a href="download.html">下载 Download</a><a href="https://github.com/yaoyue123/atw">GitHub</a></nav>
+<h1>atw vs Qlib vs vn.py vs 同花顺</h1>
+<p>只写事实,不贬低。选哪个取决于你想要 Python 量化栈、商业终端,还是一个解压即用的原生应用。</p>
+<table><tr><th></th><th>atw</th><th>Qlib</th><th>vn.py</th><th>同花顺 / 通达信</th></tr>
+<tr><td>形态</td><td>Windows 原生桌面终端,一个便携 exe</td><td>Python 量化研究框架</td><td>Python 交易框架</td><td>商业桌面/移动终端</td></tr>
+<tr><td>安装</td><td>下载 zip 解压即用,不用装 Python</td><td>配 Python 环境与数据</td><td>配 Python 环境与交易接口</td><td>安装器 / 注册账号</td></tr>
+<tr><td>实时行情与 K 线</td><td>有,内置终端</td><td>研究数据管线,无实时终端界面</td><td>依赖行情/交易网关</td><td>有,核心强项</td></tr>
+<tr><td>选股</td><td>12 个内置策略、9 因子评分</td><td>因子/模型研究流程</td><td>策略模块</td><td>内置选股(部分付费)</td></tr>
+<tr><td>回测</td><td>41 个策略、65 个因子、本地 SQLite 历史</td><td>偏机器学习的回测</td><td>事件驱动回测</td><td>有限 / 付费档位</td></tr>
+<tr><td>AI</td><td>可选 DeepSeek 多智能体研究</td><td>模型研究,自行搭建</td><td>自行搭建</td><td>内置 AI 功能</td></tr>
+<tr><td>MCP</td><td>43 个工具的本地 MCP 服务</td><td>无</td><td>无</td><td>无</td></tr>
+<tr><td>协议</td><td>MIT 开源</td><td>MIT 开源</td><td>MIT 开源</td><td>闭源商业</td></tr></table>
+<p>atw 覆盖 5,500+ 只 A 股,19 个技术指标,数据存本地 SQLite。<a href="download.html">下载 atw</a> · <a href="zh.html">中文首页</a> · <a href="./">English home</a></p>
+<p class="muted">atw 是研究与学习工具,不构成投资建议,不承诺收益。公开数据源可能延迟。MIT 开源 · <a href="https://github.com/yaoyue123/atw">github.com/yaoyue123/atw</a></p>
+</div></body></html>

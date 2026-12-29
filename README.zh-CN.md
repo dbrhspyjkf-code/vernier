@@ -21,6 +21,7 @@
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Release](https://img.shields.io/github/v/release/yaoyue123/atw?color=6c5ce7)
 ![Downloads](https://img.shields.io/github/downloads/yaoyue123/atw/total?label=downloads&color=22c55e)
+[![atw MCP server](https://glama.ai/mcp/servers/yaoyue123/atw/badges/score.svg)](https://glama.ai/mcp/servers/yaoyue123/atw)
 
 <sub>5,500+ 只 A 股 · 41 个回测策略 · 65 个因子 · 19 个技术指标 · 43 个 MCP 工具</sub>
 
@@ -35,6 +36,22 @@
 - **选股到回测闭环。** 12 个选股策略基于全市场快照、9 因子评分;41 个回测策略、65 个因子和强化学习实验直接读取本地 SQLite 历史库。
 - **DeepSeek 按需启用。** AI 问答、问财选股、多智能体研究、六阶段深度报告、持仓与复盘诊断;不配置 Key,规则功能照样完整可用。
 - **原生自动化。** 本地只读 REST API 和 43 个 MCP 工具与桌面端共用同一套服务和工作流。
+
+
+## 和同类工具的区别
+
+| | atw | Qlib | vn.py | 同花顺 / 通达信 |
+|---|---|---|---|---|
+| 形态 | Windows 原生桌面终端,一个便携 exe | Python 量化研究框架 | Python 交易框架 | 商业桌面/移动终端 |
+| 安装 | 下载 zip 解压即用,不用装 Python | 配 Python 环境与数据 | 配 Python 环境与交易接口 | 安装器 / 注册账号 |
+| 实时行情与 K 线 | 有,内置终端 | 研究数据管线,无实时终端界面 | 依赖行情/交易网关 | 有,核心强项 |
+| 选股 | 12 个内置策略、9 因子评分 | 因子/模型研究流程 | 策略模块 | 内置选股(部分付费) |
+| 回测 | 41 个策略、65 个因子、本地 SQLite 历史 | 偏机器学习的回测 | 事件驱动回测 | 有限 / 付费档位 |
+| AI | 可选 DeepSeek 多智能体研究 | 模型研究,自行搭建 | 自行搭建 | 内置 AI 功能 |
+| MCP(给 AI 编程工具) | 43 个工具的本地 MCP 服务 | 无 | 无 | 无 |
+| 协议 | MIT 开源 | MIT 开源 | MIT 开源 | 闭源商业 |
+
+想用 Python 量化栈,Qlib 和 vn.py 都很强;同花顺/通达信是成熟的商业终端。atw 适合不想配 Python 环境、想在一个原生应用里完成看盘、选股、回测和 AI 研究的人。
 
 ## 界面
 
@@ -131,6 +148,20 @@ Token 生成在 `data/local-api.json`,可在 **设置 → 本地 API / MCP** 查
 }
 ```
 
+
+### MCP 工具分类(共 43 个)
+
+| 分类 | AI 客户端可查询内容 |
+|---|---|
+| 行情总览 | 指数、涨跌家数、板块、资金流、涨停池、龙虎榜 |
+| 个股与 K 线 | 行情、日/周/月 K 线、分时、19 个技术指标、F10 |
+| 智能选股 | 12 个选股策略、因子评分、自然语言选股 |
+| 回测与因子 | 41 个回测策略、65 个因子(本地 SQLite 历史) |
+| AI 研究 | 多智能体分析、深度研究报告、持仓/复盘诊断 |
+| 持仓与预警 | 持仓、风险指标、信号与价格预警 |
+
+支持 Claude Code、Cursor、Cline 等支持 HTTP 传输的 MCP 客户端,配置见上文。已收录于 [Glama](https://glama.ai/mcp/servers/yaoyue123/atw)。
+
 ## 从源码构建
 
 要求:稳定版 Rust 工具链、Windows 10/11 x64。MSVC 或 GNU 工具链均可;项目使用 GPUI 0.2.2 与内置 SQLite。
@@ -151,6 +182,30 @@ cargo build --release -p atw
 ```
 
 测试夹具只在 `#[cfg(test)]` 下编译。当前测试套件共 **45 个测试**,覆盖指标、信号、策略、回测、强化学习、因子、智能体、研究、组合、存储、数据源解析与 SQLite 历史操作。
+
+
+## 常见问题
+
+**数据从哪来?会延迟吗?**
+来自东方财富、腾讯等公开 A 股接口,缓存到本地 SQLite。公开接口可能延迟、限流或暂时不可用;atw 会直接报错,不会造假数据。
+
+**需要 DeepSeek API Key 吗?**
+不需要。行情、K 线、选股(12 个策略)、回测(41 个策略、65 个因子)、持仓工具都不依赖 Key;配置后可启用 AI 问答、问财选股和多智能体研究。
+
+**Windows SmartScreen / 杀软报警怎么办?**
+便携版暂未做代码签名,首次运行可能被 SmartScreen 拦截。可用 Release 里的 `atw-SHA256SUMS.txt` 校验下载文件,或从源码自行构建。
+
+**数据存在哪里?**
+存在 exe 同目录的 `data/`(`atw.db`、`settings.json`、`local-api.json`),或 `ATW_HOME` 指定目录。不会上传到任何 atw 云端——没有云端。
+
+**离线能用什么?**
+图表、选股、回测可读取内置/缓存的 SQLite 历史(5,500+ 只 A 股);实时行情和历史刷新需要联网。
+
+**为什么只有 Windows?**
+atw 目前基于 GPUI 做 Windows 原生终端,暂不支持 macOS/Linux。
+
+**这是投资建议吗?**
+不是。atw 是研究与学习工具,不承诺收益,请独立核实数据。
 
 ## 数据、限制与免责声明
 

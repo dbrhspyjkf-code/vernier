@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>下载 atw — Windows 便携版 A股终端</title>
+<meta name="description" content="下载 atw Windows 便携版:解压即用的开源 A股终端,Rust + GPUI,含 SHA256 校验、系统要求与常见问题。">
+<meta name="keywords" content="atw下载,A股终端下载,Windows便携版,开源选股软件">
+<link rel="canonical" href="https://yaoyue123.github.io/atw/download.html">
+<link rel="alternate" hreflang="en" href="https://yaoyue123.github.io/atw/">
+<link rel="alternate" hreflang="zh-CN" href="https://yaoyue123.github.io/atw/zh.html">
+<meta property="og:type" content="website"><meta property="og:site_name" content="atw">
+<meta property="og:title" content="下载 atw — Windows 便携版 A股终端"><meta property="og:description" content="下载 atw Windows 便携版:解压即用的开源 A股终端,Rust + GPUI,含 SHA256 校验、系统要求与常见问题。">
+<meta property="og:url" content="https://yaoyue123.github.io/atw/download.html"><meta property="og:image" content="https://yaoyue123.github.io/atw/assets/hero.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "atw — Astock Trading Workbench", "operatingSystem": "Windows 10, Windows 11", "applicationCategory": "FinanceApplication", "description": "下载 atw Windows 便携版:解压即用的开源 A股终端,Rust + GPUI,含 SHA256 校验、系统要求与常见问题。", "url": "https://yaoyue123.github.io/atw/download.html", "downloadUrl": "https://github.com/yaoyue123/atw/releases/latest", "codeRepository": "https://github.com/yaoyue123/atw", "programmingLanguage": "Rust", "license": "https://opensource.org/licenses/MIT", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "author": {"@type": "Person", "name": "yaoyue123"}}</script>
+<style>:root{--bg:#0a0e16;--surface:#111827;--border:#1e293b;--text:#e8eef8;--muted:#93a4bd;--accent:#3b82f6}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.7 system-ui,-apple-system,"Segoe UI","Noto Sans SC","Microsoft YaHei",sans-serif}
+.wrap{max-width:960px;margin:0 auto;padding:32px 24px 64px}a{color:var(--accent)}h1{font-size:32px;line-height:1.25}h2{margin-top:36px}
+.muted{color:var(--muted)}table{border-collapse:collapse;width:100%;margin:16px 0;font-size:14px}th,td{border:1px solid var(--border);padding:8px 10px;text-align:left}th{background:var(--surface)}
+code,pre{background:var(--surface);border:1px solid var(--border);border-radius:8px}code{padding:1px 6px}pre{padding:14px;overflow:auto}
+.btn{display:inline-block;background:var(--accent);color:#fff;padding:10px 20px;border-radius:10px;font-weight:600;margin:8px 8px 8px 0}
+nav{margin-bottom:24px}nav a{margin-right:16px}img{max-width:100%;border-radius:12px}</style>
+</head>
+<body><div class="wrap">
+<nav><a href="./">atw</a><a href="zh.html">中文</a><a href="compare.html">对比 Compare</a><a href="mcp.html">MCP</a><a href="download.html">下载 Download</a><a href="https://github.com/yaoyue123/atw">GitHub</a></nav>
+<h1>下载 atw(Windows 便携版)</h1>
+<p>系统要求:Windows 10/11 x64。无需安装 Python 或任何运行时。</p>
+<a class="btn" href="https://github.com/yaoyue123/atw/releases/latest/download/atw-portable-win64.zip">下载 atw-portable-win64.zip</a>
+<a class="btn" href="https://github.com/yaoyue123/atw/releases/latest">全部 Release 文件</a>
+<h2>三步运行</h2>
+<ol><li>下载 zip 并解压到任意目录。</li><li>运行 <code>atw.exe</code>。</li><li>数据生成在同目录 <code>data/</code>;可选在设置里填 DeepSeek Key 启用 AI。</li></ol>
+<h2>SHA256 校验</h2>
+<pre>Get-FileHash .\atw-portable-win64.zip -Algorithm SHA256
+# 与 Release 中的 atw-SHA256SUMS.txt 对照</pre>
+<h2>常见问题</h2>
+<p><b>SmartScreen / 杀软报警?</b> 便携版暂未代码签名,首次运行可能拦截。先校验 SHA256,或从源码构建(<code>cargo build --release -p atw</code>)。</p>
+<p><b>数据存哪?</b> exe 同目录 <code>data/</code>(<code>atw.db</code> 等),或 <code>ATW_HOME</code> 指定目录,不上传云端。</p>
+<p><b>离线能用吗?</b> 图表、选股(12 策略)、回测(41 策略、65 因子)可读内置 SQLite 历史(5,500+ 只);实时行情需联网。</p>
+<p><a href="zh.html">中文首页</a> · <a href="compare.html">工具对比</a> · <a href="mcp.html">MCP 专页</a> · <a href="https://github.com/yaoyue123/atw">GitHub</a></p>
+<p class="muted">atw 是研究与学习工具,不构成投资建议,不承诺收益。公开数据源可能延迟。MIT 开源 · <a href="https://github.com/yaoyue123/atw">github.com/yaoyue123/atw</a></p>
+</div></body></html>

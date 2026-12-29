@@ -8,6 +8,25 @@ use crate::providers::MarketDataProvider;
 use crate::util::{index_secid, limit_pct, normalize_symbol, now_str, secid, today_str};
 use serde_json::Value;
 
+/// 从快讯标题/摘要中识别 A 股 6 位代码（仅接受常见板块首位数字，避免误识别日期与金额）。
+fn extract_stock_code(text: &str) -> Option<String> {
+    let b = text.as_bytes();
+    let mut i = 0usize;
+    while i + 6 <= b.len() {
+        if b[i..i + 6].iter().all(|c| c.is_ascii_digit()) {
+            let left_ok = i == 0 || !b[i - 1].is_ascii_digit();
+            let right_ok = i + 6 == b.len() || !b[i + 6].is_ascii_digit();
+            if left_ok && right_ok && matches!(b[i], b'0' | b'3' | b'6' | b'8' | b'4' | b'9') {
+                return Some(text[i..i + 6].to_string());
+            }
+            i += 6;
+        } else {
+            i += 1;
+        }
+    }
+    None
+}
+
 const QUOTE_REFERER: &str = "https://quote.eastmoney.com/";
 const DC_REFERER: &str = "https://emweb.securities.eastmoney.com/";
 
@@ -829,6 +848,49 @@ impl EastmoneyProvider {
     }
 }
 
+impl EastmoneyProvider {
+    fn fetch_kline_sec(&self, sec: &str, period: Period, limit: usize) -> Result<Vec<Bar>, String> {
+        let url = format!(
+            "/api/qt/stock/kline/get?secid={}&klt={}&fqt=1&lmt={}&end=20500101&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61",
+            sec,
+            period.klt(),
+            limit.clamp(10, 640)
+        );
+        let json = self.pushhis_json(&url)?;
+        let lines = json
+            .pointer("/data/klines")
+            .and_then(|d| d.as_array())
+            .cloned()
+            .ok_or_else(|| "东财K线无数据".to_string())?;
+        let mut bars = Vec::with_capacity(lines.len());
+        for item in &lines {
+            let Some(line) = item.as_str() else { continue };
+            let parts: Vec<&str> = line.split(',').collect();
+            if parts.len() < 11 {
+                continue;
+            }
+            let f = |i: usize| parts[i].parse::<f64>().unwrap_or(0.0);
+            bars.push(Bar {
+                date: parts[0].to_string(),
+                open: f(1),
+                close: f(2),
+                high: f(3),
+                low: f(4),
+                volume: f(5) * 100.0,
+                amount: f(6),
+                turnover: f(10),
+                change_pct: f(8),
+                amplitude: f(7),
+                volume_ratio: 0.0,
+            });
+        }
+        if bars.is_empty() {
+            return Err("东财K线解析为空".into());
+        }
+        Ok(bars)
+    }
+}
+
 impl MarketDataProvider for EastmoneyProvider {
     fn name(&self) -> &'static str {
         "eastmoney"
@@ -891,44 +953,12 @@ impl MarketDataProvider for EastmoneyProvider {
         } else {
             secid(&s)
         };
-        let url = format!(
-            "/api/qt/stock/kline/get?secid={}&klt={}&fqt=1&lmt={}&end=20500101&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61",
-            sec,
-            period.klt(),
-            limit.clamp(10, 640)
-        );
-        let json = self.pushhis_json(&url)?;
-        let lines = json
-            .pointer("/data/klines")
-            .and_then(|d| d.as_array())
-            .cloned()
-            .ok_or_else(|| "东财K线无数据".to_string())?;
-        let mut bars = Vec::with_capacity(lines.len());
-        for item in &lines {
-            let Some(line) = item.as_str() else { continue };
-            let parts: Vec<&str> = line.split(',').collect();
-            if parts.len() < 11 {
-                continue;
-            }
-            let f = |i: usize| parts[i].parse::<f64>().unwrap_or(0.0);
-            bars.push(Bar {
-                date: parts[0].to_string(),
-                open: f(1),
-                close: f(2),
-                high: f(3),
-                low: f(4),
-                volume: f(5) * 100.0,
-                amount: f(6),
-                turnover: f(10),
-                change_pct: f(8),
-                amplitude: f(7),
-                volume_ratio: 0.0,
-            });
-        }
-        if bars.is_empty() {
-            return Err("东财K线解析为空".into());
-        }
-        Ok(bars)
+        self.fetch_kline_sec(&sec, period, limit)
+    }
+
+    fn index_kline(&self, symbol: &str, period: Period, limit: usize) -> Result<Vec<Bar>, String> {
+        let s = normalize_symbol(symbol);
+        self.fetch_kline_sec(&index_secid(&s), period, limit)
     }
 
     fn intraday(&self, symbol: &str) -> Result<Intraday, String> {
@@ -1101,6 +1131,40 @@ impl MarketDataProvider for EastmoneyProvider {
         Ok(MoneyFlow { symbol: s, latest, history, source: "eastmoney:fflow".into(), updated_at: now_str() })
     }
 
+    fn lhb_seats(&self, symbol: &str, date: &str) -> Result<Vec<LhbSeat>, String> {
+        let s = normalize_symbol(symbol);
+        if s.is_empty() || date.len() < 10 {
+            return Err("龙虎榜席位需要股票代码与日期".into());
+        }
+        let filter = format!("(TRADE_DATE='{}')(SECURITY_CODE=\"{}\")", &date[..10], s);
+        let mut out: Vec<LhbSeat> = Vec::new();
+        for (report, side, sort_col) in [
+            ("RPT_BILLBOARD_DAILYDETAILSBUY", "买入", "BUY"),
+            ("RPT_BILLBOARD_DAILYDETAILSSELL", "卖出", "SELL"),
+        ] {
+            let rows = self.dc_web(report, "OPERATEDEPT_NAME,BUY,SELL,NET", &filter, sort_col, "-1", 6)?;
+            for r in &rows {
+                let name = text(r, "OPERATEDEPT_NAME");
+                if name.is_empty() {
+                    continue;
+                }
+                out.push(LhbSeat {
+                    symbol: s.clone(),
+                    date: date[..10].to_string(),
+                    name,
+                    buy: num(r, "BUY"),
+                    sell: num(r, "SELL"),
+                    net: num(r, "NET"),
+                    side: side.to_string(),
+                });
+            }
+        }
+        if out.is_empty() {
+            return Err("该股当日无龙虎榜席位明细".into());
+        }
+        Ok(out)
+    }
+
     fn lhb(&self, date: Option<&str>) -> Result<Vec<LhbItem>, String> {
         let filter = match date {
             Some(d) if d.len() >= 10 => format!("(TRADE_DATE<='{d}')(TRADE_DATE>='{d}')"),
@@ -1137,6 +1201,30 @@ impl MarketDataProvider for EastmoneyProvider {
         if out.is_empty() {
             return Err("东财龙虎榜为空".into());
         }
+        // 同一股票同一交易日可能因多个上榜原因出现多行：合并为一行，原因/解读去重拼接。
+        let mut merged: Vec<LhbItem> = Vec::new();
+        for mut item in out {
+            if let Some(prev) = merged.iter_mut().find(|x| x.symbol == item.symbol && x.date == item.date) {
+                for extra in [item.reason, item.explanation] {
+                    if !extra.is_empty() && !prev.reason.contains(&extra) && !prev.explanation.contains(&extra) {
+                        if !prev.reason.is_empty() {
+                            prev.reason.push_str("；");
+                        }
+                        prev.reason.push_str(&extra);
+                    }
+                }
+                if item.net_buy.abs() > prev.net_buy.abs() {
+                    prev.net_buy = item.net_buy;
+                    prev.buy = item.buy;
+                    prev.sell = item.sell;
+                }
+                continue;
+            }
+            item.reason = item.reason.trim().to_string();
+            item.explanation = item.explanation.trim().to_string();
+            merged.push(item);
+        }
+        let mut out = merged;
         out.sort_by(|a, b| b.net_buy.partial_cmp(&a.net_buy).unwrap_or(std::cmp::Ordering::Equal));
         Ok(out)
     }
@@ -1158,13 +1246,14 @@ impl MarketDataProvider for EastmoneyProvider {
                         if title.is_empty() {
                             return None;
                         }
+                        let sym = extract_stock_code(&format!("{} {}", title, summary));
                         Some(NewsItem {
                             title,
                             summary,
                             source: "东方财富 7x24".into(),
                             time: text(r, "showTime"),
                             url: String::new(),
-                            symbol: None,
+                            symbol: sym,
                         })
                     })
                     .collect();
@@ -1218,13 +1307,7 @@ impl MarketDataProvider for EastmoneyProvider {
     }
 
     fn announcements(&self, symbol: Option<&str>) -> Result<Vec<NewsItem>, String> {
-        let (stock_list, single) = match symbol {
-            Some(sym) => (normalize_symbol(sym), Some(normalize_symbol(sym))),
-            None => (
-                "600519".to_string(),
-                None,
-            ),
-        };
+        let single = symbol.map(normalize_symbol);
         if let Some(code) = single {
             let url = format!(
                 "https://np-anotice-stock.eastmoney.com/api/security/ann?sr=-1&page_size=20&page_index=1&ann_type=A&client_source=web&stock_list={code}"
@@ -1255,10 +1338,8 @@ impl MarketDataProvider for EastmoneyProvider {
             }
             return Ok(out);
         }
-        // 无代码：取市场最新公告（沪深京全部）。
-        let url = format!(
-            "https://np-anotice-stock.eastmoney.com/api/security/ann?sr=-1&page_size=30&page_index=1&ann_type=SHA,CYB,SZA,BJA,INV&client_source=web&stock_list={stock_list}"
-        );
+        // 无代码：取市场最新公告（沪深京全部，不带 stock_list 过滤）。
+        let url = "https://np-anotice-stock.eastmoney.com/api/security/ann?sr=-1&page_size=40&page_index=1&ann_type=SHA,CYB,SZA,BJA&client_source=web".to_string();
         let v = self.client.get_json(&url, Some("https://data.eastmoney.com/"))?;
         let list = v.pointer("/data/list").and_then(|d| d.as_array()).cloned().unwrap_or_default();
         let out: Vec<NewsItem> = list
@@ -1408,13 +1489,14 @@ impl EastmoneyProvider {
                     .map(|d| d.with_timezone(&chrono::FixedOffset::east_opt(8 * 3600).unwrap()).format("%Y-%m-%d %H:%M:%S").to_string())
                     .unwrap_or_default();
                 let id = num(r, "id") as i64;
+                let sym = extract_stock_code(&format!("{} {}", title, brief));
                 Some(NewsItem {
                     title,
                     summary: brief,
                     source: "财联社电报".into(),
                     time,
                     url: format!("https://www.cls.cn/detail/{id}"),
-                    symbol: None,
+                    symbol: sym,
                 })
             })
             .collect();

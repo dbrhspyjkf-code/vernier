@@ -71,29 +71,41 @@ impl AtwApp {
             return out.child(card(t).child(empty_state(t, "点击“运行回测”，将使用真实行情与真实财报")));
         };
         let m = &rep.metrics;
-        let stats = card(t)
-            .child(section_header(t, &format!("{} · {} → {}", rep.strategy_name, rep.start, rep.end), None).child(tag(t, format!("{} 笔交易", m.trade_count), t.muted)))
+        let buy_count = rep.trades.iter().filter(|t| t.side == "买入").count();
+        let sell_count = rep.trades.iter().filter(|t| t.side == "卖出").count();
+        let closed_count = rep.trades.iter().filter(|t| t.pnl.is_some()).count();
+        let realized: f64 = rep.trades.iter().filter_map(|t| t.pnl).sum();
+        let excess = m.total_return - m.benchmark_return;
+        let mut stats = card(t)
+            .child(section_header(t, &format!("{} · {} → {}", rep.strategy_name, rep.start, rep.end), None).child(tag(t, format!("{} 笔记录 · 买 {} / 卖 {}", m.trade_count, buy_count, sell_count), t.muted)))
             .child(div().flex().flex_row().gap(px(6.)).flex_wrap().w_full()
-                .child(stat(t, "总收益", pct(m.total_return * 100.0), None, Some(t.change_color(m.total_return))))
+                .child(stat(t, "总收益（含浮动）", pct(m.total_return * 100.0), None, Some(t.change_color(m.total_return))))
                 .child(stat(t, "年化收益", pct(m.annual_return * 100.0), None, Some(t.change_color(m.annual_return))))
                 .child(stat(t, "最大回撤", format!("{:.2}%", m.max_drawdown * 100.0), None, Some(t.down)))
                 .child(stat(t, "Sharpe", format!("{:.2}", m.sharpe), None, None))
                 .child(stat(t, "Sortino", format!("{:.2}", m.sortino), None, None))
                 .child(stat(t, "Calmar", format!("{:.2}", m.calmar), None, None))
-                .child(stat(t, "基准收益", pct(m.benchmark_return * 100.0), Some("股票池等权".into()), Some(t.change_color(m.benchmark_return))))
+                .child(stat(t, "基准收益", pct(m.benchmark_return * 100.0), Some("股票池等权持有".into()), Some(t.change_color(m.benchmark_return))))
+                .child(stat(t, "超额收益", pct(excess * 100.0), Some("策略 − 基准".into()), Some(t.change_color(excess))))
+                .child(stat(t, "已实现盈亏", format!("{:+.0}", realized), Some(format!("已平仓 {} 笔", closed_count)), Some(t.change_color(realized))))
                 .child(stat(t, "胜率", format!("{:.1}%", m.win_rate), Some(format!("盈亏比 {:.2}", m.profit_factor)), None))
-                .child(stat(t, "费用", format!("{:.0}", m.fees), Some(format!("单日 {:+.2}% / {:+.2}%", m.best_day * 100.0, m.worst_day * 100.0)), None)));
+                .child(stat(t, "费用", format!("{:.0}", m.fees), Some(format!("单日 {:+.2}% / {:+.2}%", m.best_day * 100.0, m.worst_day * 100.0)), None)))
+            .child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child("口径：收盘价逐日估值（持仓市值 + 现金），总收益包含未平仓浮动盈亏；买入/卖出各计一笔记录，两只同时买入显示为两笔。"));
+        if sell_count == 0 && buy_count > 0 {
+            stats = stats.child(div().text_size(px(10.5)).text_color(rgb(t.warn)).child("本次区间内只有买入、尚未卖出（买入持有），因此交易记录较少但可能产生较大浮动收益。"));
+        }
         let nav: Vec<f64> = rep.curve.iter().map(|p| p.nav / rep.initial_cash).collect();
         let bench: Vec<f64> = rep.curve.iter().map(|p| p.benchmark / rep.initial_cash).collect();
         let dd: Vec<f64> = rep.curve.iter().map(|p| p.drawdown * 100.0).collect();
         let curve_card = card(t)
-            .child(section_header(t, "净值曲线", None).child(legend(t, &[("策略", t.accent), ("基准", t.muted)])))
+            .child(section_header(t, "净值曲线", None).child(legend(t, &[("策略净值", t.accent), ("基准（股票池等权）", t.muted)])))
             .child(line_chart(t, vec![(nav, t.accent), (bench, t.muted)], 220.0))
-            .child(div().mt(px(4.)).child(section_header(t, "回撤 %", None).child(legend(t, &[("Drawdown", t.down)]))))
+            .child(div().mt(px(4.)).child(section_header(t, "回撤 %", None).child(legend(t, &[("策略回撤", t.down)]))))
             .child(line_chart(t, vec![(dd, t.down)], 100.0));
         let mut trade_rows = div().flex().flex_col().gap(px(1.)).w_full();
         trade_rows = trade_rows.child(table_header(t, &[("日期", 84.0, false), ("股票", 110.0, false), ("方向", 48.0, false), ("价格", 64.0, false), ("数量", 60.0, false), ("金额", 80.0, false), ("费用", 52.0, false), ("盈亏", 76.0, false), ("原因", 0.0, true)]));
-        for (i, tr) in rep.trades.iter().rev().take(18).enumerate() {
+        let show_limit = if self.quant.show_all_trades { rep.trades.len() } else { 18.min(rep.trades.len()) };
+        for (i, tr) in rep.trades.iter().rev().take(show_limit).enumerate() {
             let cells = vec![
                 Cell::w(&tr.date, 84.), Cell::w(&tr.name, 110.), Cell::w(&tr.side, 48.).color(if tr.side == "买入" { t.up } else { t.down }),
                 Cell::w(format!("{:.2}", tr.price), 64.), Cell::w(format!("{:.0}", tr.qty), 60.), Cell::w(money(tr.amount), 80.), Cell::w(format!("{:.1}", tr.fee), 52.),
@@ -119,8 +131,12 @@ impl AtwApp {
         let mut pos_card = card(t).child(section_header(t, "期末持仓", None).child(tag(t, format!("{} 只", rep.positions.len()), t.accent))).child(pos_row);
         if !rep.monthly.is_empty() { pos_card = pos_card.child(divider(t)).child(section_header(t, "月度收益", None)).child(monthly); }
         if !rep.warnings.is_empty() || !rep.unfilled.is_empty() { pos_card = pos_card.child(divider(t)).child(warn_box); }
+        let toggle_label = if self.quant.show_all_trades { "收起".to_string() } else { "展开全部".to_string() };
         out = out.child(stats).child(curve_card).child(pos_card)
-            .child(card(t).child(section_header(t, "交易明细", None).child(tag(t, format!("最近 18 / 共 {} 笔", rep.trades.len()), t.muted))).child(trade_rows));
+            .child(card(t).child(section_header(t, "交易明细", None).child(div().flex().flex_row().items_center().gap(px(6.))
+                .child(tag(t, if self.quant.show_all_trades { format!("全部 {} 笔", rep.trades.len()) } else { format!("最近 {} / 共 {} 笔", show_limit, rep.trades.len()) }, t.muted))
+                .when(rep.trades.len() > 18, |d| d.child(btn(t, "q-trades-toggle", toggle_label, false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.quant.show_all_trades = !this.quant.show_all_trades; cx.notify(); }))))))
+                .child(trade_rows));
         out
     }
 
@@ -165,28 +181,37 @@ impl AtwApp {
             let mut grid = div().flex().flex_row().gap(px(6.)).flex_wrap().w_full();
             for (i, row) in self.quant.factor_rows.iter().enumerate() {
                 let color = t.palette()[i % 6];
+                let pct_opt = self.quant.factor_percentiles.iter().find(|(n, _)| n == &row.name).map(|(_, p)| *p);
                 grid = grid.child(
-                    div().flex().flex_col().gap(px(3.)).w(px(150.)).p(px(8.)).rounded(px(8.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border))
-                        .child(div().flex().flex_row().items_center().justify_between().child(div().text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(row.name.clone())).child(tag(t, &row.category, color)))
-                        .child(div().text_size(px(14.)).font_weight(FontWeight::BOLD).text_color(rgb(if row.display == "缺失" { t.muted } else { t.accent_text })).child(row.display.clone())),
+                    div().flex().flex_col().gap(px(3.)).w(px(178.)).p(px(8.)).rounded(px(8.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border))
+                        .child(div().flex().flex_row().items_center().justify_between().gap(px(4.))
+                            .child(div().text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(row.description.clone()))
+                            .child(tag(t, &row.category, color)))
+                        .child(div().flex().flex_row().items_baseline().justify_between()
+                            .child(div().text_size(px(14.)).font_weight(FontWeight::BOLD).text_color(rgb(if row.display == "缺失" { t.muted } else { t.accent_text })).child(row.display.clone()))
+                            .when_some(pct_opt, |d, p| d.child(div().text_size(px(9.5)).text_color(rgb(t.muted)).child(format!("分位 {:.0}%", p)))))
+                        .child(div().text_size(px(9.5)).text_color(rgb(t.faint)).child(row.name.clone())),
                 );
             }
             lab = lab.child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(format!("{} · 65 因子", self.quant.factor_symbol))).child(grid);
+            lab = lab.child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child("分位 = 该因子在全部 A 股截面中的百分位（0–100，越高表示数值越大，不代表越好）；未标分位的是基于个股自身历史计算的因子。"));
         }
         root = root.child(card(t).child(section_header(t, "因子实算（65）", None)).child(lab));
 
         // 因子目录
         let factors = factor_catalog();
         let mut tiles = div().flex().flex_row().gap(px(6.)).flex_wrap().w_full();
-        for (i, (name, cat, _desc)) in factors.iter().enumerate() {
+        for (i, (name, cat, desc)) in factors.iter().enumerate() {
             let color = t.palette()[i % 6];
             tiles = tiles.child(
-                div().flex().flex_row().items_center().justify_between().gap(px(6.)).w(px(158.)).p(px(8.)).rounded(px(8.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border))
-                    .child(div().text_size(px(11.5)).font_weight(FontWeight::MEDIUM).text_color(rgb(t.text)).child(name.clone()))
-                    .child(tag(t, cat, color)),
+                div().flex().flex_col().gap(px(2.)).w(px(170.)).p(px(8.)).rounded(px(8.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border))
+                    .child(div().flex().flex_row().items_center().justify_between().gap(px(4.))
+                        .child(div().text_size(px(11.5)).font_weight(FontWeight::MEDIUM).text_color(rgb(t.text)).child(desc.to_string()))
+                        .child(tag(t, cat, color)))
+                    .child(div().text_size(px(9.5)).text_color(rgb(t.faint)).child(name.clone())),
             );
         }
-        root = root.child(card(t).child(section_header(t, "因子目录", None)).child(tiles));
+        root = root.child(card(t).child(section_header(t, "因子目录（65）", None)).child(tiles));
 
         root
     }

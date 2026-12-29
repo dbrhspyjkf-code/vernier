@@ -1,7 +1,37 @@
 //! 应用状态：按页面拆分（单一职责），共享真实行情服务与主题设置。
 
 use crate::chart::{KlineGeom, KlineSub};
-use gpui::{App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, SharedString};
+use gpui::prelude::*;
+use gpui::{
+    div, fill, point, px, relative, rgb, size, App, AppContext, Bounds, ClipboardItem, Context, CursorStyle, Element, ElementId,
+    ElementInputHandler, Entity, EntityInputHandler, EventEmitter, FocusHandle, Focusable, GlobalElementId, InspectorElementId,
+    LayoutId, Pixels, ShapedLine, SharedString, Style, TextRun, UTF16Selection, Window,
+};
+use std::collections::HashSet;
+use std::ops::Range;
+
+pub mod atw_input {
+    gpui::actions!(
+        atw_input,
+        [
+            InputBackspace,
+            InputDelete,
+            InputLeft,
+            InputRight,
+            InputHome,
+            InputEnd,
+            InputSelectAll,
+            InputPaste,
+            InputCopy,
+            InputCut,
+            InputSubmit,
+        ]
+    );
+}
+
+pub mod atw_app {
+    gpui::actions!(atw_app, [FocusSearch]);
+}
 use atw_core::ai::{ChatTurn, NlScreenPlan};
 use atw_core::alert::{AlertEvent, AlertRule};
 use atw_core::config::Settings;
@@ -37,11 +67,11 @@ impl Page {
         Page::News,
         Page::Screen,
         Page::Ai,
-        Page::Signal,
-        Page::Quant,
         Page::Agents,
         Page::Research,
+        Page::Quant,
         Page::Review,
+        Page::Signal,
         Page::Portfolio,
         Page::Settings,
     ];
@@ -63,15 +93,13 @@ impl Page {
         }
     }
 
-    /// 侧边栏分组（同花顺式：行情 / 决策 / 研究 / 量化 / 交易 / 系统）。
+    /// 侧边栏分组：行情 / 研究 / 量化 / 资产。
     pub fn group(self) -> &'static str {
         match self {
             Page::Dashboard | Page::Stock | Page::News => "行情",
-            Page::Screen | Page::Ai | Page::Signal => "决策",
-            Page::Agents | Page::Research | Page::Review => "研究",
-            Page::Quant => "量化",
-            Page::Portfolio => "交易",
-            Page::Settings => "系统",
+            Page::Screen | Page::Ai | Page::Agents | Page::Research => "研究",
+            Page::Quant | Page::Review | Page::Signal => "量化",
+            Page::Portfolio | Page::Settings => "资产",
         }
     }
 }
@@ -180,6 +208,8 @@ pub struct StockState {
     pub symbol: String,
     pub period: Period,
     pub ctx: Option<StockContext>,
+    pub is_index: bool,
+    pub index_quote: Option<Quote>,
     pub chart_bars: Vec<Bar>,
     pub chart_ma: (Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>),
     pub chart_range: usize,
@@ -202,6 +232,8 @@ impl Default for StockState {
             symbol: "600519".into(),
             period: Period::Daily,
             ctx: None,
+            is_index: false,
+            index_quote: None,
             chart_bars: Vec::new(),
             chart_ma: (Vec::new(), Vec::new(), Vec::new(), Vec::new()),
             chart_range: 120,
@@ -229,6 +261,8 @@ pub struct ScreenState {
     pub ran: bool,
     pub error: Option<String>,
     pub last_label: String,
+    pub compact: bool,
+    pub pending: bool,
 }
 
 #[derive(Default)]
@@ -245,9 +279,11 @@ pub struct QuantState {
     pub rl_error: Option<String>,
     pub episodes: u32,
     pub factor_rows: Vec<FactorRow>,
+    pub factor_percentiles: Vec<(String, f64)>,
     pub factor_loading: bool,
     pub factor_error: Option<String>,
     pub factor_symbol: String,
+    pub show_all_trades: bool,
 }
 
 pub struct AgentsState {
@@ -345,6 +381,13 @@ pub struct NewsState {
     pub error: Option<String>,
     pub report_kind: String,
     pub reports_loaded_kind: String,
+    pub starred: HashSet<String>,
+    pub read: HashSet<String>,
+    pub lhb_selected: Option<LhbItem>,
+    pub lhb_seats: Vec<LhbSeat>,
+    pub lhb_seats_loading: bool,
+    pub lhb_seats_error: Option<String>,
+    pub only_starred: bool,
 }
 
 pub struct AiState {
@@ -358,6 +401,9 @@ pub struct AiState {
     pub nl_error: Option<String>,
     pub nl_ai_rerank: bool,
     pub nl_ran: bool,
+    pub nl_generation: u64,
+    pub chat_export_note: Option<String>,
+    pub chat_generation: u64,
 }
 
 impl Default for AiState {
@@ -373,6 +419,9 @@ impl Default for AiState {
             nl_error: None,
             nl_ai_rerank: true,
             nl_ran: false,
+            nl_generation: 0,
+            chat_export_note: None,
+            chat_generation: 0,
         }
     }
 }
@@ -385,6 +434,9 @@ pub struct SettingsState {
     pub llm_test_error: Option<String>,
     pub checking_sources: bool,
     pub source_message: Option<String>,
+    pub show_key: bool,
+    pub update_checking: bool,
+    pub update_message: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -401,6 +453,9 @@ pub struct TextInput {
     id: u64,
     cursor: usize,
     select_all: bool,
+    marked_range: Option<Range<usize>>,
+    last_layout: Option<ShapedLine>,
+    last_bounds: Option<Bounds<Pixels>>,
 }
 
 impl EventEmitter<InputEvent> for TextInput {}
@@ -411,7 +466,18 @@ impl TextInput {
     pub fn new(placeholder: impl Into<SharedString>, initial: impl Into<String>, password: bool, cx: &mut Context<Self>) -> Self {
         let value = initial.into();
         let cursor = value.len();
-        Self { value, placeholder: placeholder.into(), password, focus_handle: cx.focus_handle(), id: INPUT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed), cursor, select_all: false }
+        Self {
+            value,
+            placeholder: placeholder.into(),
+            password,
+            focus_handle: cx.focus_handle(),
+            id: INPUT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+            cursor,
+            select_all: false,
+            marked_range: None,
+            last_layout: None,
+            last_bounds: None,
+        }
     }
 
     pub fn text(&self) -> String {
@@ -422,6 +488,158 @@ impl TextInput {
         self.value = text.into();
         self.cursor = self.value.len();
         self.select_all = false;
+        self.marked_range = None;
+        cx.notify();
+    }
+
+    pub fn focus_now(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        window.focus(&self.focus_handle);
+        self.cursor = self.value.len();
+        self.select_all = false;
+        cx.notify();
+    }
+
+    pub fn toggle_password(&mut self, cx: &mut Context<Self>) {
+        self.password = !self.password;
+        cx.notify();
+    }
+
+    pub fn is_password(&self) -> bool {
+        self.password
+    }
+
+    fn byte_to_utf16(&self, byte: usize) -> usize {
+        let mut b = byte.min(self.value.len());
+        while b > 0 && !self.value.is_char_boundary(b) {
+            b -= 1;
+        }
+        self.value[..b].encode_utf16().count()
+    }
+
+    fn utf16_to_byte(&self, units: usize) -> usize {
+        let mut acc = 0usize;
+        for (byte, ch) in self.value.char_indices() {
+            if acc >= units {
+                return byte;
+            }
+            acc += ch.len_utf16();
+        }
+        self.value.len()
+    }
+
+    fn byte_range_from_utf16(&self, range: Range<usize>) -> Range<usize> {
+        self.utf16_to_byte(range.start)..self.utf16_to_byte(range.end)
+    }
+
+    fn range_to_utf16(&self, range: &Range<usize>) -> Range<usize> {
+        self.byte_to_utf16(range.start)..self.byte_to_utf16(range.end)
+    }
+
+    fn delete_selection_if_any(&mut self) -> bool {
+        if self.select_all && !self.value.is_empty() {
+            self.value.clear();
+            self.cursor = 0;
+            self.select_all = false;
+            self.marked_range = None;
+            return true;
+        }
+        false
+    }
+
+    fn insert_clipboard_text(&mut self, text: &str) {
+        let clean: String = text.trim().chars().filter(|c| !c.is_control()).collect();
+        if clean.is_empty() {
+            return;
+        }
+        self.delete_selection_if_any();
+        let pos = self.cursor_pos();
+        self.value.insert_str(pos, &clean);
+        self.cursor = pos + clean.len();
+        self.marked_range = None;
+    }
+
+    fn on_backspace(&mut self, _: &atw_input::InputBackspace, _: &mut Window, cx: &mut Context<Self>) {
+        if !self.delete_selection_if_any() {
+            let pos = self.cursor_pos();
+            if pos > 0 {
+                let prev = self.prev_boundary(pos);
+                self.value.drain(prev..pos);
+                self.cursor = prev;
+            }
+        }
+        self.marked_range = None;
+        cx.notify();
+    }
+
+    fn on_delete(&mut self, _: &atw_input::InputDelete, _: &mut Window, cx: &mut Context<Self>) {
+        if !self.delete_selection_if_any() {
+            let pos = self.cursor_pos();
+            if pos < self.value.len() {
+                let next = self.next_boundary(pos);
+                self.value.drain(pos..next);
+                self.cursor = pos;
+            }
+        }
+        self.marked_range = None;
+        cx.notify();
+    }
+
+    fn on_left(&mut self, _: &atw_input::InputLeft, _: &mut Window, cx: &mut Context<Self>) {
+        self.cursor = self.prev_boundary(self.cursor_pos());
+        self.select_all = false;
+        cx.notify();
+    }
+
+    fn on_right(&mut self, _: &atw_input::InputRight, _: &mut Window, cx: &mut Context<Self>) {
+        self.cursor = self.next_boundary(self.cursor_pos());
+        self.select_all = false;
+        cx.notify();
+    }
+
+    fn on_home(&mut self, _: &atw_input::InputHome, _: &mut Window, cx: &mut Context<Self>) {
+        self.cursor = 0;
+        self.select_all = false;
+        cx.notify();
+    }
+
+    fn on_end(&mut self, _: &atw_input::InputEnd, _: &mut Window, cx: &mut Context<Self>) {
+        self.cursor = self.value.len();
+        self.select_all = false;
+        cx.notify();
+    }
+
+    fn on_select_all(&mut self, _: &atw_input::InputSelectAll, _: &mut Window, cx: &mut Context<Self>) {
+        self.select_all = !self.value.is_empty();
+        self.cursor = self.value.len();
+        cx.notify();
+    }
+
+    fn on_paste(&mut self, _: &atw_input::InputPaste, _: &mut Window, cx: &mut Context<Self>) {
+        if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+            self.insert_clipboard_text(&text);
+            cx.notify();
+        }
+    }
+
+    fn on_copy(&mut self, _: &atw_input::InputCopy, _: &mut Window, cx: &mut Context<Self>) {
+        if self.select_all && !self.value.is_empty() {
+            cx.write_to_clipboard(ClipboardItem::new_string(self.value.clone()));
+        }
+    }
+
+    fn on_cut(&mut self, _: &atw_input::InputCut, _: &mut Window, cx: &mut Context<Self>) {
+        if self.select_all && !self.value.is_empty() {
+            cx.write_to_clipboard(ClipboardItem::new_string(self.value.clone()));
+            self.value.clear();
+            self.cursor = 0;
+            self.select_all = false;
+            self.marked_range = None;
+            cx.notify();
+        }
+    }
+
+    fn on_submit(&mut self, _: &atw_input::InputSubmit, _: &mut Window, cx: &mut Context<Self>) {
+        cx.emit(InputEvent::Submit);
         cx.notify();
     }
 
@@ -441,104 +659,6 @@ impl TextInput {
         self.value[idx..].chars().next().map(|c| idx + c.len_utf8()).unwrap_or(self.value.len())
     }
 
-    fn insert_text(&mut self, text: &str) {
-        if self.select_all {
-            self.value.clear();
-            self.cursor = 0;
-            self.select_all = false;
-        }
-        let pos = self.cursor_pos();
-        self.value.insert_str(pos, text);
-        self.cursor = pos + text.len();
-    }
-
-    pub fn on_key_down(&mut self, event: &gpui::KeyDownEvent, _window: &mut gpui::Window, cx: &mut Context<Self>) {
-        let key = event.keystroke.key.as_str();
-        let ctrl = event.keystroke.modifiers.control;
-        if ctrl && key == "a" {
-            self.select_all = !self.value.is_empty();
-            self.cursor = self.value.len();
-            cx.notify();
-            return;
-        }
-        if ctrl && key == "v" {
-            if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
-                let clean: String = text.trim().chars().filter(|c| !c.is_control()).collect();
-                self.insert_text(&clean);
-                cx.notify();
-            }
-            return;
-        }
-        if key == "enter" {
-            cx.emit(InputEvent::Submit);
-            return;
-        }
-        if key == "backspace" {
-            if self.select_all {
-                self.value.clear();
-                self.cursor = 0;
-                self.select_all = false;
-            } else {
-                let pos = self.cursor_pos();
-                if pos > 0 {
-                    let prev = self.prev_boundary(pos);
-                    self.value.drain(prev..pos);
-                    self.cursor = prev;
-                }
-            }
-            cx.notify();
-            return;
-        }
-        if key == "delete" {
-            if self.select_all {
-                self.value.clear();
-                self.cursor = 0;
-                self.select_all = false;
-            } else {
-                let pos = self.cursor_pos();
-                if pos < self.value.len() {
-                    let next = self.next_boundary(pos);
-                    self.value.drain(pos..next);
-                    self.cursor = pos;
-                }
-            }
-            cx.notify();
-            return;
-        }
-        if key == "left" {
-            self.cursor = self.prev_boundary(self.cursor_pos());
-            self.select_all = false;
-            cx.notify();
-            return;
-        }
-        if key == "right" {
-            self.cursor = self.next_boundary(self.cursor_pos());
-            self.select_all = false;
-            cx.notify();
-            return;
-        }
-        if key == "home" {
-            self.cursor = 0;
-            self.select_all = false;
-            cx.notify();
-            return;
-        }
-        if key == "end" {
-            self.cursor = self.value.len();
-            self.select_all = false;
-            cx.notify();
-            return;
-        }
-        if let Some(ch) = event.keystroke.key_char.as_ref() {
-            if !ctrl && !event.keystroke.modifiers.platform {
-                let clean: String = ch.chars().filter(|c| !c.is_control()).collect();
-                if !clean.is_empty() {
-                    self.insert_text(&clean);
-                    cx.notify();
-                }
-            }
-        }
-    }
 }
 
 impl Focusable for TextInput {
@@ -547,56 +667,256 @@ impl Focusable for TextInput {
     }
 }
 
+impl EntityInputHandler for TextInput {
+    fn text_for_range(&mut self, range_utf16: Range<usize>, adjusted_range: &mut Option<Range<usize>>, _: &mut Window, _: &mut Context<Self>) -> Option<String> {
+        let range = self.byte_range_from_utf16(range_utf16);
+        *adjusted_range = Some(self.range_to_utf16(&range));
+        self.value.get(range).map(|s| s.to_string())
+    }
+
+    fn selected_text_range(&mut self, _ignore_disabled_input: bool, _: &mut Window, _: &mut Context<Self>) -> Option<UTF16Selection> {
+        let range = if self.select_all {
+            0..self.byte_to_utf16(self.value.len())
+        } else {
+            let c = self.byte_to_utf16(self.cursor_pos());
+            c..c
+        };
+        Some(UTF16Selection { range, reversed: false })
+    }
+
+    fn marked_text_range(&self, _: &mut Window, _: &mut Context<Self>) -> Option<Range<usize>> {
+        self.marked_range.as_ref().map(|r| self.range_to_utf16(r))
+    }
+
+    fn unmark_text(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        self.marked_range = None;
+        cx.notify();
+    }
+
+    fn replace_text_in_range(&mut self, range_utf16: Option<Range<usize>>, new_text: &str, _: &mut Window, cx: &mut Context<Self>) {
+        let range = match range_utf16 {
+            Some(r) => self.byte_range_from_utf16(r),
+            None if self.select_all => 0..self.value.len(),
+            None if self.marked_range.is_some() => self.marked_range.clone().unwrap(),
+            None => {
+                let c = self.cursor_pos();
+                c..c
+            }
+        };
+        let clean: String = new_text.chars().filter(|c| !c.is_control()).collect();
+        let mut end = range.start.min(self.value.len());
+        let mut start = range.start.min(self.value.len());
+        while start > 0 && !self.value.is_char_boundary(start) {
+            start -= 1;
+        }
+        end = self.value.len().max(start).min(range.end.max(start));
+        while end < self.value.len() && !self.value.is_char_boundary(end) {
+            end += 1;
+        }
+        if start > end {
+            return;
+        }
+        self.value.replace_range(start..end, &clean);
+        self.cursor = start + clean.len();
+        self.select_all = false;
+        self.marked_range = None;
+        cx.notify();
+    }
+
+    fn replace_and_mark_text_in_range(
+        &mut self,
+        range_utf16: Option<Range<usize>>,
+        new_text: &str,
+        _new_selected_range_utf16: Option<Range<usize>>,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let range = match range_utf16 {
+            Some(r) => self.byte_range_from_utf16(r),
+            None if self.select_all => 0..self.value.len(),
+            None if self.marked_range.is_some() => self.marked_range.clone().unwrap(),
+            None => {
+                let c = self.cursor_pos();
+                c..c
+            }
+        };
+        let mut start = range.start.min(self.value.len());
+        while start > 0 && !self.value.is_char_boundary(start) {
+            start -= 1;
+        }
+        let mut end = range.end.min(self.value.len()).max(start);
+        while end < self.value.len() && !self.value.is_char_boundary(end) {
+            end += 1;
+        }
+        let clean: String = new_text.chars().filter(|c| !c.is_control()).collect();
+        self.value.replace_range(start..end, &clean);
+        self.cursor = start + clean.len();
+        self.select_all = false;
+        self.marked_range = if clean.is_empty() { None } else { Some(start..self.cursor) };
+        cx.notify();
+    }
+
+    fn bounds_for_range(&mut self, _range_utf16: Range<usize>, _element_bounds: Bounds<Pixels>, _: &mut Window, _: &mut Context<Self>) -> Option<Bounds<Pixels>> {
+        self.last_bounds
+    }
+
+    fn character_index_for_point(&mut self, _point: gpui::Point<Pixels>, _: &mut Window, _: &mut Context<Self>) -> Option<usize> {
+        None
+    }
+}
+
+struct TextPrepaint {
+    line: ShapedLine,
+    cursor: Option<gpui::PaintQuad>,
+    selection: Option<gpui::PaintQuad>,
+}
+
+struct TextElement {
+    input: Entity<TextInput>,
+    theme: crate::theme::Theme,
+}
+
+impl IntoElement for TextElement {
+    type Element = Self;
+
+    fn into_element(self) -> Self::Element {
+        self
+    }
+}
+
+impl Element for TextElement {
+    type RequestLayoutState = ();
+    type PrepaintState = TextPrepaint;
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, Self::RequestLayoutState) {
+        let mut style = Style::default();
+        style.size.width = relative(1.).into();
+        style.size.height = window.line_height().into();
+        (window.request_layout(style, [], cx), ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        _layout: &mut Self::RequestLayoutState,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Self::PrepaintState {
+        let input = self.input.read(cx);
+        let display: SharedString = if input.password {
+            "•".repeat(input.value.chars().count()).into()
+        } else {
+            input.value.clone().into()
+        };
+        let focused = input.focus_handle.is_focused(window);
+        let placeholder = display.is_empty();
+        let shown: SharedString = if placeholder { input.placeholder.clone() } else { display.clone() };
+        let style = window.text_style();
+        let color = if placeholder { rgb(self.theme.muted) } else { rgb(self.theme.text) };
+        let run = TextRun {
+            len: shown.len(),
+            font: style.font(),
+            color: color.into(),
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        let font_size = style.font_size.to_pixels(window.rem_size());
+        let line = window.text_system().shape_line(shown, font_size, &[run], None);
+        let cursor = if focused && !placeholder {
+            let cursor_byte = if input.password {
+                input.value[..input.cursor_pos()].chars().count() * "•".len()
+            } else {
+                input.cursor_pos()
+            };
+            let x = line.x_for_index(cursor_byte.min(display.len()));
+            Some(fill(
+                Bounds::new(point(bounds.left() + x, bounds.top() + px(1.)), size(px(1.5), bounds.bottom() - bounds.top() - px(2.))),
+                rgb(self.theme.accent),
+            ))
+        } else if focused && placeholder {
+            Some(fill(
+                Bounds::new(point(bounds.left(), bounds.top() + px(1.)), size(px(1.5), bounds.bottom() - bounds.top() - px(2.))),
+                rgb(self.theme.accent),
+            ))
+        } else {
+            None
+        };
+        let selection = if focused && input.select_all && !placeholder {
+            let w = line.x_for_index(display.len());
+            Some(fill(
+                Bounds::new(point(bounds.left(), bounds.top()), size(w, bounds.bottom() - bounds.top())),
+                rgb(self.theme.accent_soft),
+            ))
+        } else {
+            None
+        };
+        TextPrepaint { line, cursor, selection }
+    }
+
+    fn paint(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        _layout: &mut Self::RequestLayoutState,
+        prepaint: &mut Self::PrepaintState,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let focus_handle = self.input.read(cx).focus_handle.clone();
+        window.handle_input(&focus_handle, ElementInputHandler::new(bounds, self.input.clone()), cx);
+        if let Some(sel) = prepaint.selection.take() {
+            window.paint_quad(sel);
+        }
+        let line = std::mem::replace(&mut prepaint.line, window.text_system().shape_line("".into(), px(12.), &[], None));
+        let _ = line.paint(bounds.origin, window.line_height(), window, cx);
+        if focus_handle.is_focused(window) {
+            if let Some(cursor) = prepaint.cursor.take() {
+                window.paint_quad(cursor);
+            }
+        }
+        self.input.update(cx, |input, _cx| {
+            input.last_layout = Some(line);
+            input.last_bounds = Some(bounds);
+        });
+    }
+}
+
 impl gpui::Render for TextInput {
     fn render(&mut self, _window: &mut gpui::Window, cx: &mut Context<Self>) -> impl gpui::IntoElement {
-        use gpui::prelude::*;
-        use gpui::{div, px};
         let theme = cx.try_global::<crate::theme::ThemeGlobal>().map(|g| g.0).unwrap_or_else(crate::theme::Theme::dark);
-        let display: String = if self.password { "•".repeat(self.value.chars().count()) } else { self.value.clone() };
         let focused = self.focus_handle.is_focused(_window);
-        let cursor = self.cursor_pos();
-        let cursor_chars = self.value[..cursor].chars().count();
-        let mut content = div().flex().flex_row().items_center().min_w(px(0.)).overflow_hidden();
-        if focused && !display.is_empty() && self.select_all {
-            content = content.child(
-                div()
-                    .px(px(1.))
-                    .rounded(px(3.))
-                    .bg(gpui::rgb(theme.accent_soft))
-                    .text_color(gpui::rgb(theme.text))
-                    .whitespace_nowrap()
-                    .child(display.clone()),
-            );
-        } else if focused {
-            let split = display.char_indices().nth(cursor_chars).map(|(i, _)| i).unwrap_or(display.len());
-            let (before, after) = display.split_at(split);
-            if !before.is_empty() {
-                content = content.child(div().text_color(gpui::rgb(theme.text)).whitespace_nowrap().child(before.to_string()));
-            }
-            content = content.child(div().w(px(1.5)).h(px(14.)).rounded(px(99.)).bg(gpui::rgb(theme.accent)));
-            if !after.is_empty() {
-                content = content.child(div().text_color(gpui::rgb(theme.text)).whitespace_nowrap().child(after.to_string()));
-            }
-            if display.is_empty() {
-                content = content.child(div().text_color(gpui::rgb(theme.muted)).whitespace_nowrap().child(self.placeholder.clone()));
-            }
-        } else if display.is_empty() {
-            content = content.child(div().text_color(gpui::rgb(theme.muted)).whitespace_nowrap().child(self.placeholder.clone()));
-        } else {
-            content = content.child(div().text_color(gpui::rgb(theme.text)).whitespace_nowrap().child(display.clone()));
-        }
         div()
-            .id(gpui::SharedString::from(format!("ti-{}", self.id)))
+            .id(SharedString::from(format!("ti-{}", self.id)))
+            .key_context("TextInput")
             .track_focus(&self.focus_handle)
-            .cursor(gpui::CursorStyle::IBeam)
+            .cursor(CursorStyle::IBeam)
             .w_full()
             .px(px(9.))
             .py(px(5.5))
             .rounded(px(8.))
-            .bg(gpui::rgb(if focused { theme.surface } else { theme.surface2 }))
+            .bg(rgb(if focused { theme.surface } else { theme.surface2 }))
             .border_1()
-            .border_color(gpui::rgb(if focused { theme.accent } else { theme.border_soft }))
+            .border_color(rgb(if focused { theme.accent } else { theme.border_soft }))
             .text_size(px(12.))
+            .text_color(rgb(theme.text))
             .overflow_hidden()
             .on_click(cx.listener(|this, _: &gpui::ClickEvent, window, cx| {
                 window.focus(&this.focus_handle);
@@ -604,8 +924,18 @@ impl gpui::Render for TextInput {
                 this.select_all = false;
                 cx.notify();
             }))
-            .on_key_down(cx.listener(Self::on_key_down))
-            .child(content)
+            .on_action(cx.listener(Self::on_backspace))
+            .on_action(cx.listener(Self::on_delete))
+            .on_action(cx.listener(Self::on_left))
+            .on_action(cx.listener(Self::on_right))
+            .on_action(cx.listener(Self::on_home))
+            .on_action(cx.listener(Self::on_end))
+            .on_action(cx.listener(Self::on_select_all))
+            .on_action(cx.listener(Self::on_paste))
+            .on_action(cx.listener(Self::on_copy))
+            .on_action(cx.listener(Self::on_cut))
+            .on_action(cx.listener(Self::on_submit))
+            .child(TextElement { input: cx.entity(), theme })
     }
 }
 
@@ -634,6 +964,8 @@ pub struct AtwApp {
     pub settings_state: SettingsState,
     pub tick_seconds: i64,
     pub source_statuses: Vec<SourceStatus>,
+    pub history_status: atw_core::db::HistorySyncStatus,
+    pub sync_poll_ticks: u32,
     // 输入框
     pub search_input: Entity<TextInput>,
     pub stock_input: Entity<TextInput>,
@@ -658,6 +990,7 @@ pub struct AtwApp {
     pub nl_input: Entity<TextInput>,
     pub factor_input: Entity<TextInput>,
     pub strategy_input: Entity<TextInput>,
+    pub trade_csv_input: Entity<TextInput>,
     pub sensitivity: atw_core::signal::Sensitivity,
 }
 

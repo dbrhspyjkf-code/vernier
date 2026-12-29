@@ -29,6 +29,10 @@ pub trait MarketDataProvider: Send + Sync {
     fn kline(&self, _symbol: &str, _period: Period, _limit: usize) -> Result<Vec<Bar>, String> {
         Err(format!("{} 不支持K线", self.name()))
     }
+    /// 指数 K 线（代码与个股可能重名，如 000001 上证指数/平安银行，因此单独成能力）。
+    fn index_kline(&self, _symbol: &str, _period: Period, _limit: usize) -> Result<Vec<Bar>, String> {
+        Err(format!("{} 不支持指数K线", self.name()))
+    }
     fn intraday(&self, _symbol: &str) -> Result<Intraday, String> {
         Err(format!("{} 不支持分时", self.name()))
     }
@@ -68,6 +72,9 @@ pub trait MarketDataProvider: Send + Sync {
     }
     fn lhb(&self, _date: Option<&str>) -> Result<Vec<LhbItem>, String> {
         Err(format!("{} 不支持龙虎榜", self.name()))
+    }
+    fn lhb_seats(&self, _symbol: &str, _date: &str) -> Result<Vec<LhbSeat>, String> {
+        Err(format!("{} 不支持龙虎榜席位", self.name()))
     }
     fn fast_news(&self) -> Result<Vec<NewsItem>, String> {
         Err(format!("{} 不支持快讯", self.name()))

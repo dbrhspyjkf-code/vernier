@@ -30,6 +30,12 @@ pub struct Settings {
     /// 全市场历史 K 线保留天数（自然日，默认 365 天）。
     #[serde(default = "default_history_days")]
     pub history_days: u32,
+    /// 最近浏览的股票代码（最新的在前）。
+    #[serde(default)]
+    pub recent_symbols: Vec<String>,
+    /// 是否已完成首次启动引导（同步历史库后置为 true）。
+    #[serde(default)]
+    pub onboarding_done: bool,
 }
 
 fn default_theme() -> String {
@@ -77,6 +83,8 @@ impl Default for Settings {
             proxy: String::new(),
             refresh_secs: default_refresh(),
             history_days: default_history_days(),
+            recent_symbols: Vec::new(),
+            onboarding_done: false,
         }
     }
 }

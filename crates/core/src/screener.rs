@@ -455,7 +455,7 @@ fn factor_scores(
 
     let pe_score = if s.pe > 0.0 && s.pe < 500.0 { (1.0 - pct_rank(&valid_pe, s.pe)) * 100.0 } else { 30.0 };
     let pb_score = if s.pb > 0.0 && s.pb < 50.0 { (1.0 - pct_rank(&valid_pb, s.pb)) * 100.0 } else { 30.0 };
-    let value = (pe_score * 0.65 + pb_score * 0.45).clamp(0.0, 100.0);
+    let value = (pe_score * 0.60 + pb_score * 0.40).clamp(0.0, 100.0);
 
     let liquidity = if s.amount > 0.0 { pct_score(&log_amt, s.amount) } else { 30.0 };
 

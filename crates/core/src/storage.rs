@@ -10,7 +10,7 @@
 //! - local-api.json       本地 API/MCP 端口与令牌
 
 use crate::config::Settings;
-use crate::domain::{AgentAnalysis, DecisionRecord, JournalEntry, ResearchReport, TradeRecord, VerificationItem};
+use crate::domain::{AgentAnalysis, DecisionRecord, JournalEntry, ResearchReport, TradeRecord, TradeSide, VerificationItem};
 use crate::util::{now_ts, Lcg};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -223,8 +223,163 @@ impl Store {
     }
 }
 
+/// 从文件读取并解析交易流水 CSV，自动兼容 UTF-8 与 GB18030/GBK（同花顺导出常见）。
+pub fn import_trades_file(path: &str) -> Result<Vec<TradeRecord>, String> {
+    let p = path.trim().trim_matches('"');
+    if p.is_empty() {
+        return Err("请填写 CSV 文件路径".into());
+    }
+    let bytes = fs::read(p).map_err(|e| format!("读取 CSV 失败：{e}"))?;
+    let text = match std::str::from_utf8(&bytes) {
+        Ok(s) => s.to_string(),
+        Err(_) => {
+            let (decoded, _, _) = encoding_rs::GB18030.decode(&bytes);
+            decoded.into_owned()
+        }
+    };
+    import_trades_csv(&text)
+}
+
+/// 解析券商/同花顺导出的成交 CSV（或制表符分隔文本）为交易流水。
+/// 支持中文/英文表头，自动识别日期、代码、名称、方向、价格、数量、费用列。
+pub fn import_trades_csv(text: &str) -> Result<Vec<TradeRecord>, String> {
+    fn split_line(line: &str, delim: char) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut cur = String::new();
+        let mut quoted = false;
+        let mut chars = line.chars().peekable();
+        while let Some(c) = chars.next() {
+            if c == '"' {
+                if quoted && chars.peek() == Some(&'"') {
+                    cur.push('"');
+                    chars.next();
+                } else {
+                    quoted = !quoted;
+                }
+            } else if c == delim && !quoted {
+                out.push(cur.trim().trim_matches('"').to_string());
+                cur.clear();
+            } else {
+                cur.push(c);
+            }
+        }
+        out.push(cur.trim().trim_matches('"').to_string());
+        out
+    }
+    fn clean_num(s: &str) -> f64 {
+        s.chars().filter(|c| c.is_ascii_digit() || matches!(c, '.' | '-')).collect::<String>().parse().unwrap_or(0.0)
+    }
+    fn norm_date(s: &str) -> Option<String> {
+        let t = s.trim();
+        let digits: String = t.chars().filter(|c| c.is_ascii_digit()).collect();
+        if t.len() >= 10 && t.as_bytes()[4] == b'-' && t.as_bytes()[7] == b'-' {
+            return Some(t[..10].to_string());
+        }
+        if t.len() >= 10 && t.as_bytes()[4] == b'/' && t.as_bytes()[7] == b'/' {
+            return Some(t[..10].replace('/', "-"));
+        }
+        if digits.len() >= 8 {
+            let d = &digits[..8];
+            return Some(format!("{}-{}-{}", &d[0..4], &d[4..6], &d[6..8]));
+        }
+        None
+    }
+    let lines: Vec<&str> = text.lines().map(|l| l.trim().trim_start_matches('\u{feff}')).filter(|l| !l.is_empty() && !l.starts_with('#')).collect();
+    if lines.is_empty() {
+        return Err("CSV 文件为空".into());
+    }
+    let header_idx = lines
+        .iter()
+        .position(|l| {
+            let low = l.to_lowercase();
+            (low.contains("代码") || low.contains("code")) && (low.contains("日期") || low.contains("date") || low.contains("时间"))
+        })
+        .ok_or_else(|| "未找到表头（需包含日期与证券代码列）".to_string())?;
+    let header_line = lines[header_idx];
+    let delim = if header_line.matches('\t').count() >= 2 {
+        '\t'
+    } else if header_line.matches(';').count() > header_line.matches(',').count() {
+        ';'
+    } else {
+        ','
+    };
+    let headers: Vec<String> = split_line(header_line, delim).into_iter().map(|h| h.to_lowercase()).collect();
+    let find_col = |keys: &[&str]| -> Option<usize> { headers.iter().position(|h| keys.iter().any(|k| h.contains(k))) };
+    let date_col = find_col(&["成交日期", "日期", "成交时间", "date", "time"]);
+    let code_col = find_col(&["证券代码", "股票代码", "代码", "code", "symbol"]);
+    let name_col = find_col(&["证券名称", "股票名称", "名称", "name"]);
+    let side_col = find_col(&["买卖标志", "买卖方向", "操作", "方向", "委托方向", "side", "买卖", "bs"]);
+    let price_col = find_col(&["成交价格", "成交均价", "价格", "price"]);
+    let qty_col = find_col(&["成交数量", "数量", "成交量", "qty", "quantity", "volume"]);
+    let fee_col = find_col(&["手续费", "佣金", "费用", "fee", "comm"]);
+    let note_col = find_col(&["备注", "摘要", "note", "memo"]);
+    let (Some(date_col), Some(code_col), Some(side_col), Some(price_col), Some(qty_col)) = (date_col, code_col, side_col, price_col, qty_col) else {
+        return Err(format!("表头缺少必要列：日期/代码/方向/价格/数量（表头：{}）", headers.join(" | ")));
+    };
+    let mut trades = Vec::new();
+    for (li, line) in lines.iter().enumerate().skip(header_idx + 1) {
+        let cols = split_line(line, delim);
+        if cols.is_empty() || cols.len() <= code_col.max(price_col).max(qty_col).max(date_col).max(side_col) {
+            continue;
+        }
+        let sym = crate::util::normalize_symbol(&cols[code_col]);
+        if sym.len() != 6 {
+            continue;
+        }
+        let Some(date) = norm_date(&cols[date_col]) else { continue };
+        let side_cell = cols[side_col].to_lowercase();
+        let side = if side_cell.contains("买") || side_cell.contains("buy") || side_cell == "b" {
+            TradeSide::Buy
+        } else if side_cell.contains("卖") || side_cell.contains("sell") || side_cell == "s" {
+            TradeSide::Sell
+        } else {
+            continue;
+        };
+        let price = clean_num(&cols[price_col]);
+        let qty = clean_num(&cols[qty_col]);
+        if price <= 0.0 || qty <= 0.0 {
+            continue;
+        }
+        let fee = fee_col.and_then(|c| cols.get(c)).map(|s| clean_num(s)).unwrap_or(0.0);
+        let name = name_col.and_then(|c| cols.get(c)).cloned().unwrap_or_default();
+        let note = note_col.and_then(|c| cols.get(c)).cloned().unwrap_or_default();
+        trades.push(TradeRecord {
+            id: format!("csv_{}_{}", crate::util::now_ts(), li),
+            date,
+            symbol: sym.clone(),
+            name: if name.is_empty() { sym } else { name },
+            side,
+            price,
+            qty,
+            fee,
+            playbook: "导入".into(),
+            note: if note.is_empty() { "CSV导入".into() } else { note },
+        });
+    }
+    if trades.is_empty() {
+        return Err("CSV 中未解析到有效成交记录".into());
+    }
+    Ok(trades)
+}
+
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    #[test]
+    fn imports_broker_csv() {
+        let csv = "成交日期,证券代码,证券名称,操作,成交价格,成交数量,手续费\n2026-12-29,600519,贵州茅台,证券买入,1535.00,\"100\",5.00\n2026/12/29,000001,平安银行,证券卖出,12.10,200,4.8\n";
+        let rows = import_trades_csv(csv).unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].symbol, "600519");
+        assert_eq!(rows[0].side, TradeSide::Buy);
+        assert_eq!(rows[0].qty, 100.0);
+        assert_eq!(rows[1].side, TradeSide::Sell);
+        assert_eq!(rows[1].date, "2026-12-29");
+        let eng = "date,code,name,side,price,qty,fee\n20261229,300750,宁德时代,buy,250.5,100,5\n";
+        assert_eq!(import_trades_csv(eng).unwrap().len(), 1);
+        assert!(import_trades_csv("not a csv").is_err());
+    }
     use super::*;
 
     #[test]

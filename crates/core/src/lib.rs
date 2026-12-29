@@ -26,5 +26,15 @@ pub mod signal;
 pub mod storage;
 pub mod util;
 pub mod workflows;
+/// 查询 GitHub 最新 Release 标签（用于设置页检查更新）。
+pub fn latest_release(proxy: &str) -> Result<String, String> {
+    let client = providers::http::HttpClient::new(if proxy.trim().is_empty() { None } else { Some(proxy) });
+    let v = client.get_json("https://api.github.com/repos/yaoyue123/atw/releases/latest", None)?;
+    v.get("tag_name")
+        .and_then(|t| t.as_str())
+        .map(|s| s.to_string())
+        .ok_or_else(|| "Release 响应缺少 tag_name".to_string())
+}
+
 #[cfg(test)]
 pub mod fixtures;

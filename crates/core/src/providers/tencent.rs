@@ -152,67 +152,13 @@ impl MarketDataProvider for TencentProvider {
     }
 
     fn kline(&self, symbol: &str, period: Period, limit: usize) -> Result<Vec<Bar>, String> {
-        let code = tencent_code(symbol);
-        let kind = match period {
-            Period::Daily => "day",
-            Period::Weekly => "week",
-            Period::Monthly => "month",
-        };
-        let n = limit.clamp(20, 640);
-        let url = format!("https://web.ifzq.gtimg.cn/appstock/app/newfqkline/get?param={code},{kind},,,{n},qfq");
-        let json = self
-            .client
-            .get_json(&url, Some("https://gu.qq.com/"))
-            .or_else(|_| {
-                let old = format!("https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={code},{kind},,,{n},qfq");
-                self.client.get_json(&old, Some("https://gu.qq.com/"))
-            })?;
-        let data = json.get("data").and_then(|d| d.get(&code)).cloned().unwrap_or_default();
-        let arr = data
-            .get(format!("qfq{kind}"))
-            .or_else(|| data.get(kind))
-            .and_then(|d| d.as_array())
-            .cloned()
-            .ok_or_else(|| "腾讯K线无数据".to_string())?;
-        let mut bars = Vec::with_capacity(arr.len());
-        let mut prev_close = 0.0;
-        for row in &arr {
-            let Some(items) = row.as_array() else { continue };
-            if items.len() < 6 {
-                continue;
-            }
-            let gs = |i: usize| items.get(i).and_then(|v| v.as_str()).unwrap_or("").to_string();
-            let gf = |i: usize| items.get(i).and_then(|v| v.as_str()).and_then(|s| s.parse::<f64>().ok()).unwrap_or(0.0);
-            let date = gs(0);
-            let open = gf(1);
-            let close = gf(2);
-            let high = gf(3);
-            let low = gf(4);
-            let volume = gf(5) * 100.0;
-            if date.is_empty() || close <= 0.0 {
-                continue;
-            }
-            let amount = if items.len() > 8 { gf(8) * 10_000.0 } else { 0.0 };
-            let turnover = if items.len() > 7 { gf(7) } else { 0.0 };
-            bars.push(Bar {
-                date,
-                open,
-                high,
-                low,
-                close,
-                volume,
-                amount,
-                turnover,
-                change_pct: if prev_close > 0.0 { (close / prev_close - 1.0) * 100.0 } else { 0.0 },
-                amplitude: if prev_close > 0.0 { (high - low) / prev_close * 100.0 } else { 0.0 },
-                volume_ratio: 0.0,
-            });
-            prev_close = close;
-        }
-        if bars.is_empty() {
-            return Err("腾讯K线解析为空".into());
-        }
-        Ok(bars)
+        fetch_kline_code(&self.client, &tencent_code(symbol), period, limit)
+    }
+
+    fn index_kline(&self, symbol: &str, period: Period, limit: usize) -> Result<Vec<Bar>, String> {
+        let s = normalize_symbol(symbol);
+        let code = if s.starts_with("399") || s.starts_with("899") { format!("sz{s}") } else { format!("sh{s}") };
+        fetch_kline_code(&self.client, &code, period, limit)
     }
 
     fn intraday(&self, symbol: &str) -> Result<Intraday, String> {
@@ -444,6 +390,68 @@ impl MarketDataProvider for TencentProvider {
         let latest = history[0].clone();
         Ok(MoneyFlow { symbol: s, latest, history, source: "tencent:fundflow".into(), updated_at: crate::util::now_str() })
     }
+}
+
+fn fetch_kline_code(client: &HttpClient, code: &str, period: Period, limit: usize) -> Result<Vec<Bar>, String> {
+    let kind = match period {
+        Period::Daily => "day",
+        Period::Weekly => "week",
+        Period::Monthly => "month",
+    };
+    let n = limit.clamp(20, 640);
+    let url = format!("https://web.ifzq.gtimg.cn/appstock/app/newfqkline/get?param={code},{kind},,,{n},qfq");
+    let json = client
+        .get_json(&url, Some("https://gu.qq.com/"))
+        .or_else(|_| {
+            let old = format!("https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={code},{kind},,,{n},qfq");
+            client.get_json(&old, Some("https://gu.qq.com/"))
+        })?;
+    let data = json.get("data").and_then(|d| d.get(code)).cloned().unwrap_or_default();
+    let arr = data
+        .get(format!("qfq{kind}"))
+        .or_else(|| data.get(kind))
+        .and_then(|d| d.as_array())
+        .cloned()
+        .ok_or_else(|| "腾讯K线无数据".to_string())?;
+    let mut bars = Vec::with_capacity(arr.len());
+    let mut prev_close = 0.0;
+    for row in &arr {
+        let Some(items) = row.as_array() else { continue };
+        if items.len() < 6 {
+            continue;
+        }
+        let gs = |i: usize| items.get(i).and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let gf = |i: usize| items.get(i).and_then(|v| v.as_str()).and_then(|s| s.parse::<f64>().ok()).unwrap_or(0.0);
+        let date = gs(0);
+        let open = gf(1);
+        let close = gf(2);
+        let high = gf(3);
+        let low = gf(4);
+        let volume = gf(5) * 100.0;
+        if date.is_empty() || close <= 0.0 {
+            continue;
+        }
+        let amount = if items.len() > 8 { gf(8) * 10_000.0 } else { 0.0 };
+        let turnover = if items.len() > 7 { gf(7) } else { 0.0 };
+        bars.push(Bar {
+            date,
+            open,
+            high,
+            low,
+            close,
+            volume,
+            amount,
+            turnover,
+            change_pct: if prev_close > 0.0 { (close / prev_close - 1.0) * 100.0 } else { 0.0 },
+            amplitude: if prev_close > 0.0 { (high - low) / prev_close * 100.0 } else { 0.0 },
+            volume_ratio: 0.0,
+        });
+        prev_close = close;
+    }
+    if bars.is_empty() {
+        return Err("腾讯K线解析为空".into());
+    }
+    Ok(bars)
 }
 
 #[cfg(test)]

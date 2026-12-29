@@ -53,8 +53,7 @@ impl AtwApp {
                 root = root.child(sens_card);
 
                 // 全市场历史日 K 数据库（SQLite）
-                let days = self.settings.history_days.clamp(30, 3650);
-                let st = self.svc.history_sync_status(days);
+                let st = self.history_status.clone();
                 let total = if st.running { st.total.max(st.done) } else { st.ok.max(st.stock_count) };
                 let pct = if st.running && total > 0 {
                     (st.done as f64 / total as f64 * 100.0).min(100.0)
@@ -87,6 +86,21 @@ impl AtwApp {
                         d.child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child(st.message.clone()))
                     });
                 root = root.child(db_card);
+
+                // 关于与更新
+                let version = env!("CARGO_PKG_VERSION");
+                let about_card = card(t)
+                    .child(section_header(t, "关于与更新", None).child(tag(t, format!("v{version}"), t.accent)))
+                    .child(div().flex().flex_row().gap(px(2.)).flex_wrap().w_full()
+                        .child(metric(t, "当前版本", format!("v{version}"), None, None))
+                        .child(metric(t, "数据目录", atw_core::config::data_dir().to_string_lossy().to_string(), None, None))
+                        .child(metric(t, "开源协议", "MIT", None, None)))
+                    .child(div().flex().flex_row().items_center().gap(px(8.)).flex_wrap()
+                        .child(btn(t, "about-update", if self.settings_state.update_checking { "检查中…" } else { "检查更新" }, false, self.settings_state.update_checking).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.check_update(cx))))
+                        .child(btn(t, "about-release", "打开 GitHub Releases", false, false).on_click(cx.listener(|_this, _: &ClickEvent, _, cx| cx.open_url("https://github.com/yaoyue123/atw/releases/latest"))))
+                        .child(btn(t, "about-design", "设计说明", false, false).on_click(cx.listener(|_this, _: &ClickEvent, _, cx| cx.open_url("https://github.com/yaoyue123/atw/blob/main/docs/DESIGN.zh-CN.md")))))
+                    .when_some(self.settings_state.update_message.clone(), |d, m| d.child(banner(t, &m, if m.starts_with("发现") { t.accent } else { t.good })));
+                root = root.child(about_card);
             }
             1 => {
                 let statuses = if self.source_statuses.is_empty() { self.svc.data_status() } else { self.source_statuses.clone() };
@@ -118,10 +132,16 @@ impl AtwApp {
                             .child(btn(t, "set-llm-test", if self.settings_state.testing_llm { "测试中…" } else { "测试连接" }, false, self.settings_state.testing_llm).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.test_llm(cx))))))
                     .child(div().flex().flex_row().items_end().gap(px(8.)).flex_wrap().w_full()
                         .child(field(t, "Base URL", self.llm_base_input.clone()))
-                        .child(field(t, "API Key", self.llm_key_input.clone()))
+                        .child(div().flex().flex_row().items_end().gap(px(5.))
+                            .child(field(t, "API Key（本地掩码保存）", self.llm_key_input.clone()))
+                            .child(chip_btn(t, "set-llm-key-toggle", if self.llm_key_input.read(cx).is_password() { "显示" } else { "隐藏" }, !self.llm_key_input.read(cx).is_password()).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.llm_key_input.update(cx, |i, cx| i.toggle_password(cx));
+                                cx.notify();
+                            }))))
                         .child(div().w(px(180.)).child(field(t, "模型", self.llm_model_input.clone())))
                         .child(div().w(px(180.)).child(field(t, "代理", self.llm_proxy_input.clone())))
                         .child(btn(t, "set-llm-save", "保存", true, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.save_llm(cx)))))
+                    .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child("API Key 默认以圆点掩码显示，只保存在本机 data/settings.json，不会写入日志或上传；可点击“显示”核对。"))
                     .when_some(self.settings_state.llm_test_result.clone(), |d, r| d.child(banner(t, &format!("连接成功：{}", r), t.good)))
                     .when_some(self.settings_state.llm_test_error.clone(), |d, e| d.child(banner(t, &format!("连接失败：{}", e), t.up)));
                 root = root.child(llm_card);

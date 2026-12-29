@@ -241,6 +241,33 @@ impl MarketService {
     }
 
     // ------------------------------------------------------------- K 线 / 分时
+    /// 指数行情（按代码在指数列表里匹配；避免 000001 与平安银行混淆）。
+    pub fn index_quote(&self, code: &str) -> Result<Quote, String> {
+        let s = normalize_symbol(code);
+        let list = self.indices()?;
+        list.into_iter()
+            .find(|q| (q.symbol == s && q.is_index) || (q.name.contains(&s) && !s.is_empty()))
+            .ok_or_else(|| format!("未找到指数 {code}"))
+    }
+
+    pub fn index_kline(&self, code: &str, period: Period, limit: usize) -> Result<Vec<Bar>, String> {
+        let s = normalize_symbol(code);
+        let key = format!("idx:{}:{:?}:{}", s, period, limit);
+        let now = crate::util::now_ts();
+        {
+            let cache = self.kline_cache.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some((ts, bars)) = cache.get(&key) {
+                if now - *ts < 60 {
+                    return Ok(bars.clone());
+                }
+            }
+        }
+        let bars = self.hub.kline.call(|p| p.index_kline(&s, period, limit))?;
+        let mut cache = self.kline_cache.lock().unwrap_or_else(|e| e.into_inner());
+        cache.insert(key, (now, bars.clone()));
+        Ok(bars)
+    }
+
     /// 始终拉取 640 根完整历史并整体缓存（内存 + 磁盘），调用方按需取尾部 limit 根。
     pub fn kline(&self, symbol: &str, period: Period, limit: usize) -> Result<Vec<Bar>, String> {
         let s = normalize_symbol(symbol);
@@ -453,6 +480,12 @@ impl MarketService {
         let mut cache = self.flow_cache.lock().unwrap_or_else(|e| e.into_inner());
         cache.insert(s, (now, data.clone()));
         Ok(data)
+    }
+
+    pub fn lhb_seats(&self, symbol: &str, date: &str) -> Result<Vec<LhbSeat>, String> {
+        let s = normalize_symbol(symbol);
+        let d = date.chars().take(10).collect::<String>();
+        self.hub.news.call(|p| p.lhb_seats(&s, &d))
     }
 
     pub fn lhb(&self, date: Option<&str>) -> Result<Vec<LhbItem>, String> {

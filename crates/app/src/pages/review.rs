@@ -33,6 +33,7 @@ impl AtwApp {
                     let emotion_card = card(t)
                         .child(section_header(t, "市场情绪", None).child(tag(t, date_display, t.muted)))
                         .child(score_gauge(t, emo.score, &emo.phase, &format!("涨停 {} · 炸板 {} · 跌停 {} · 最高 {} 板", emo.limit_up, emo.broken, emo.limit_down, emo.max_streak)))
+                        .child(div().text_size(px(10.)).text_color(rgb(t.faint)).child("口径：35% 热度 + 40% 赚钱效应 + 25% 结构 − 25% 跌停压力（0–100，与行情总览一致）"))
                         .child(divider(t))
                         .child(div().flex().flex_row().gap(px(2.)).flex_wrap().w_full()
                             .child(metric(t, "昨日涨停溢价", format!("{:+.2}%", emo.yesterday_premium), Some(format!("{} 只", snap.yesterday_pool.len())), Some(t.change_color(emo.yesterday_premium))))

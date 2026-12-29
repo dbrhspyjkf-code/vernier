@@ -22,6 +22,54 @@ impl AtwApp {
             .child(btn(t, "dash-review", "短线复盘", false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Review, cx))))
             .child(btn(t, "dash-refresh", if self.dash.loading { "加载中…" } else { "刷新" }, true, self.dash.loading).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.refresh_dashboard(cx))));
         root = root.child(page_title(t, "行情总览", "", Some(refresh)));
+
+        // 首次启动引导：历史库为空时明确告知需要同步，而不是让用户面对空图表。
+        let hist = self.history_status.clone();
+        if (hist.daily_bars == 0 || (hist.running && hist.done < 30)) && !self.settings.onboarding_done {
+            let mut onboard = div().flex().flex_col().gap(px(8.)).w_full().p(px(14.)).rounded(px(12.))
+                .bg(rgb(t.surface)).border_1().border_color(rgb(t.accent)).overflow_hidden();
+            onboard = onboard
+                .child(div().flex().flex_row().items_center().gap(px(8.))
+                    .child(div().flex().items_center().justify_center().w(px(26.)).h(px(26.)).rounded(px(8.)).bg(rgb(t.accent_soft)).text_color(rgb(t.accent_text)).text_size(px(13.)).child("1"))
+                    .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child("首次使用：先同步全市场历史数据")))
+                .child(div().text_size(px(11.5)).line_height(px(18.)).text_color(rgb(t.muted))
+                    .child("K 线、智能选股、回测与因子计算都读取本地 SQLite 历史库（约 5,500 只 A 股、最近一年日线，首次同步约 2–5 分钟，可在后台执行）。同步完成后本提示自动消失。"))
+                .child(div().flex().flex_row().gap(px(6.)).flex_wrap()
+                    .child(btn(t, "dash-onboard-sync", "开始同步历史数据", true, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.sync_history_now(cx))))
+                    .child(btn(t, "dash-onboard-skip", "先看实时行情", false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.settings.onboarding_done = true;
+                        this.store.save_settings(&this.settings);
+                        cx.notify();
+                    }))));
+            root = root.child(onboard);
+        }
+
+        // 历史库数据新鲜度：与实时行情日期分开标注，避免误以为回测/选股用了当日数据。
+        let latest = hist.latest.clone();
+        let lag_days = chrono::NaiveDate::parse_from_str(&latest, "%Y-%m-%d")
+            .ok()
+            .map(|d| (chrono::Local::now().date_naive() - d).num_days())
+            .unwrap_or(-1);
+        let fresh_color = if hist.running { t.accent } else if hist.daily_bars == 0 { t.warn } else if lag_days > 2 { t.warn } else { t.good };
+        let fresh_text = if hist.running {
+            let total = hist.total.max(hist.done).max(1);
+            format!("正在同步全市场历史日K {}/{}（{:.0}%）", hist.done, total, hist.done as f64 / total as f64 * 100.0)
+        } else if hist.daily_bars == 0 {
+            "历史库尚未同步：选股/回测/因子需要本地历史数据".to_string()
+        } else if lag_days > 2 {
+            format!("历史库最新 {}（落后 {} 天）· {} 只 · {} 条日K", latest, lag_days, hist.stock_count, hist.daily_bars)
+        } else {
+            format!("历史库最新 {} · {} 只股票 · {} 条日K · {:.0} MB", latest, hist.stock_count, hist.daily_bars, hist.size_bytes as f64 / 1_048_576.0)
+        };
+        root = root.child(
+            div().flex().flex_row().items_center().justify_between().gap(px(8.)).w_full().px(px(11.)).py(px(7.)).rounded(px(9.))
+                .bg(rgb(t.surface)).border_1().border_color(rgb(t.border_soft))
+                .child(div().flex().flex_row().items_center().gap(px(7.)).min_w(px(0.))
+                    .child(div().w(px(6.)).h(px(6.)).flex_none().rounded(px(99.)).bg(rgb(fresh_color)))
+                    .child(div().text_size(px(11.5)).text_color(rgb(t.muted)).child(fresh_text)))
+                .child(btn(t, "dash-fresh-sync", if hist.running { "同步中…" } else { "同步 / 更新" }, false, hist.running)
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.sync_history_now(cx)))),
+        );
         if let Some(e) = &self.dash.error {
             root = root.child(banner(t, &format!("加载失败：{e}"), t.up));
         }
@@ -37,8 +85,10 @@ impl AtwApp {
         let mut idx_row = div().flex().flex_row().gap(px(10.)).flex_wrap().w_full();
         for q in &data.indices {
             let color = t.change_color(q.change_pct);
+            let idx_sym = q.symbol.clone();
             idx_row = idx_row.child(
                 div()
+                    .id(eid(format!("idx-{}", q.symbol)))
                     .flex()
                     .flex_col()
                     .flex_1()
@@ -48,6 +98,9 @@ impl AtwApp {
                     .border_1()
                     .border_color(rgb(t.border_soft))
                     .overflow_hidden()
+                    .cursor_pointer()
+                    .hover(move |s| s.border_color(rgb(t.accent)))
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.open_index(idx_sym.clone(), cx)))
                     .child(div().h(px(2.5)).w_full().bg(rgb(color)))
                     .child(
                         div()
@@ -159,6 +212,7 @@ impl AtwApp {
             .w(px(310.))
             .child(section_header(t, "市场情绪", None).child(tag(t, format!("{} 分", emo.score as i32), emo_color)))
             .child(score_gauge(t, emo.score, &emo.phase, &format!("涨停 {} · 炸板 {} · 跌停 {}", emo.limit_up, emo.broken, emo.limit_down)))
+            .child(div().text_size(px(10.)).text_color(rgb(t.faint)).child("口径：35% 热度 + 40% 赚钱效应 + 25% 结构 − 25% 跌停压力（0–100）"))
             .child(
                 div()
                     .flex()

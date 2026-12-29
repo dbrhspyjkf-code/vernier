@@ -144,9 +144,9 @@ pub fn build_snapshot(
     let themes = rank_themes(themes);
     let first_boards = first_boards(&pools.limit_up);
     let mut notes = vec![
-        "情绪分公式：35% 热度 + 40% 赚钱效应 + 25% 结构 − 25% 跌停压力（easy-stock 口径）".into(),
+        "情绪分公式：35% 热度 + 40% 赚钱效应 + 25% 结构 − 25% 跌停压力".into(),
         "涨停/炸板/跌停/昨日涨停池来自东方财富 push2ex；晋级率=昨日涨停今日继续涨停数/昨日涨停数；昨日溢价=昨日涨停池今日平均涨跌幅".into(),
-        "涨停原因与几天几板优先采用同花顺涨停揭秘，缺失时回退为东财行业字段".into(),
+        "涨停原因与几天几板优先采用涨停揭秘字段，缺失时回退为东财行业字段".into(),
         format!("数据日期：{}；涨跌家数来自全市场 A 股快照", if pools.date.is_empty() { today_str() } else { pools.date.clone() }),
     ];
     if pools.limit_up.is_empty() {

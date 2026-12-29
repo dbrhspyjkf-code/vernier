@@ -94,7 +94,7 @@ impl LlmConfig {
             let req = client
                 .raw_agent()
                 .post(&url)
-                .timeout(Duration::from_secs(90))
+                .timeout(Duration::from_secs(45))
                 .set("Authorization", &format!("Bearer {}", self.api_key.trim()))
                 .set("Content-Type", "application/json")
                 .set("Referer", "https://platform.deepseek.com/");

@@ -35,8 +35,32 @@ impl AtwApp {
         if let Some(e) = &self.agents.error {
             root = root.child(banner(t, &format!("分析失败：{e}"), t.up));
         }
+        if !self.agents.history.is_empty() && !self.agents.running {
+            let mut hist = tab_bar(t);
+            for (i, h) in self.agents.history.iter().take(8).enumerate() {
+                let a = h.clone();
+                let active = self.agents.analysis.as_ref().map(|x| x.symbol == h.symbol && x.generated_at == h.generated_at).unwrap_or(false);
+                let label = format!("{} {} · {}", h.symbol, h.name, h.generated_at.get(5..16).unwrap_or(""));
+                hist = hist.child(tab_btn(t, eid(format!("ag-hist-{i}")), label, active).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| { this.agents.analysis = Some(a.clone()); cx.notify(); })));
+            }
+            root = root.child(card(t).child(section_header(t, "历史分析", None).child(tag(t, format!("{} 份", self.agents.history.len()), t.muted))).child(hist));
+        }
         if self.agents.running {
-            root = root.child(card(t).child(empty_state(t, "多智能体协作中…")).child(workflow_strip(t)));
+            root = root.child(
+                card(t)
+                    .child(empty_state(t, &format!("多智能体正在协作分析 {}…", self.agents.symbol)))
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(rgb(t.muted))
+                            .child(if llm_ready {
+                                "7 位分析师 → 多空辩论 → 研究经理 → 交易员 → 三方风控 → 组合经理（DeepSeek 参与）"
+                            } else {
+                                "使用规则引擎逐个分析师计算；配置 DeepSeek 后可启用大模型推理"
+                            }),
+                    )
+                    .child(workflow_strip(t)),
+            );
         } else if self.agents.analysis.is_none() {
             root = root.child(
                 card(t).child(
@@ -47,9 +71,18 @@ impl AtwApp {
                                 .text_color(rgb(0xFFFFFF)).text_size(px(19.)).child("❖"),
                         )
                         .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child("多智能体投研流程"))
-                        .child(workflow_strip(t)),
+                        .child(workflow_strip(t))
+                        .child(div().text_size(px(11.5)).text_color(rgb(t.muted)).child("输入股票代码运行，或直接一键分析示例标的；结果会自动保存到历史分析。"))
+                        .child(div().flex().flex_row().gap(px(6.))
+                            .child(btn(t, "ag-example", "一键分析示例：600519 贵州茅台", true, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.agents_input.update(cx, |i, cx| i.set_text("600519", cx));
+                                this.run_agents(cx);
+                            })))),
                 ),
             );
+        }
+        if !llm_ready && !self.agents.running {
+            root = root.child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child("提示：当前未配置 DeepSeek API Key，多智能体与深度研究会使用规则引擎完成分析。"));
         }
         if let Some(a) = self.agents.analysis.clone() {
             let grade_color = t.risk_color(&a.quality_grade);

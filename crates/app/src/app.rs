@@ -16,7 +16,7 @@ use atw_core::providers::cache;
 use atw_core::providers::service::MarketService;
 use atw_core::review::{create_verification, ReviewSnapshot};
 use atw_core::signal::{evaluate, Sensitivity};
-use atw_core::storage::Store;
+use atw_core::storage::{import_trades_file, Store};
 use atw_core::util::{normalize_symbol, now_str, now_ts, today_str};
 use atw_core::workflows::{self, PortfolioCheck};
 use std::collections::HashMap;
@@ -44,6 +44,7 @@ impl AtwApp {
             }
         }
         let svc = make_service(&settings);
+        let history_status = svc.history_sync_status(settings.history_days.clamp(30, 3650));
         let theme = Theme::for_dark(settings.is_theme_dark());
         cx.set_global(ThemeGlobal(theme));
         let sensitivity = match settings.sensitivity.as_str() {
@@ -57,7 +58,7 @@ impl AtwApp {
         let stock_symbol = "600519".to_string();
         let llm_ready = settings.llm_with_proxy().is_ready();
 
-        let search_input = make_input(cx, "搜索股票代码 / 名称", "", false);
+        let search_input = make_input(cx, "搜索代码 / 名称 / 拼音 · Ctrl K", "", false);
         let stock_input = make_input(cx, "股票代码 / 名称", &stock_symbol, false);
         let agents_input = make_input(cx, "股票代码", &stock_symbol, false);
         let research_input = make_input(cx, "股票代码", &stock_symbol, false);
@@ -80,8 +81,11 @@ impl AtwApp {
         let nl_input = make_input(cx, "例：市盈率低于20、ROE大于10%、市值100亿以上的消费/科技股", "", false);
         let factor_input = make_input(cx, "计算因子的股票代码", &stock_symbol, false);
         let strategy_input = make_input(cx, "回测策略 ID，如 vq01", "vq01", false);
+        let trade_csv_input = make_input(cx, "同花顺导出成交记录 CSV 路径，例如 D:\\成交.xlsx.csv", "", false);
 
         let chat = store.chat();
+        let agent_history = store.list_agents();
+        let agent_latest = agent_history.first().cloned();
         let mut signal_state = SignalState::default();
         signal_state.rules = store.alerts();
         signal_state.events = store.alert_events();
@@ -108,7 +112,7 @@ impl AtwApp {
                 episodes: 50,
                 ..Default::default()
             },
-            agents: AgentsState { use_llm: llm_ready, ..Default::default() },
+            agents: AgentsState { analysis: agent_latest, history: agent_history, use_llm: llm_ready, ..Default::default() },
             research: ResearchState { use_llm: llm_ready, ..Default::default() },
             review: ReviewState { journal: journal_data, ..Default::default() },
             portfolio: PortfolioState { ledger, ..Default::default() },
@@ -117,6 +121,8 @@ impl AtwApp {
             settings_state: SettingsState::default(),
             tick_seconds: 0,
             source_statuses: Vec::new(),
+            history_status,
+            sync_poll_ticks: 0,
             search_input,
             stock_input,
             agents_input,
@@ -140,6 +146,7 @@ impl AtwApp {
             nl_input,
             factor_input,
             strategy_input,
+            trade_csv_input,
             sensitivity,
         };
         let mut subs = Vec::new();
@@ -194,11 +201,37 @@ impl AtwApp {
         std::thread::spawn(move || {
             let _ = svc_bg.sync_history(history_days, false);
         });
+        self.history_status = self.svc.history_sync_status(history_days);
+        self.sync_poll_ticks = 24;
         // 自动刷新（盘中刷新行情/预警/自选信号；个股页盘中轻量更新当前价与日K）。
         let exec = cx.background_executor().clone();
         cx.spawn(async move |this, cx| loop {
             exec.timer(Duration::from_secs(5)).await;
             let _ = this.update(cx, |this, cx| {
+                // 历史同步进度/完成状态轮询。
+                if this.history_status.running || this.sync_poll_ticks > 0 {
+                    if this.sync_poll_ticks > 0 {
+                        this.sync_poll_ticks -= 1;
+                    }
+                    let days = this.settings.history_days.clamp(30, 3650);
+                    let fresh = this.svc.history_sync_status(days);
+                    let changed = fresh.running != this.history_status.running
+                        || fresh.done != this.history_status.done
+                        || fresh.ok != this.history_status.ok
+                        || fresh.latest != this.history_status.latest
+                        || fresh.daily_bars != this.history_status.daily_bars
+                        || fresh.updated_at != this.history_status.updated_at;
+                    if changed {
+                        if !fresh.running && fresh.daily_bars > 0 && !this.settings.onboarding_done {
+                            this.settings.onboarding_done = true;
+                            this.store.save_settings(&this.settings);
+                        }
+                        this.history_status = fresh;
+                    }
+                    if this.history_status.running || changed {
+                        cx.notify();
+                    }
+                }
                 if this.page == Page::Settings {
                     cx.notify();
                 }
@@ -235,6 +268,8 @@ impl AtwApp {
         std::thread::spawn(move || {
             let _ = svc.sync_history(days, true);
         });
+        self.sync_poll_ticks = 24;
+        self.history_status = self.svc.history_sync_status(days);
         self.set_toast("已开始同步全市场历史日K到数据库", cx);
     }
 
@@ -275,7 +310,7 @@ impl AtwApp {
                 }
             }
             Page::Stock => {
-                if self.stock.ctx.is_none() && !self.stock.loading {
+                if !self.stock.is_index && self.stock.ctx.is_none() && !self.stock.loading {
                     self.load_stock(self.stock.symbol.clone(), cx);
                 }
             }
@@ -301,6 +336,12 @@ impl AtwApp {
                 }
             }
             Page::Agents => {
+                if self.agents.history.is_empty() {
+                    self.agents.history = self.store.list_agents();
+                }
+                if self.agents.analysis.is_none() {
+                    self.agents.analysis = self.agents.history.first().cloned();
+                }
                 if self.agents.perf.is_none() {
                     self.load_performance(cx);
                 }
@@ -314,7 +355,7 @@ impl AtwApp {
                 }
             }
             Page::Review => {
-                if self.review.snapshot.is_none() && !self.review.loading {
+                if !self.review.loading {
                     self.load_review(cx);
                 }
             }
@@ -390,6 +431,11 @@ impl AtwApp {
             let data = task.await;
             let _ = this.update(cx, |this, cx| {
                 this.dash.error = if data.indices.is_empty() && data.hot_amount.is_empty() { Some(data.errors.join("；")) } else { None };
+                if let Some(snap) = this.review.snapshot.as_mut() {
+                    if snap.date == data.pools.date {
+                        snap.emotion = data.emotion.clone();
+                    }
+                }
                 this.dash.data = Some(data);
                 this.dash.loading = false;
                 cx.notify();
@@ -407,10 +453,18 @@ impl AtwApp {
             return;
         }
         self.stock.symbol = sym.clone();
+        self.stock.is_index = false;
+        self.stock.index_quote = None;
         self.stock.loading = true;
         self.stock.error = None;
         self.stock.ai_comment = None;
         self.stock.ai_error = None;
+        // 切换标的时立即清空旧上下文，避免显示上一只股票的数据造成误读。
+        self.stock.ctx = None;
+        self.stock.chart_bars.clear();
+        self.stock.chart_ma = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        self.stock.chart_hover = None;
+        self.record_recent(&sym);
         cx.notify();
         let svc = self.svc.clone();
         let sens = self.sensitivity;
@@ -442,6 +496,67 @@ impl AtwApp {
         .detach();
     }
 
+    fn record_recent(&mut self, sym: &str) {
+        let s = normalize_symbol(sym);
+        if s.is_empty() {
+            return;
+        }
+        self.settings.recent_symbols.retain(|x| x != &s);
+        self.settings.recent_symbols.insert(0, s);
+        self.settings.recent_symbols.truncate(8);
+        self.store.save_settings(&self.settings);
+    }
+
+    /// 打开指数 K 线视图（000001 等指数代码与个股重名，单独走指数行情能力）。
+    pub fn open_index(&mut self, code: String, cx: &mut Context<Self>) {
+        let sym = normalize_symbol(&code);
+        self.page = Page::Stock;
+        self.nav_seq = self.nav_seq.wrapping_add(1);
+        self.stock.is_index = true;
+        self.stock.symbol = sym.clone();
+        self.stock.period = Period::Daily;
+        self.stock.tab = StockTab::Overview;
+        self.stock.ctx = None;
+        self.stock.index_quote = None;
+        self.stock.loading = true;
+        self.stock.error = None;
+        self.stock.chart_bars.clear();
+        self.stock.chart_ma = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        self.stock.chart_hover = None;
+        cx.notify();
+        let svc = self.svc.clone();
+        let task = cx.background_spawn(async move {
+            let q = svc.index_quote(&sym)?;
+            let bars_res = svc.index_kline(&q.symbol, Period::Daily, 640);
+            let (bars, ma, err) = match bars_res {
+                Ok(bars) => {
+                    let closes: Vec<f64> = bars.iter().map(|b| b.close).collect();
+                    let ma = (sma(&closes, 5), sma(&closes, 10), sma(&closes, 20), sma(&closes, 60));
+                    (bars, ma, None)
+                }
+                Err(e) => (Vec::new(), (Vec::new(), Vec::new(), Vec::new(), Vec::new()), Some(format!("指数 K 线加载失败：{e}"))),
+            };
+            Ok::<(Quote, Vec<Bar>, (Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>), Option<String>), String>((q, bars, ma, err))
+        });
+        cx.spawn(async move |this, cx| {
+            let res = task.await;
+            let _ = this.update(cx, |this, cx| {
+                match res {
+                    Ok((q, bars, ma, err)) => {
+                        this.stock.index_quote = Some(q);
+                        this.stock.chart_bars = bars;
+                        this.stock.chart_ma = ma;
+                        this.stock.error = err;
+                    }
+                    Err(e) => this.stock.error = Some(e),
+                }
+                this.stock.loading = false;
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     pub fn load_chart(&mut self, period: Period, cx: &mut Context<Self>) {
         self.stock.period = period;
         self.stock.chart_loading = true;
@@ -449,8 +564,9 @@ impl AtwApp {
         cx.notify();
         let svc = self.svc.clone();
         let sym = self.stock.symbol.clone();
+        let is_index = self.stock.is_index;
         let task = cx.background_spawn(async move {
-            let bars = svc.kline(&sym, period, 640)?;
+            let bars = if is_index { svc.index_kline(&sym, period, 640) } else { svc.kline(&sym, period, 640) }?;
             let closes: Vec<f64> = bars.iter().map(|b| b.close).collect();
             let ma = (sma(&closes, 5), sma(&closes, 10), sma(&closes, 20), sma(&closes, 60));
             Ok::<(Vec<Bar>, (Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>)), String>((bars, ma))
@@ -475,7 +591,7 @@ impl AtwApp {
 
     /// 盘中轻量刷新个股：更新最新价、日K、分时与信号，不打断当前标签与 AI 结果。
     pub fn refresh_stock_live(&mut self, cx: &mut Context<Self>) {
-        if self.stock.live_refreshing || self.stock.loading || self.stock.ctx.is_none() {
+        if self.stock.live_refreshing || self.stock.loading || self.stock.is_index || self.stock.ctx.is_none() {
             return;
         }
         let Some(existing) = self.stock.ctx.clone() else { return };
@@ -534,6 +650,8 @@ impl AtwApp {
 
     pub fn run_screen(&mut self, cx: &mut Context<Self>, ai_mode: bool) {
         if self.screen.running {
+            // 运行中切换策略：记为待重跑，当前结果作废。
+            self.screen.pending = true;
             return;
         }
         self.screen.running = true;
@@ -542,6 +660,7 @@ impl AtwApp {
         cx.notify();
         let svc = self.svc.clone();
         let strategy = self.screen.strategy.clone();
+        let strategy_cmp = strategy.clone();
         let settings = self.settings.clone();
         let task = cx.background_spawn(async move {
             if ai_mode {
@@ -553,6 +672,18 @@ impl AtwApp {
         cx.spawn(async move |this, cx| {
             let res = task.await;
             let _ = this.update(cx, |this, cx| {
+                let stale = this.screen.strategy != strategy_cmp;
+                let rerun = this.screen.pending || stale;
+                this.screen.running = false;
+                if rerun {
+                    this.screen.pending = false;
+                    this.screen.picks.clear();
+                    this.screen.summary = None;
+                    this.screen.ran = false;
+                    cx.notify();
+                    this.run_screen(cx, false);
+                    return;
+                }
                 match res {
                     Ok((picks, summary)) => {
                         this.screen.picks = picks;
@@ -561,7 +692,6 @@ impl AtwApp {
                     }
                     Err(e) => this.screen.error = Some(e),
                 }
-                this.screen.running = false;
                 this.screen.ran = true;
                 cx.notify();
             });
@@ -578,8 +708,16 @@ impl AtwApp {
             self.set_toast("请输入自然语言选股需求，例如：市盈率低于20、ROE大于10%、市值100亿以上", cx);
             return;
         }
+        if !self.settings.llm_with_proxy().is_ready() {
+            self.ai.nl_error = Some("未配置 DeepSeek API Key：请到「系统设置 → DeepSeek」填写后再使用问财选股；也可先用「智能选股」的 12 个规则策略。".into());
+            cx.notify();
+            return;
+        }
+        let generation = self.ai.nl_generation.wrapping_add(1);
+        self.ai.nl_generation = generation;
         self.ai.nl_running = true;
         self.ai.nl_error = None;
+        self.ai.nl_ran = false;
         cx.notify();
         let svc = self.svc.clone();
         let settings = self.settings.clone();
@@ -588,6 +726,9 @@ impl AtwApp {
         cx.spawn(async move |this, cx| {
             let res = task.await;
             let _ = this.update(cx, |this, cx| {
+                if this.ai.nl_generation != generation {
+                    return;
+                }
                 match res {
                     Ok((plan, picks, summary)) => {
                         this.ai.nl_plan = Some(plan);
@@ -600,6 +741,19 @@ impl AtwApp {
                 }
                 this.ai.nl_running = false;
                 cx.notify();
+            });
+        })
+        .detach();
+        let exec = cx.background_executor().clone();
+        cx.spawn(async move |this, cx| {
+            exec.timer(Duration::from_secs(25)).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.ai.nl_running && this.ai.nl_generation == generation {
+                    this.ai.nl_generation = this.ai.nl_generation.wrapping_add(1);
+                    this.ai.nl_running = false;
+                    this.ai.nl_error = Some("问财解析超时（25 秒）：可关闭「AI 精选」后重试，或检查网络/代理设置。".into());
+                    cx.notify();
+                }
             });
         })
         .detach();
@@ -854,15 +1008,50 @@ impl AtwApp {
         let sens = self.sensitivity;
         let task = cx.background_spawn(async move {
             let ctx = svc.stock_context(&sym, sens)?;
-            Ok::<(String, Vec<FactorRow>), String>((format!("{} {}", ctx.quote.symbol, ctx.quote.name), factor_lab::compute_factors(&ctx)))
+            let rows = factor_lab::compute_factors(&ctx);
+            // 全市场横截面分位（估值/规模类因子）。
+            let mut percentiles: Vec<(String, f64)> = Vec::new();
+            if let Ok(universe) = svc.universe() {
+                let pct = |vals: &[f64], v: f64| -> f64 {
+                    if vals.is_empty() || !v.is_finite() {
+                        return f64::NAN;
+                    }
+                    let below = vals.iter().filter(|x| **x < v).count() as f64;
+                    below / vals.len() as f64 * 100.0
+                };
+                let series = |f: &dyn Fn(&StockSnapshot) -> f64, valid: &dyn Fn(f64) -> bool| -> (Vec<f64>, Option<f64>) {
+                    let vals: Vec<f64> = universe.iter().map(|s| f(s)).filter(|v| v.is_finite() && valid(*v)).collect();
+                    let me = universe.iter().find(|s| s.symbol == sym).map(|s| f(s));
+                    (vals, me)
+                };
+                for (name, f, valid) in [
+                    ("pe", &(|s: &StockSnapshot| s.pe) as &dyn Fn(&StockSnapshot) -> f64, &(|v: f64| v > 0.0 && v < 500.0) as &dyn Fn(f64) -> bool),
+                    ("pb", &(|s: &StockSnapshot| s.pb), &(|v: f64| v > 0.0 && v < 50.0)),
+                    ("ps", &(|s: &StockSnapshot| s.ps), &(|v: f64| v > 0.0 && v < 100.0)),
+                    ("cap", &(|s: &StockSnapshot| s.market_cap), &(|v: f64| v > 0.0)),
+                    ("float_cap", &(|s: &StockSnapshot| s.float_cap), &(|v: f64| v > 0.0)),
+                    ("div_yield", &(|s: &StockSnapshot| s.div_yield), &(|v: f64| v > 0.0)),
+                    ("roe", &(|s: &StockSnapshot| s.roe), &(|v: f64| v != 0.0)),
+                ] {
+                    let (vals, me) = series(f, valid);
+                    if let Some(v) = me {
+                        let p = pct(&vals, v);
+                        if p.is_finite() {
+                            percentiles.push((name.to_string(), p));
+                        }
+                    }
+                }
+            }
+            Ok::<(String, Vec<FactorRow>, Vec<(String, f64)>), String>((format!("{} {}", ctx.quote.symbol, ctx.quote.name), rows, percentiles))
         });
         cx.spawn(async move |this, cx| {
             let res = task.await;
             let _ = this.update(cx, |this, cx| {
                 match res {
-                    Ok((label, rows)) => {
+                    Ok((label, rows, percentiles)) => {
                         this.quant.factor_symbol = label;
                         this.quant.factor_rows = rows;
+                        this.quant.factor_percentiles = percentiles;
                         this.quant.factor_error = None;
                     }
                     Err(e) => this.quant.factor_error = Some(e),
@@ -996,6 +1185,11 @@ impl AtwApp {
             let _ = this.update(cx, |this, cx| {
                 match res {
                     Ok(snap) => {
+                        if let Some(d) = this.dash.data.as_mut() {
+                            if d.pools.date == snap.date {
+                                d.emotion = snap.emotion.clone();
+                            }
+                        }
                         this.review.snapshot = Some(snap);
                         this.review.error = None;
                     }
@@ -1157,10 +1351,18 @@ impl AtwApp {
             self.set_toast("请输入问题", cx);
             return;
         }
+        if !self.settings.llm_with_proxy().is_ready() {
+            self.ai.error = Some("未配置 DeepSeek API Key：请到「系统设置 → DeepSeek」填写后再使用 AI 问答。".into());
+            cx.notify();
+            return;
+        }
+        let generation = self.ai.chat_generation.wrapping_add(1);
+        self.ai.chat_generation = generation;
         self.ai.messages.push(ChatTurn { role: "user".into(), content: text, time: now_str() });
         self.store.save_chat(&self.ai.messages);
         self.ai.sending = true;
         self.ai.error = None;
+        self.ai.chat_export_note = None;
         self.ai_input.update(cx, |i, cx| i.set_text("", cx));
         cx.notify();
         let svc = self.svc.clone();
@@ -1170,6 +1372,9 @@ impl AtwApp {
         cx.spawn(async move |this, cx| {
             let res = task.await;
             let _ = this.update(cx, |this, cx| {
+                if this.ai.chat_generation != generation {
+                    return;
+                }
                 match res {
                     Ok(reply) => {
                         this.ai.messages.push(ChatTurn { role: "assistant".into(), content: reply, time: now_str() });
@@ -1183,13 +1388,170 @@ impl AtwApp {
             });
         })
         .detach();
+        let exec = cx.background_executor().clone();
+        cx.spawn(async move |this, cx| {
+            exec.timer(Duration::from_secs(30)).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.ai.sending && this.ai.chat_generation == generation {
+                    this.ai.error = Some("DeepSeek 响应较慢（已超过 30 秒），请检查网络/代理设置；仍在等待结果…".into());
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    pub fn export_chat(&mut self, cx: &mut Context<Self>) {
+        if self.ai.messages.is_empty() {
+            self.set_toast("暂无对话可导出", cx);
+            return;
+        }
+        let dir = self.store.root().join("exports");
+        let _ = std::fs::create_dir_all(&dir);
+        let file = dir.join(format!("atw-chat-{}.md", now_ts()));
+        let mut md = String::from("# atw AI 投研对话导出\n\n");
+        for m in &self.ai.messages {
+            let who = if m.role == "user" { "用户" } else { "atw / DeepSeek" };
+            md.push_str(&format!("## {} · {}\n\n{}\n\n", who, m.time, m.content));
+        }
+        match std::fs::write(&file, md) {
+            Ok(_) => {
+                self.ai.chat_export_note = Some(file.to_string_lossy().to_string());
+                self.set_toast(format!("已导出对话：{}", file.display()), cx);
+            }
+            Err(e) => self.set_toast(format!("导出失败：{e}"), cx),
+        }
+        cx.notify();
     }
 
     pub fn clear_ai(&mut self, cx: &mut Context<Self>) {
+        self.ai.chat_generation = self.ai.chat_generation.wrapping_add(1);
         self.ai.messages.clear();
+        self.ai.sending = false;
         self.store.save_chat(&self.ai.messages);
         self.ai.error = None;
+        self.ai.chat_export_note = None;
         cx.notify();
+    }
+
+    pub fn display_name(&self, sym: &str) -> String {
+        let s = normalize_symbol(sym);
+        if let Some(ctx) = &self.stock.ctx {
+            if ctx.quote.symbol == s {
+                return ctx.quote.name.clone();
+            }
+        }
+        if let Some(d) = &self.dash.data {
+            // 自选/快照优先于指数（000001 既可能是上证指数，也可能是平安银行）。
+            for q in d.watch_quotes.iter() {
+                if q.symbol == s {
+                    return q.name.clone();
+                }
+            }
+            for x in d.movers_up.iter().chain(d.movers_down.iter()).chain(d.hot_amount.iter()) {
+                if x.symbol == s {
+                    return x.name.clone();
+                }
+            }
+            for x in d.lhb.iter() {
+                if x.symbol == s {
+                    return x.name.clone();
+                }
+            }
+        }
+        s
+    }
+
+    pub fn focus_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.search_input.update(cx, |i, cx| i.focus_now(window, cx));
+        cx.notify();
+    }
+
+    pub fn select_lhb(&mut self, item: LhbItem, cx: &mut Context<Self>) {
+        let sym = item.symbol.clone();
+        let date = item.date.clone();
+        self.news.lhb_selected = Some(item);
+        self.news.lhb_seats.clear();
+        self.news.lhb_seats_error = None;
+        self.news.lhb_seats_loading = true;
+        cx.notify();
+        let svc = self.svc.clone();
+        let task = cx.background_spawn(async move { svc.lhb_seats(&sym, &date) });
+        cx.spawn(async move |this, cx| {
+            let res = task.await;
+            let _ = this.update(cx, |this, cx| {
+                match res {
+                    Ok(seats) => this.news.lhb_seats = seats,
+                    Err(e) => this.news.lhb_seats_error = Some(e),
+                }
+                this.news.lhb_seats_loading = false;
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn toggle_news_star(&mut self, key: &str, cx: &mut Context<Self>) {
+        if !self.news.starred.remove(key) {
+            self.news.starred.insert(key.to_string());
+        }
+        cx.notify();
+    }
+
+    pub fn mark_news_read(&mut self, key: &str, cx: &mut Context<Self>) {
+        if self.news.read.insert(key.to_string()) {
+            cx.notify();
+        }
+    }
+
+    pub fn import_trades(&mut self, cx: &mut Context<Self>) {
+        let path = self.trade_csv_input.read(cx).text();
+        if path.is_empty() {
+            self.set_toast("请填写同花顺/券商导出的成交 CSV 路径", cx);
+            return;
+        }
+        match import_trades_file(&path) {
+            Ok(rows) => {
+                let n = rows.len();
+                self.portfolio.ledger.trades.extend(rows);
+                self.store.save_ledger(&self.portfolio.ledger);
+                self.trade_csv_input.update(cx, |i, cx| i.set_text("", cx));
+                self.set_toast(format!("已导入 {n} 笔成交记录"), cx);
+                self.load_portfolio(cx);
+            }
+            Err(e) => self.set_toast(format!("导入失败：{e}"), cx),
+        }
+    }
+
+    pub fn check_update(&mut self, cx: &mut Context<Self>) {
+        if self.settings_state.update_checking {
+            return;
+        }
+        self.settings_state.update_checking = true;
+        self.settings_state.update_message = None;
+        cx.notify();
+        let proxy = self.settings.proxy.clone();
+        let task = cx.background_spawn(async move { atw_core::latest_release(&proxy) });
+        cx.spawn(async move |this, cx| {
+            let res = task.await;
+            let _ = this.update(cx, |this, cx| {
+                let current = env!("CARGO_PKG_VERSION");
+                this.settings_state.update_message = Some(match res {
+                    Ok(tag) => {
+                        let latest = tag.trim_start_matches('v');
+                        if latest == current {
+                            format!("已是最新版本 v{current}")
+                        } else {
+                            format!("发现新版本 {tag}（当前 v{current}）：https://github.com/yaoyue123/atw/releases/latest")
+                        }
+                    }
+                    Err(e) => format!("检查更新失败：{e}"),
+                });
+                this.settings_state.update_checking = false;
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     // ----------------------------------------------------------------- 交互动作
@@ -1209,6 +1571,7 @@ impl AtwApp {
         }
         let code = normalize_symbol(&text);
         if code.len() == 6 {
+            self.search_input.update(cx, |i, cx| i.set_text("", cx));
             self.stock_input.update(cx, |i, cx| i.set_text(code.clone(), cx));
             self.navigate(Page::Stock, cx);
             self.load_stock(code, cx);
@@ -1222,6 +1585,7 @@ impl AtwApp {
                 Ok(list) if !list.is_empty() => {
                     let sym = list[0].symbol.clone();
                     let nm = list[0].name.clone();
+                    this.search_input.update(cx, |i, cx| i.set_text("", cx));
                     this.stock_input.update(cx, |i, cx| i.set_text(sym.clone(), cx));
                     this.navigate(Page::Stock, cx);
                     this.load_stock(sym, cx);
@@ -1494,13 +1858,21 @@ impl AtwApp {
                 current_group = page.group();
                 nav = nav.child(
                     div()
-                        .mt(px(9.))
+                        .flex()
+                        .flex_col()
+                        .gap(px(4.))
+                        .mt(px(if idx == 0 { 6. } else { 12. }))
                         .mb(px(3.))
-                        .px(px(8.))
-                        .text_size(px(9.5))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgb(t.faint))
-                        .child(current_group),
+                        .w_full()
+                        .when(idx > 0, |d| d.child(div().w_full().h(px(1.)).bg(rgb(t.border_soft)).mb(px(3.))))
+                        .child(
+                            div()
+                                .px(px(8.))
+                                .text_size(px(10.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(t.muted))
+                                .child(current_group),
+                        ),
                 );
             }
             nav = nav.child(
@@ -1526,10 +1898,7 @@ impl AtwApp {
             );
         }
         let api_ready = self.service_started;
-        let api_line = match &self.api_info {
-            Some(info) => format!("API :{}", info.port),
-            None => "API 未启动".to_string(),
-        };
+        let api_line = if api_ready { "本地服务运行中" } else { "本地服务未启动" };
         div()
             .flex()
             .flex_col()
@@ -1580,7 +1949,7 @@ impl AtwApp {
                                     .items_center()
                                     .gap(px(6.))
                                     .child(div().text_size(px(14.5)).font_weight(FontWeight::BOLD).text_color(rgb(t.text)).child("atw"))
-                                    .child(tag(t, "v0.3", t.muted)),
+                                    .child(tag(t, format!("v{}", env!("CARGO_PKG_VERSION")), t.muted)),
                             ),
                     )
                     .child(nav),
@@ -1610,6 +1979,14 @@ impl AtwApp {
     fn render_topbar(&self, t: Theme, cx: &mut Context<Self>) -> impl IntoElement {
         let trading = cache::is_trading_time();
         let phase = cache::market_phase();
+        let sync_running = self.history_status.running;
+        let sync_total = self.history_status.total.max(self.history_status.done).max(1);
+        let sync_pct = (self.history_status.done as f64 / sync_total as f64 * 100.0).clamp(0.0, 100.0);
+        let phase_text = if sync_running {
+            format!("A 股 · {} · 同步历史 {:.0}%", phase, sync_pct)
+        } else {
+            format!("A 股 · {}", phase)
+        };
         div()
             .flex()
             .flex_row()
@@ -1618,6 +1995,7 @@ impl AtwApp {
             .w_full()
             .h(px(52.))
             .flex_none()
+            .relative()
             .px(px(18.))
             .bg(rgb(t.topbar))
             .border_b_1()
@@ -1641,7 +2019,7 @@ impl AtwApp {
                             .border_1()
                             .border_color(rgb(t.border_soft))
                             .child(div().w(px(6.)).h(px(6.)).rounded(px(99.)).bg(rgb(if trading { t.up } else { t.muted })))
-                            .child(div().text_size(px(11.)).text_color(rgb(t.muted)).child(format!("A 股 · {}", phase))),
+                            .child(div().text_size(px(11.)).text_color(rgb(t.muted)).child(phase_text)),
                     ),
             )
             .child(
@@ -1650,12 +2028,18 @@ impl AtwApp {
                     .flex_row()
                     .items_center()
                     .gap(px(6.))
-                    .child(div().w(px(210.)).child(self.search_input.clone()))
-                    .child(btn(t, "top-search", "查询", true, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.on_search(cx))))
-                    .child(btn(t, "top-refresh", "刷新", false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    .child(div().w(px(250.)).child(self.search_input.clone()))
+                    .child(btn(t, "top-search", "⌕ 查询", true, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.on_search(cx))))
+                    .child(btn(t, "top-refresh", "↻ 刷新", false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                         match this.page {
                             Page::Dashboard => this.refresh_dashboard(cx),
-                            Page::Stock => this.load_stock(this.stock.symbol.clone(), cx),
+                            Page::Stock => {
+                                if this.stock.is_index {
+                                    this.open_index(this.stock.symbol.clone(), cx);
+                                } else {
+                                    this.load_stock(this.stock.symbol.clone(), cx);
+                                }
+                            }
                             Page::News => this.load_news(cx),
                             Page::Review => this.load_review(cx),
                             Page::Portfolio => this.load_portfolio(cx),
@@ -1664,11 +2048,22 @@ impl AtwApp {
                         }
                         this.set_toast("已刷新", cx);
                     })))
-                    .child(btn(t, "top-ai", "AI 助手", false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Ai, cx))))
+                    .child(btn(t, "top-ai", "✦ AI 助手", false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Ai, cx))))
                     .child(div().w(px(1.)).h(px(18.)).bg(rgb(t.border_soft)))
-                    .child(btn(t, "top-theme", if self.settings.is_theme_dark() { "浅色" } else { "深色" }, false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_theme(cx))))
+                    .child(btn(t, "top-theme", if self.settings.is_theme_dark() { "☾ 浅色" } else { "☀ 深色" }, false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_theme(cx))))
                     .child(icon_btn(t, "top-settings", "⚙").on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Settings, cx)))),
             )
+            .when(sync_running, |d| {
+                d.child(
+                    div()
+                        .absolute()
+                        .left(px(0.))
+                        .bottom(px(0.))
+                        .h(px(2.))
+                        .w(gpui::relative((sync_pct / 100.0).max(0.01) as f32))
+                        .bg(rgb(t.accent)),
+                )
+            })
     }
 }
 
@@ -1702,6 +2097,7 @@ impl gpui::Render for AtwApp {
             .text_color(rgb(t.text))
             .font_family("Microsoft YaHei UI")
             .text_size(px(13.))
+            .on_action(cx.listener(|this, _: &atw_app::FocusSearch, window, cx| this.focus_search(window, cx)))
             .child(self.render_sidebar(t, cx))
             .child(
                 div()

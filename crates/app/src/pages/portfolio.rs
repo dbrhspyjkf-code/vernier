@@ -61,8 +61,10 @@ impl AtwApp {
                 if s.holdings.is_empty() {
                     let mut empty = div().flex().flex_col().items_center().gap(px(8.)).py(px(24.))
                         .child(div().flex().items_center().justify_center().w(px(30.)).h(px(30.)).rounded(px(99.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border_soft)).text_color(rgb(t.muted)).child("◇"))
-                        .child(div().text_size(px(12.)).text_color(rgb(t.muted)).child("当前无持仓"));
-                    empty = empty.child(btn(t, "pf-empty-add", "录入交易流水", false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.portfolio.tab = 3; cx.notify(); })));
+                        .child(div().text_size(px(12.)).text_color(rgb(t.muted)).child("当前无持仓。录入交易流水，或从同花顺/券商导出成交 CSV 导入，即可生成持仓与风险分析。"))
+                        .child(div().flex().flex_row().gap(px(6.))
+                            .child(btn(t, "pf-empty-add", "录入交易流水", true, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.portfolio.tab = 3; cx.notify(); })))
+                            .child(btn(t, "pf-empty-import", "导入 CSV", false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.portfolio.tab = 3; cx.notify(); }))));
                     hrows = hrows.child(empty);
                 }
                 for (i, h) in s.holdings.iter().enumerate() {
@@ -86,6 +88,10 @@ impl AtwApp {
                     root = root.child(card(t).child(empty_state(t, if self.portfolio.loading { "正在计算风险指标…" } else { "暂无组合数据" })));
                     return root;
                 };
+                if check.ledger.holdings.is_empty() {
+                    root = root.child(card(t).child(section_header(t, "风险体检", None)).child(empty_state(t, "当前空仓，暂无风险指标。先在「交易流水」录入或导入成交记录，系统会自动计算 VaR/ES、波动率、相关性与行业暴露。")).child(div().flex().flex_row().gap(px(6.)).child(btn(t, "pf-risk-go-trades", "去录入 / 导入交易流水", true, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.portfolio.tab = 3; cx.notify(); })))));
+                    return root;
+                }
                 let m = &check.metrics;
                 let mut risk = div().flex().flex_col().gap(px(10.)).w_full();
                 risk = risk.child(
@@ -131,6 +137,10 @@ impl AtwApp {
                     root = root.child(card(t).child(empty_state(t, if self.portfolio.loading { "正在计算压力情景…" } else { "暂无组合数据" })));
                     return root;
                 };
+                if check.ledger.holdings.is_empty() {
+                    root = root.child(card(t).child(section_header(t, "压力测试", None)).child(empty_state(t, "当前空仓，无法计算压力情景收益。先录入或导入持仓交易记录，系统将基于真实历史行情回放压力区间。")).child(div().flex().flex_row().gap(px(6.)).child(btn(t, "pf-stress-go-trades", "去录入 / 导入交易流水", true, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.portfolio.tab = 3; cx.notify(); })))));
+                    return root;
+                }
                 let mut sc_rows = div().flex().flex_col().gap(px(1.)).w_full();
                 sc_rows = sc_rows.child(table_header(t, &[("情景", 126.0, false), ("区间", 150.0, false), ("组合收益", 70.0, false), ("最大回撤", 70.0, false), ("最差单日", 70.0, false), ("基准收益", 70.0, false), ("覆盖率", 56.0, false)]));
                 for (i, sc) in check.scenarios.iter().enumerate() {
@@ -173,6 +183,13 @@ impl AtwApp {
                         .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child("玩法"))
                         .child(play_chips));
                 root = root.child(form);
+                let import_card = card(t)
+                    .child(section_header(t, "从 CSV 导入", None).child(tag(t, "支持同花顺/券商导出", t.accent)))
+                    .child(div().flex().flex_row().items_end().gap(px(8.)).flex_wrap().w_full()
+                        .child(div().flex_1().min_w(px(320.)).child(field(t, "CSV 文件路径（支持 UTF-8 / GBK 编码）", self.trade_csv_input.clone())))
+                        .child(btn(t, "pf-import-csv", "导入 CSV", true, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.import_trades(cx)))))
+                    .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child("自动识别表头列：成交日期、证券代码、证券名称、操作（买入/卖出）、成交价格、成交数量、手续费；示例：成交日期,证券代码,证券名称,操作,成交价格,成交数量,手续费"));
+                root = root.child(import_card);
 
                 let mut trows = div().flex().flex_col().gap(px(1.)).w_full();
                 trows = trows.child(table_header(t, &[("日期", 86.0, false), ("股票", 130.0, false), ("方向", 54.0, false), ("价格", 74.0, false), ("数量", 68.0, false), ("费用", 54.0, false), ("玩法", 56.0, false), ("备注", 0.0, true)]));

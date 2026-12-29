@@ -11,6 +11,7 @@ impl AtwApp {
         let t = self.theme();
         let mut root = div().flex().flex_col().gap(px(14.)).w_full();
         let right = div().flex().flex_row().gap(px(6.)).flex_wrap()
+            .child(chip_btn(t, "screen-view-toggle", if self.screen.compact { "紧凑视图" } else { "卡片视图" }, self.screen.compact).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.screen.compact = !this.screen.compact; cx.notify(); })))
             .child(btn(t, "screen-ask", "问财选股", false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Ai, cx))))
             .child(btn(t, "screen-run", if self.screen.running && self.screen.last_label == "规则多因子" { "选股中…" } else { "运行选股" }, true, self.screen.running).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.run_screen(cx, false))))
             .child(btn(t, "screen-ai", if self.screen.running && self.screen.last_label == "AI 精选重排" { "AI 评审中…" } else { "AI 精选重排" }, false, self.screen.running).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.run_screen(cx, true))));
@@ -22,8 +23,14 @@ impl AtwApp {
             let id = st.id.to_string();
             let active = st.id == self.screen.strategy;
             tabs = tabs.child(tab_btn(t, eid(format!("sc-{}", st.id)), st.name, active).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                if this.screen.strategy == id {
+                    return;
+                }
                 this.screen.strategy = id.clone();
                 this.screen.ran = false;
+                this.screen.summary = None;
+                this.screen.picks.clear();
+                this.screen.error = None;
                 this.run_screen(cx, false);
             })));
         }
@@ -33,8 +40,12 @@ impl AtwApp {
             root = root.child(banner(t, &format!("选股失败：{e}"), t.up));
         }
         if self.screen.running && self.screen.picks.is_empty() {
-            root = root.child(card(t).child(empty_state(t, "选股中…")));
+            let name = strategy_by_id(&self.screen.strategy).name;
+            root = root.child(card(t).child(empty_state(t, &format!("正在按「{}」扫描 5,500+ 只 A 股并计算因子与风险…", name))));
             return root;
+        }
+        if self.screen.running {
+            root = root.child(banner(t, &format!("正在重新计算「{}」…", strategy_by_id(&self.screen.strategy).name), t.accent));
         }
         let Some(summary) = &self.screen.summary else {
             root = root.child(card(t).child(empty_state(t, "选择策略开始选股")));
@@ -54,6 +65,7 @@ impl AtwApp {
                     ),
             )
             .child(div().text_size(px(11.5)).text_color(rgb(t.muted)).child(st.description))
+            .child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child("最终分 = 规则多因子分 − 风险/集中度扣分；因子分按全市场横截面百分位计算（0–100）。"))
             .child(
                 div().flex().flex_row().flex_wrap().w_full().gap(px(2.))
                     .child(metric(t, "全市场样本", format!("{}", summary.evaluated), None, None))
@@ -65,6 +77,37 @@ impl AtwApp {
 
         if self.screen.picks.is_empty() {
             root = root.child(card(t).child(empty_state(t, "无符合条件的候选")));
+            return root;
+        }
+        if self.screen.compact {
+            let cols = [("#", 32.0, false), ("股票", 128.0, false), ("现价", 62.0, false), ("涨跌", 58.0, false), ("规则分", 54.0, false), ("风险扣", 54.0, false), ("最终分", 54.0, false), ("行业", 66.0, false), ("逻辑 / 风险", 0.0, true)];
+            let mut rows = div().flex().flex_col().gap(px(1.)).w_full();
+            rows = rows.child(table_header(t, &cols));
+            for (i, p) in self.screen.picks.clone().into_iter().enumerate() {
+                let sym = p.symbol.clone();
+                let mut note = p.thesis.clone();
+                if p.llm_thesis != p.thesis && !p.llm_thesis.is_empty() {
+                    note.push_str(&format!(" · AI：{}", p.llm_thesis));
+                }
+                if !p.risk_flags.is_empty() {
+                    note.push_str(&format!(" · 风险：{}", p.risk_flags.join("、")));
+                }
+                let cells = vec![
+                    Cell::w(format!("{}", p.rank), 32.).bold().color(t.accent),
+                    Cell::w(format!("{} {}", p.symbol, p.name), 128.).bold(),
+                    Cell::w(format!("{:.2}", p.price), 62.).color(t.change_color(p.change_pct)),
+                    Cell::w(format!("{:+.2}%", p.change_pct), 58.).color(t.change_color(p.change_pct)),
+                    Cell::w(format!("{:.1}", p.screen_score), 54.).color(t.muted),
+                    Cell::w(format!("-{:.1}", p.risk_penalty), 54.).color(t.warn),
+                    Cell::w(format!("{:.1}", p.final_score), 54.).bold().color(t.accent),
+                    Cell::w(p.industry.clone(), 66.).color(t.muted),
+                    Cell::flex(note),
+                ];
+                rows = rows.child(table_row_clickable(t, eid(format!("sc-compact-{}", p.symbol)), &cells, i % 2 == 1).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.open_stock(sym.clone(), cx))));
+            }
+            root = root.child(card(t).child(div().flex().flex_row().items_center().justify_between().w_full()
+                .child(div().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(format!("{} 只候选", self.screen.picks.len())))
+                .child(tag(t, "点击行查看个股", t.muted))).child(rows));
             return root;
         }
         for p in self.screen.picks.clone() {
@@ -104,13 +147,13 @@ impl AtwApp {
                         .child(div().flex().flex_row().items_center().gap(px(8.)).flex_wrap()
                             .child(div().text_size(px(12.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.change_color(p.change_pct))).child(format!("{:.2}", p.price)))
                             .child(tag(t, format!("{:+.2}%", p.change_pct), t.change_color(p.change_pct)))
-                            .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child(format!("规则 {:.1}{}", p.screen_score, if p.llm_score > 0.0 { format!(" · AI {:.1}", p.llm_score) } else { String::new() })))),
+                            .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child(format!("规则 {:.1} − 风险扣 {:.1}{}", p.screen_score, p.risk_penalty, if p.llm_score > 0.0 { format!(" · AI {:.1}", p.llm_score) } else { String::new() })))),
                 );
             let scores = div().flex().flex_row().items_center().gap(px(8.)).flex_none()
                 .child(
                     div().flex().flex_col().items_end().gap(px(1.))
                         .child(div().text_size(px(22.)).font_weight(FontWeight::BOLD).text_color(rgb(t.accent)).child(format!("{:.1}", p.final_score)))
-                        .child(div().text_size(px(9.5)).text_color(rgb(t.muted)).child("最终分")),
+                        .child(div().text_size(px(9.5)).text_color(rgb(t.muted)).child("最终分（扣风险后）")),
                 )
                 .child(btn(t, eid(format!("sc-open-{}", p.symbol)), "查看个股", false, false).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.open_stock(sym.clone(), cx))));
             root = root.child(

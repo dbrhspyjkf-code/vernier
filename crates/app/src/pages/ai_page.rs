@@ -1,6 +1,6 @@
 //! AI 助手（DeepSeek 投研问答）+ 问财（自然语言选股 → 真实数据筛选 + AI 精选）。
 
-use crate::state::AtwApp;
+use crate::state::{AtwApp, Page};
 use crate::widgets::*;
 use gpui::prelude::*;
 use gpui::{div, linear_color_stop, linear_gradient, px, rgb, ClickEvent, Context, Div, FontWeight};
@@ -12,8 +12,16 @@ impl AtwApp {
         let mut root = div().flex().flex_col().gap(px(14.)).w_full();
         let llm = self.settings.llm_with_proxy();
         let right = div().flex().flex_row().gap(px(6.))
+            .child(btn(t, "ai-export", "导出对话", false, self.ai.messages.is_empty()).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.export_chat(cx))))
             .child(btn(t, "ai-clear", "清空对话", false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.clear_ai(cx))));
         root = root.child(page_title(t, "AI 助手", "", Some(right)));
+        if !llm.is_ready() {
+            root = root.child(div().flex().flex_row().items_center().justify_between().gap(px(8.)).w_full().px(px(13.)).py(px(9.)).rounded(px(9.)).bg(rgb(t.surface)).border_1().border_color(rgb(t.warn))
+                .child(div().flex().flex_col().gap(px(2.))
+                    .child(div().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child("尚未配置 DeepSeek API Key"))
+                    .child(div().text_size(px(11.)).text_color(rgb(t.muted)).child("配置后可启用 AI 问答、问财选股与多智能体研究；不配置时仍可使用智能选股、回测、信号与复盘等规则功能。")))
+                .child(btn(t, "ai-go-settings", "去配置 DeepSeek", true, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.settings_state.tab = 2; this.navigate(Page::Settings, cx); }))));
+        }
 
         // 左：对话
         let mut chat_box = div().flex().flex_col().gap(px(8.)).w_full();
@@ -55,7 +63,12 @@ impl AtwApp {
             }
         }
         if self.ai.sending {
-            chat_box = chat_box.child(empty_state(t, "正在读取真实数据并思考…"));
+            let mut sk = div().flex().flex_col().gap(px(6.)).w_full().p(px(10.)).rounded(px(10.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border_soft));
+            sk = sk.child(div().text_size(px(11.)).text_color(rgb(t.muted)).child("DeepSeek 正在读取真实行情与财务数据并思考…"));
+            for w in [0.92_f32, 0.78, 0.86, 0.6] {
+                sk = sk.child(div().h(px(9.)).w(gpui::relative(w)).rounded(px(99.)).bg(rgb(t.surface3)));
+            }
+            chat_box = chat_box.child(sk);
         }
         if let Some(e) = &self.ai.error {
             chat_box = chat_box.child(banner(t, &format!("问答失败：{e}"), t.warn));
@@ -105,7 +118,12 @@ impl AtwApp {
             );
         }
         if self.ai.nl_running {
-            nl_box = nl_box.child(empty_state(t, "解析条件并抓取数据…"));
+            let mut sk = div().flex().flex_col().gap(px(6.)).w_full().p(px(10.)).rounded(px(10.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border_soft));
+            sk = sk.child(div().text_size(px(11.)).text_color(rgb(t.muted)).child("正在用 DeepSeek 解析条件，随后抓取全市场快照并筛选（最长等待 25 秒）…"));
+            for w in [0.95_f32, 0.8, 0.65] {
+                sk = sk.child(div().h(px(9.)).w(gpui::relative(w)).rounded(px(99.)).bg(rgb(t.surface3)));
+            }
+            nl_box = nl_box.child(sk);
         }
         if let Some(e) = &self.ai.nl_error {
             nl_box = nl_box.child(banner(t, &format!("问财选股失败：{e}"), t.warn));

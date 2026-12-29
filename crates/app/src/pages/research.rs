@@ -29,7 +29,17 @@ impl AtwApp {
             root = root.child(card(t).child(section_header(t, "历史报告", None).child(tag(t, format!("{} 份", self.research.history.len()), t.muted))).child(hist));
         }
         let Some(rep) = self.research.report.clone() else {
-            return root.child(card(t).child(empty_state(t, "输入股票代码并运行研究")));
+            return root.child(card(t).child(
+                div().flex().flex_col().items_center().gap(px(8.)).py(px(24.)).w_full()
+                    .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child("深度研究报告"))
+                    .child(div().text_size(px(11.5)).text_color(rgb(t.muted)).child("六阶段证据链：数据采集 → 业务质量 → 估值与预期 → 资金筹码 → 风险校验 → 综合结论；证据与计算可追溯。"))
+                    .child(div().flex().flex_row().gap(px(6.))
+                        .child(btn(t, "rs-example", "一键研究示例：600519 贵州茅台", true, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                            this.research_input.update(cx, |i, cx| i.set_text("600519", cx));
+                            this.run_research(cx);
+                        }))))
+                    .when(!llm_ready, |d| d.child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child("未配置 DeepSeek API Key 时使用规则引擎生成；配置后可获得 DeepSeek 分阶段摘要与综合裁决。"))),
+            ));
         };
         let head = card(t)
             .child(

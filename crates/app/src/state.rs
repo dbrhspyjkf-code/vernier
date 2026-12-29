@@ -9,6 +9,7 @@ use gpui::{
 };
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
+use std::sync::atomic::AtomicBool;
 
 pub mod atw_input {
     gpui::actions!(
@@ -206,6 +207,82 @@ pub struct DashboardState {
     pub error: Option<String>,
     /// 自选股排序：(列, 是否升序)。None 表示默认顺序。
     pub watch_sort: Option<(usize, bool)>,
+    /// 自选分组：0 全部 / 1 核心持仓 / 2 观察 / 3 短线
+    pub watch_group: u8,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DrawTool {
+    Cursor,
+    Trend,
+    HLine,
+    Fib,
+    Rect,
+    Text,
+    Eraser,
+}
+
+impl DrawTool {
+    pub const ALL: [DrawTool; 7] = [DrawTool::Cursor, DrawTool::Trend, DrawTool::HLine, DrawTool::Fib, DrawTool::Rect, DrawTool::Text, DrawTool::Eraser];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            DrawTool::Cursor => "十字光标",
+            DrawTool::Trend => "趋势线",
+            DrawTool::HLine => "水平线",
+            DrawTool::Fib => "斐波那契",
+            DrawTool::Rect => "矩形",
+            DrawTool::Text => "文字标注",
+            DrawTool::Eraser => "橡皮擦",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChartDrawingKind {
+    Trend,
+    HLine,
+    Fib,
+    Rect,
+    Text,
+}
+
+#[derive(Clone, Debug)]
+pub struct ChartDrawing {
+    pub kind: ChartDrawingKind,
+    pub a_bar: f64,
+    pub a_price: f64,
+    pub b_bar: f64,
+    pub b_price: f64,
+    pub text: String,
+}
+
+#[derive(Default)]
+pub struct AiStreamBuf {
+    pub text: String,
+    pub finished: bool,
+    pub error: Option<String>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ConfirmAction {
+    ClearChat,
+    ClearTrades,
+}
+
+#[derive(Clone, Debug)]
+pub struct ConfirmDialog {
+    pub title: String,
+    pub message: String,
+    pub confirm_label: String,
+    pub danger: bool,
+    pub action: ConfirmAction,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum DrawerKind {
+    Alerts,
+    Shortcuts,
 }
 
 pub struct StockState {
@@ -230,6 +307,15 @@ pub struct StockState {
     pub ai_error: Option<String>,
     pub ma_visible: [bool; 4],
     pub chart_expanded: bool,
+    pub chart_fullscreen: bool,
+    pub chart_show_intraday: bool,
+    pub chart_zoom: f32,
+    pub chart_pan: usize,
+    pub draw_tool: DrawTool,
+    pub drawings: Vec<ChartDrawing>,
+    pub draft: Option<ChartDrawing>,
+    /// 拖拽平移状态：(起始 x, 起始 pan, 是否已移动)
+    pub drag: Option<(f32, usize, bool)>,
 }
 
 impl Default for StockState {
@@ -256,6 +342,14 @@ impl Default for StockState {
             ai_error: None,
             ma_visible: [true, true, true, true],
             chart_expanded: false,
+            chart_fullscreen: false,
+            chart_show_intraday: false,
+            chart_zoom: 1.0,
+            chart_pan: 0,
+            draw_tool: DrawTool::Cursor,
+            drawings: Vec::new(),
+            draft: None,
+            drag: None,
         }
     }
 }
@@ -413,6 +507,9 @@ pub struct AiState {
     pub nl_generation: u64,
     pub chat_export_note: Option<String>,
     pub chat_generation: u64,
+    pub stream_buf: Arc<Mutex<AiStreamBuf>>,
+    pub cancel: Arc<AtomicBool>,
+    pub stopped: bool,
 }
 
 impl Default for AiState {
@@ -431,6 +528,9 @@ impl Default for AiState {
             nl_generation: 0,
             chat_export_note: None,
             chat_generation: 0,
+            stream_buf: Arc::new(Mutex::new(AiStreamBuf::default())),
+            cancel: Arc::new(AtomicBool::new(false)),
+            stopped: false,
         }
     }
 }
@@ -1002,6 +1102,9 @@ pub struct AtwApp {
     pub trade_csv_input: Entity<TextInput>,
     pub sensitivity: atw_core::signal::Sensitivity,
     pub sidebar_collapsed: bool,
+    pub confirm: Option<ConfirmDialog>,
+    pub drawer: Option<DrawerKind>,
+    pub settings_search_input: Entity<TextInput>,
 }
 
 pub fn make_input(cx: &mut Context<AtwApp>, placeholder: &str, initial: &str, password: bool) -> Entity<TextInput> {

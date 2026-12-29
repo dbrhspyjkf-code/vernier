@@ -53,6 +53,18 @@ pub enum Icon {
     Circle,
     ArrowUp,
     ArrowDown,
+    Keyboard,
+    Target,
+    TrendLine,
+    HLine,
+    Fib,
+    Rect,
+    Eraser,
+    Pencil,
+    Send,
+    Stop,
+    Columns,
+    Trash,
 }
 
 fn deg_points(cx: f32, cy: f32, r: f32, a0: f32, a1: f32, segs: usize) -> Vec<(f32, f32)> {
@@ -312,6 +324,60 @@ pub fn icon(_t: Theme, kind: Icon, size: f32, color: u32) -> Div {
                     }
                     Icon::ArrowUp => draw(&mut b, ox, oy, s, &[(12.0, 5.0), (19.0, 12.0), (15.0, 12.0), (15.0, 19.0), (9.0, 19.0), (9.0, 12.0), (5.0, 12.0)], true),
                     Icon::ArrowDown => draw(&mut b, ox, oy, s, &[(12.0, 19.0), (19.0, 12.0), (15.0, 12.0), (15.0, 5.0), (9.0, 5.0), (9.0, 12.0), (5.0, 12.0)], true),
+                    Icon::Keyboard => {
+                        rect(&mut b, ox, oy, s, 2.5, 6.0, 19.0, 12.0);
+                        seg(&mut b, ox, oy, s, 6.0, 10.0, 6.1, 10.0);
+                        seg(&mut b, ox, oy, s, 10.0, 10.0, 10.1, 10.0);
+                        seg(&mut b, ox, oy, s, 14.0, 10.0, 14.1, 10.0);
+                        seg(&mut b, ox, oy, s, 18.0, 10.0, 18.1, 10.0);
+                        seg(&mut b, ox, oy, s, 8.0, 14.0, 16.0, 14.0);
+                    }
+                    Icon::Target => {
+                        circle(&mut b, ox, oy, s, 12.0, 12.0, 8.5);
+                        circle(&mut b, ox, oy, s, 12.0, 12.0, 4.8);
+                        seg(&mut b, ox, oy, s, 12.0, 12.0, 12.0, 12.2);
+                    }
+                    Icon::TrendLine => {
+                        seg(&mut b, ox, oy, s, 3.5, 17.5, 9.0, 12.0);
+                        seg(&mut b, ox, oy, s, 9.0, 12.0, 12.5, 15.5);
+                        seg(&mut b, ox, oy, s, 12.5, 15.5, 19.5, 8.0);
+                        draw(&mut b, ox, oy, s, &[(15.0, 8.0), (19.5, 8.0), (19.5, 12.5)], false);
+                    }
+                    Icon::HLine => {
+                        seg(&mut b, ox, oy, s, 3.0, 12.0, 21.0, 12.0);
+                        circle(&mut b, ox, oy, s, 12.0, 12.0, 2.0);
+                    }
+                    Icon::Fib => {
+                        for y in [5.0, 9.5, 14.0, 18.5] {
+                            seg(&mut b, ox, oy, s, 4.0, y, 20.0, y);
+                        }
+                        seg(&mut b, ox, oy, s, 7.0, 3.0, 7.0, 21.0);
+                    }
+                    Icon::Rect => rect(&mut b, ox, oy, s, 4.0, 6.0, 16.0, 12.0),
+                    Icon::Eraser => {
+                        seg(&mut b, ox, oy, s, 7.0, 20.0, 20.0, 20.0);
+                        draw(&mut b, ox, oy, s, &[(5.5, 15.5), (14.0, 7.0), (18.5, 11.5), (12.5, 17.5), (8.0, 17.5)], true);
+                    }
+                    Icon::Pencil => {
+                        draw(&mut b, ox, oy, s, &[(16.5, 4.5), (19.5, 7.5), (8.0, 19.0), (4.0, 20.0), (5.0, 16.0)], true);
+                        seg(&mut b, ox, oy, s, 14.5, 6.5, 17.5, 9.5);
+                    }
+                    Icon::Send => {
+                        draw(&mut b, ox, oy, s, &[(21.0, 3.0), (10.5, 13.5), (21.0, 3.0), (14.2, 21.0), (10.5, 13.5), (3.0, 9.8)], false);
+                    }
+                    Icon::Stop => rect(&mut b, ox, oy, s, 6.0, 6.0, 12.0, 12.0),
+                    Icon::Columns => {
+                        rect(&mut b, ox, oy, s, 3.5, 4.0, 5.0, 16.0);
+                        rect(&mut b, ox, oy, s, 9.5, 4.0, 5.0, 16.0);
+                        rect(&mut b, ox, oy, s, 15.5, 4.0, 5.0, 16.0);
+                    }
+                    Icon::Trash => {
+                        seg(&mut b, ox, oy, s, 4.0, 7.0, 20.0, 7.0);
+                        draw(&mut b, ox, oy, s, &[(9.5, 7.0), (9.5, 4.0), (14.5, 4.0), (14.5, 7.0)], false);
+                        draw(&mut b, ox, oy, s, &[(6.5, 7.0), (7.5, 20.0), (16.5, 20.0), (17.5, 7.0)], false);
+                        seg(&mut b, ox, oy, s, 10.0, 11.0, 10.0, 17.0);
+                        seg(&mut b, ox, oy, s, 14.0, 11.0, 14.0, 17.0);
+                    }
                 }
                 if let Ok(path) = b.build() {
                     window.paint_path(path, rgb(color));

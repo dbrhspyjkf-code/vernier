@@ -39,7 +39,7 @@ pub struct Settings {
 }
 
 fn default_theme() -> String {
-    "dark".into()
+    "light".into()
 }
 fn default_watchlist() -> Vec<String> {
     vec![
@@ -91,11 +91,11 @@ impl Default for Settings {
 
 impl Settings {
     pub fn is_dark(&self) -> bool {
-        self.theme != "light"
+        self.theme == "dark"
     }
 
     pub fn is_theme_dark(&self) -> bool {
-        self.theme != "light"
+        self.theme == "dark"
     }
 
     /// 带代理配置的 LLM 配置（供工作流直接调用）。

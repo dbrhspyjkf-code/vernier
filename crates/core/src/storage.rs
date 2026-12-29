@@ -387,13 +387,13 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("atw_test_{}", crate::util::now_ts()));
         let store = Store::new(&dir);
         let mut s = store.settings();
-        assert_eq!(s.theme, "dark");
+        assert_eq!(s.theme, "light");
         assert!(!s.watchlist.is_empty());
-        s.theme = "light".into();
+        s.theme = "dark".into();
         s.watchlist.push("000001".into());
         store.save_settings(&s);
         let s2 = store.settings();
-        assert_eq!(s2.theme, "light");
+        assert_eq!(s2.theme, "dark");
         assert!(s2.watchlist.contains(&"000001".to_string()));
         let (port, token) = store.ensure_api_token();
         assert!(port > 0 && token.len() == 32);

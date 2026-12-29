@@ -68,9 +68,9 @@ More views: [technical indicators](docs/screenshots/03_technical_indicators.png)
 | Module | Capabilities |
 |---|---|
 | Market Overview | Major indices, market breadth and turnover, watchlist, sentiment, limit-up ladder, top gainers/losers, most active stocks, hot sectors, main capital flow, Dragon-Tiger list, 7×24 news |
-| Stock Workspace | Daily/weekly/monthly K-lines (30/60/120/250/500 bars), MA5/10/20/60, volume, MACD/KDJ/RSI, crosshair OHLC tooltip, intraday chart, 5-level order book, 19 technical indicators, capital & chips, F10 financials, announcements and broker reports, 19 signal routes, decision dashboard |
+| Stock Workspace | Intraday/daily/weekly/monthly K-lines, wheel zoom, drag pan, double-click fullscreen, trendline/horizontal/Fibonacci/rectangle/text/eraser drawing tools, MA5/10/20/60, volume, MACD/KDJ/RSI, crosshair OHLC, 5-level order book, 19 indicators, capital & chips, F10, reports, signals and decision dashboard |
 | Smart Screener | 12 built-in strategies, full-market snapshot, technical filters, F10 verification, 9-factor scoring, risk controls, AI re-ranking and natural-language screening |
-| AI Assistant | Research Q&A grounded in live stock/market context, plus natural-language stock screening (问财) |
+| AI Assistant | Research Q&A grounded in live stock/market context with DeepSeek streaming and stop control, natural-language stock screening (问财) and chat export |
 | Signal & Alerts | Price, change %, volume ratio and signal alerts with trigger history and configurable sensitivity |
 | Quant Lab | 41 backtest strategies, 65 factors and reinforcement-learning experiments, using the SQLite history database and cached fundamentals |
 | Multi-Agent Research | Parallel analysts, bull/bear debate, risk control and manager decision; historical calls scored against 5-day returns |
@@ -78,7 +78,7 @@ More views: [technical indicators](docs/screenshots/03_technical_indicators.png)
 | Short-Term Review | Limit-up, failed-board, limit-down and previous-day limit-up pools, sentiment cycle, consecutive-board ladder, sector rotation, Dragon-Tiger list, news, journal and next-day verification |
 | Portfolio & Journal | Trade replay, holdings, returns, drawdown, VaR/ES, risk contribution, correlations, stress tests, AI diagnosis |
 | News Center | 7×24 flash news, announcements, industry/macro research and Dragon-Tiger list |
-| Settings | Dark/light theme, proxy and refresh interval, SQLite history database status and retention, provider health, DeepSeek and local REST/MCP |
+| Settings | Light theme by default (dark optional), settings search, proxy and refresh interval, SQLite history status and retention, provider health, DeepSeek and local REST/MCP; confirm dialogs, alert drawer and shortcut panel |
 
 ## Quick Start
 

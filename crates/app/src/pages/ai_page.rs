@@ -1,6 +1,6 @@
 //! AI 助手（DeepSeek 投研问答）+ 问财（自然语言选股 → 真实数据筛选 + AI 精选）。
 
-use crate::state::{AtwApp, Page};
+use crate::state::{AtwApp, ConfirmAction, ConfirmDialog, Page};
 use crate::widgets::*;
 use gpui::prelude::*;
 use gpui::{div, linear_color_stop, linear_gradient, px, rgb, ClickEvent, Context, Div, FontWeight};
@@ -13,7 +13,7 @@ impl AtwApp {
         let llm = self.settings.llm_with_proxy();
         let right = div().flex().flex_row().gap(px(6.))
             .child(btn(t, "ai-export", "导出对话", false, self.ai.messages.is_empty()).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.export_chat(cx))))
-            .child(btn(t, "ai-clear", "清空对话", false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.clear_ai(cx))));
+            .child(btn(t, "ai-clear", "清空对话", false, self.ai.messages.is_empty()).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.open_confirm(ConfirmDialog { title: "清空对话".into(), message: "将删除本地保存的全部 AI 对话记录，无法恢复。".into(), confirm_label: "清空".into(), danger: true, action: ConfirmAction::ClearChat }, cx))));
         root = root.child(page_title(t, "AI 助手", "", Some(right)));
         if !llm.is_ready() {
             root = root.child(div().flex().flex_row().items_center().justify_between().gap(px(8.)).w_full().px(px(13.)).py(px(9.)).rounded(px(9.)).bg(rgb(t.surface)).border_1().border_color(rgb(t.warn))
@@ -38,8 +38,13 @@ impl AtwApp {
                         .child(btn_icon(t, "ai-empty-config", crate::icons::Icon::Sparkles, "配置 DeepSeek Key", true, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.settings_state.tab = 4; this.navigate(Page::Settings, cx); })))),
             );
         }
-        for m in &self.ai.messages {
+        let msg_len = self.ai.messages.len();
+        for (mi, m) in self.ai.messages.iter().enumerate() {
+            let is_last = mi + 1 == msg_len;
             let is_user = m.role == "user";
+            if !is_user && m.content.is_empty() && is_last && self.ai.sending {
+                continue;
+            }
             if is_user {
                 chat_box = chat_box.child(
                     div().flex().flex_col().items_end().gap(px(3.)).w_full()
@@ -59,14 +64,14 @@ impl AtwApp {
                                     .child(div().text_size(px(11.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.accent_text)).child("DeepSeek"))
                                     .child(div().text_size(px(9.5)).text_color(rgb(t.faint)).child(m.time.clone())))
                                 .child(div().w_full().p(px(10.)).rounded(px(10.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border_soft))
-                                    .text_size(px(12.)).line_height(px(19.)).text_color(rgb(t.text)).child(m.content.clone())),
+                                    .text_size(px(12.)).line_height(px(19.)).text_color(rgb(t.text)).child(if m.content.is_empty() && self.ai.sending && is_last { "正在生成…".to_string() } else if self.ai.sending && is_last { format!("{}▍", m.content) } else { m.content.clone() })),
                         ),
                 );
             }
         }
-        if self.ai.sending {
+        if self.ai.sending && self.ai.messages.iter().rev().find(|m| m.role == "assistant").map(|m| m.content.is_empty()).unwrap_or(true) {
             let mut sk = div().flex().flex_col().gap(px(6.)).w_full().p(px(10.)).rounded(px(10.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border_soft));
-            sk = sk.child(div().text_size(px(11.)).text_color(rgb(t.muted)).child("DeepSeek 正在读取真实行情与财务数据并思考…"));
+            sk = sk.child(div().text_size(px(11.)).text_color(rgb(t.muted)).child("正在读取真实行情与财务数据，流式生成中…"));
             for w in [0.92_f32, 0.78, 0.86, 0.6] {
                 sk = sk.child(div().h(px(9.)).w(gpui::relative(w)).rounded(px(99.)).bg(rgb(t.surface3)));
             }
@@ -95,7 +100,8 @@ impl AtwApp {
             .child(quick)
             .child(div().flex().flex_row().items_center().gap(px(6.)).w_full()
                 .child(div().flex_1().child(self.ai_input.clone()))
-                .child(btn(t, "ai-send", if self.ai.sending { "发送中…" } else { "发送" }, true, self.ai.sending).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.send_ai(cx)))));
+                .when(self.ai.sending, |d| d.child(btn_icon(t, "ai-stop", crate::icons::Icon::Stop, "停止生成", false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.stop_ai(cx)))))
+                .when(!self.ai.sending, |d| d.child(btn(t, "ai-send", "发送", true, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.send_ai(cx))))));
 
         // 右：问财选股
         let mut nl_box = div().flex().flex_col().gap(px(8.)).w_full()

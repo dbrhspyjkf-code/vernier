@@ -1,6 +1,7 @@
 //! 专业 K 线图：蜡烛 + 均线 + 成交量 + 副图指标（MACD/KDJ/RSI/VOL），
 //! 带价格/日期坐标轴、网格与鼠标十字光标。所有绘制只使用传入的真实 K 线数据。
 
+use crate::state::{ChartDrawing, ChartDrawingKind};
 use crate::theme::Theme;
 use gpui::prelude::*;
 use gpui::{canvas, div, font, point, px, rgb, size, App, BorderStyle, Bounds, Div, PathBuilder, SharedString, TextRun, Window};
@@ -32,9 +33,45 @@ impl KlineSub {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct KlineGeom {
     pub ox: f32,
+    pub oy: f32,
     pub plot_x: f32,
     pub plot_w: f32,
     pub n: usize,
+    /// 当前可见区间在全量 K 线中的起始索引（全局索引 = start + 局部索引）。
+    pub start: usize,
+    pub pmin: f64,
+    pub pmax: f64,
+    pub price_top: f32,
+    pub price_h: f32,
+    pub chart_w: f32,
+}
+
+impl KlineGeom {
+    /// 全局 K 线下标 → 窗口 x 坐标。
+    pub fn x_of_bar(&self, bar: f64) -> f32 {
+        let n = self.n.max(1) as f32;
+        self.ox + self.plot_x + self.plot_w * (((bar - self.start as f64) as f32 + 0.5) / n)
+    }
+
+    /// 价格 → 窗口 y 坐标。
+    pub fn y_of_price(&self, price: f64) -> f32 {
+        let span = (self.pmax - self.pmin).max(1e-9);
+        self.price_top + self.price_h * (1.0 - ((price - self.pmin) / span) as f32)
+    }
+
+    /// 窗口 x 坐标 → 全局 K 线下标（浮点）。
+    pub fn bar_at(&self, x: f32) -> f64 {
+        let n = self.n.max(1) as f32;
+        let left = self.ox + self.plot_x;
+        let local = ((x - left) / self.plot_w.max(1.0) * n).clamp(0.0, (n - 0.001).max(0.0));
+        self.start as f64 + local as f64
+    }
+
+    /// 窗口 y 坐标 → 价格。
+    pub fn price_at(&self, y: f32) -> f64 {
+        let frac = ((y - self.price_top) / self.price_h.max(1.0)).clamp(0.0, 1.0) as f64;
+        self.pmin + (1.0 - frac) * (self.pmax - self.pmin)
+    }
 }
 
 fn tail(v: &[f64], _start: usize, vis_len: usize) -> Vec<f64> {
@@ -108,17 +145,25 @@ pub fn kline_chart(
     ma_all: (Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>),
     sub: KlineSub,
     range: usize,
+    pan: usize,
     hover: Option<usize>,
     geom: Arc<Mutex<KlineGeom>>,
     height: f32,
     ma_mask: [bool; 4],
+    drawings: Vec<ChartDrawing>,
+    draft: Option<ChartDrawing>,
 ) -> Div {
-    let vis_len = bars_all.len().min(range.max(20));
+    let total = bars_all.len();
+    let vis_len = total.min(range.max(20));
     if vis_len < 2 {
         return div().w_full().h(px(height)).rounded(px(10.)).bg(rgb(t.chart_bg)).flex().items_center().justify_center().text_size(px(12.)).text_color(rgb(t.muted)).child("暂无K线数据");
     }
-    let start = bars_all.len() - vis_len;
-    let bars: Vec<Bar> = bars_all[start..].to_vec();
+    let max_pan = total.saturating_sub(vis_len);
+    let pan = pan.min(max_pan);
+    let end = total - pan;
+    let start = end.saturating_sub(vis_len);
+    let vis_len = end - start;
+    let bars: Vec<Bar> = bars_all[start..end].to_vec();
     let closes_all: Vec<f64> = bars_all.iter().map(|b| b.close).collect();
     let (dif_all, dea_all, hist_all) = macd(&closes_all);
     let (k_all, d_all, j_all) = kdj(&bars_all, 9);
@@ -184,10 +229,10 @@ pub fn kline_chart(
                     let vol_top = price_top + price_h + gap;
                     let sub_top = vol_top + vol_h + gap;
 
-                    {
-                        let mut g = geom.lock().unwrap_or_else(|e| e.into_inner());
-                        *g = KlineGeom { ox, plot_x: pad_l, plot_w: inner_w, n };
-                    }
+                    let mut geom_pmin = 0.0_f64;
+                    let mut geom_pmax = 1.0_f64;
+                    let mut geom_price_top = price_top;
+                    let mut geom_price_h = price_h;
 
                     // 价格范围
                     let mut pmin = f64::INFINITY;
@@ -210,6 +255,14 @@ pub fn kline_chart(
                     let pad_span = (pmax - pmin) * 0.04;
                     let pmin = pmin - pad_span;
                     let pmax = pmax + pad_span;
+                    geom_pmin = pmin;
+                    geom_pmax = pmax;
+                    geom_price_top = price_top;
+                    geom_price_h = price_h;
+                    {
+                        let mut g = geom.lock().unwrap_or_else(|e| e.into_inner());
+                        *g = KlineGeom { ox, oy, plot_x: pad_l, plot_w: inner_w, n, start, pmin, pmax, price_top, price_h, chart_w: w };
+                    }
                     let prange = (pmax - pmin) as f32;
                     let x_of = |i: usize| ox + pad_l + inner_w * (i as f32 + 0.5) / n as f32;
                     let y_of = |v: f64| oy + pad_t + price_h * (1.0 - ((v - pmin) as f32) / prange);
@@ -346,6 +399,90 @@ pub fn kline_chart(
                             px(3.), chip, px(0.), gpui::transparent_black(), BorderStyle::Solid,
                         ));
                         paint_text(window, cx, &format!("{:.2}", last.close), ox + w - pad_r + 5.0, y + 1.0, 0xFFFFFF, 10.0);
+                    }
+
+                    // 用户画线（趋势线 / 水平线 / 斐波那契 / 矩形 / 文字）
+                    {
+                        let x_draw = |bar: f64| ox + pad_l + inner_w * (((bar - start as f64) as f32 + 0.5) / n as f32);
+                        let mut paint_one = |d: &ChartDrawing, ghost: bool| {
+                            let alpha = if ghost { 0.55 } else { 1.0 };
+                            let x1 = x_draw(d.a_bar).clamp(inner_left, inner_left + inner_w);
+                            let x2 = x_draw(d.b_bar).clamp(inner_left, inner_left + inner_w);
+                            let y1 = y_of(d.a_price);
+                            let y2 = y_of(d.b_price);
+                            let draw_color = |base: u32, a: f32| -> gpui::Rgba {
+                                let mut c = rgb(base);
+                                c.a = a * alpha;
+                                c
+                            };
+                            match d.kind {
+                                ChartDrawingKind::Trend => {
+                                    let mut b = PathBuilder::stroke(px(1.6));
+                                    b.move_to(point(px(x1), px(y1)));
+                                    b.line_to(point(px(x2), px(y2)));
+                                    if let Ok(path) = b.build() {
+                                        window.paint_path(path, draw_color(accent, 0.95));
+                                    }
+                                    for (px0, py0) in [(x1, y1), (x2, y2)] {
+                                        window.paint_quad(gpui::quad(
+                                            Bounds { origin: point(px(px0 - 3.0), px(py0 - 3.0)), size: size(px(6.0), px(6.0)) },
+                                            px(3.), draw_color(accent, 0.95), px(0.), gpui::transparent_black(), BorderStyle::Solid,
+                                        ));
+                                    }
+                                }
+                                ChartDrawingKind::HLine => {
+                                    let y = y1;
+                                    thin_h(window, inner_left, y, inner_w, accent, 0.9 * alpha);
+                                    let label = format!("{:.2}", d.a_price);
+                                    let tx = (inner_left + inner_w - 56.0).max(inner_left);
+                                    paint_text(window, cx, &label, tx, y - 13.0, accent, 9.5);
+                                }
+                                ChartDrawingKind::Rect => {
+                                    let rx = x1.min(x2);
+                                    let ry = y1.min(y2);
+                                    let rw = (x1 - x2).abs().max(1.0);
+                                    let rh = (y1 - y2).abs().max(1.0);
+                                    window.paint_quad(gpui::quad(
+                                        Bounds { origin: point(px(rx), px(ry)), size: size(px(rw), px(rh)) },
+                                        px(2.), draw_color(accent, 0.12), px(1.0), draw_color(accent, 0.8), BorderStyle::Solid,
+                                    ));
+                                }
+                                ChartDrawingKind::Fib => {
+                                    let top_p = d.a_price.max(d.b_price);
+                                    let bot_p = d.a_price.min(d.b_price);
+                                    let rx = x1.min(x2);
+                                    let rw = (x1 - x2).abs().max(1.0);
+                                    let levels = [0.0_f64, 0.236, 0.382, 0.5, 0.618, 0.786, 1.0];
+                                    for lvl in levels {
+                                        let price = top_p - (top_p - bot_p) * lvl;
+                                        let y = y_of(price);
+                                        let c = if (lvl - 0.618).abs() < 0.001 || (lvl - 0.382).abs() < 0.001 { c5 } else { c10 };
+                                        thin_h(window, rx, y, rw, c, 0.8 * alpha);
+                                        let label = format!("{:.1}%  {:.2}", lvl * 100.0, price);
+                                        let tx = (rx + rw + 4.0).min(ox + w - pad_r - 62.0);
+                                        paint_text(window, cx, &label, tx.max(inner_left), y - 12.0, c, 9.0);
+                                    }
+                                    thin_v(window, rx, y1.min(y2), (y1 - y2).abs().max(1.0), c10, 0.5 * alpha);
+                                    thin_v(window, rx + rw, y1.min(y2), (y1 - y2).abs().max(1.0), c10, 0.5 * alpha);
+                                }
+                                ChartDrawingKind::Text => {
+                                    let label = if d.text.is_empty() { "标注".to_string() } else { d.text.clone() };
+                                    let w_txt = 14.0 + label.chars().count() as f32 * 12.0;
+                                    window.paint_quad(gpui::quad(
+                                        Bounds { origin: point(px(x1 + 4.0), px(y1 - 18.0)), size: size(px(w_txt), px(18.0)) },
+                                        px(3.), draw_color(c5, 0.16), px(1.0), draw_color(c5, 0.7), BorderStyle::Solid,
+                                    ));
+                                    paint_text(window, cx, &label, x1 + 8.0, y1 - 16.0, c5, 10.0);
+                                }
+                            }
+                        };
+                        for d in &drawings {
+                            paint_one(d, false);
+                        }
+                        if let Some(d) = &draft {
+                            paint_one(d, true);
+                        }
+                        let _ = (geom_pmin, geom_pmax, geom_price_top, geom_price_h);
                     }
 
                     // 十字光标 + OHLC 浮窗

@@ -1,6 +1,6 @@
 //! 个股行情：交互式 K 线（周期/区间/副图/十字光标）、分时、五档、技术指标、资金筹码、财务、资讯、信号与决策。
 
-use crate::chart::{kline_chart, KlineSub};
+use crate::chart::{kline_chart, KlineGeom, KlineSub};
 use crate::icons::{icon, Icon};
 use crate::state::AtwApp;
 use crate::state::*;
@@ -35,9 +35,82 @@ fn quote_stat(t: crate::theme::Theme, label: &str, value: impl Into<String>, col
         .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(color.unwrap_or(t.text))).child(value.into()))
 }
 
+fn visible_span(total: usize, range: usize, zoom: f32, pan: usize) -> (usize, usize) {
+    if total == 0 {
+        return (0, 0);
+    }
+    let base = range.max(20);
+    let len = ((base as f32 / zoom.max(0.2)).round() as usize).clamp(20, total.max(20)).min(total);
+    let max_pan = total.saturating_sub(len);
+    let pan = pan.min(max_pan);
+    let end = total - pan;
+    let start = end.saturating_sub(len);
+    (start, end - start)
+}
+
+fn tool_short(tool: DrawTool) -> &'static str {
+    match tool {
+        DrawTool::Cursor => "光标",
+        DrawTool::Trend => "趋势线",
+        DrawTool::HLine => "水平线",
+        DrawTool::Fib => "斐波那契",
+        DrawTool::Rect => "矩形",
+        DrawTool::Text => "文字",
+        DrawTool::Eraser => "橡皮",
+    }
+}
+
+fn hit_drawing(d: &ChartDrawing, g: &KlineGeom, x: f32, y: f32) -> bool {
+    let x1 = g.x_of_bar(d.a_bar);
+    let x2 = g.x_of_bar(d.b_bar);
+    let y1 = g.y_of_price(d.a_price);
+    let y2 = g.y_of_price(d.b_price);
+    match d.kind {
+        ChartDrawingKind::HLine => (y - y1).abs() < 8.0 && x >= g.ox + g.plot_x && x <= g.ox + g.plot_x + g.plot_w,
+        ChartDrawingKind::Text => (x - (x1 + 22.0)).abs() < 40.0 && (y - (y1 - 9.0)).abs() < 14.0,
+        ChartDrawingKind::Rect => {
+            let (lx, hx) = (x1.min(x2) - 6.0, x1.max(x2) + 6.0);
+            let (ly, hy) = (y1.min(y2) - 6.0, y1.max(y2) + 6.0);
+            x >= lx && x <= hx && y >= ly && y <= hy
+        }
+        ChartDrawingKind::Trend => {
+            let (dx, dy) = (x2 - x1, y2 - y1);
+            let len2 = dx * dx + dy * dy;
+            if len2 < 1.0 {
+                return (x - x1).abs() < 8.0 && (y - y1).abs() < 8.0;
+            }
+            let t = (((x - x1) * dx + (y - y1) * dy) / len2).clamp(0.0, 1.0);
+            let (px0, py0) = (x1 + t * dx, y1 + t * dy);
+            ((x - px0).powi(2) + (y - py0).powi(2)).sqrt() < 8.0
+        }
+        ChartDrawingKind::Fib => {
+            let (lx, hx) = (x1.min(x2) - 8.0, x1.max(x2) + 8.0);
+            if x < lx || x > hx {
+                return false;
+            }
+            (0..=6).any(|i| {
+                let lvl = i as f32 / 6.0;
+                let yy = y1 + (y2 - y1) * lvl;
+                (y - yy).abs() < 8.0
+            })
+        }
+    }
+}
+
 impl AtwApp {
     pub fn page_stock(&mut self, cx: &mut Context<Self>) -> Div {
         let t = self.theme();
+        if self.stock.chart_fullscreen && !self.stock.is_index && self.stock.ctx.is_some() {
+            let exit = div().flex().flex_row().items_center().gap(px(6.))
+                .child(btn_icon(t, "chart-fs-exit", Icon::X, "退出全屏", false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.stock.chart_fullscreen = false;
+                    cx.notify();
+                })));
+            let mut fs = div().flex().flex_col().gap(px(10.)).w_full()
+                .child(page_title(t, "个股行情", "", Some(exit)));
+            fs = fs.child(self.render_kline_panel(t, 720.0, cx));
+            return fs;
+        }
         let in_watch = self.settings.watchlist.contains(&self.stock.symbol);
         let controls = if self.stock.is_index {
             div()
@@ -168,112 +241,7 @@ impl AtwApp {
 
         match self.stock.tab {
             StockTab::Overview => {
-                let range = self.stock.chart_range;
-                let vis_len = self.stock.chart_bars.len().min(range.max(20));
-                let start = self.stock.chart_bars.len().saturating_sub(vis_len);
-                let view_idx = self.stock.chart_hover.map(|i| (start + i).min(self.stock.chart_bars.len().saturating_sub(1)));
-                let ohlc_idx = view_idx.unwrap_or_else(|| self.stock.chart_bars.len().saturating_sub(1));
-                let bar_opt = self.stock.chart_bars.get(ohlc_idx).cloned();
-
-                // 周期 / 区间 / 副图
-                let mut period_btns = seg_group(t);
-                for p in [Period::Daily, Period::Weekly, Period::Monthly] {
-                    period_btns = period_btns.child(seg_btn(t, eid(format!("per-{:?}", p)), p.label(), self.stock.period == p).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.load_chart(p, cx))));
-                }
-                let mut range_btns = seg_group(t);
-                for r in ["30", "60", "120", "250", "500"] {
-                    let n = range_chip(r);
-                    range_btns = range_btns.child(seg_btn(t, eid(format!("range-{r}")), r, self.stock.chart_range == n).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                        this.stock.chart_range = n;
-                        this.stock.chart_hover = None;
-                        cx.notify();
-                    })));
-                }
-                let mut sub_btns = seg_group(t);
-                for s in KlineSub::ALL {
-                    sub_btns = sub_btns.child(seg_btn(t, eid(format!("sub-{:?}", s)), s.label(), self.stock.chart_sub == s).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                        this.stock.chart_sub = s;
-                        cx.notify();
-                    })));
-                }
-                let toolbar = div().flex().flex_row().items_center().justify_between().gap(px(8.)).flex_wrap().w_full()
-                    .child(div().flex().flex_row().items_center().gap(px(6.)).flex_wrap().child(period_btns).child(range_btns))
-                    .child(div().flex().flex_row().items_center().gap(px(6.)).flex_wrap().child(sub_btns).when(self.stock.chart_loading, |d| d.child(tag(t, "加载中…", t.muted))));
-
-                // OHLC + MA 数据条（无说明文字）
-                let info_row = if let Some(b) = &bar_opt {
-                    let change = b.change_pct;
-                    let ma_at = |arr: &Vec<f64>| arr.get(ohlc_idx).copied().map(|v| fmt(v, 2)).unwrap_or_else(|| "--".into());
-                    div().flex().flex_row().items_center().gap(px(10.)).flex_wrap().w_full().px(px(10.)).py(px(6.)).rounded(px(8.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border_soft))
-                        .child(div().text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(b.date.clone()))
-                        .child(div().text_size(px(12.)).text_color(rgb(t.muted)).child(format!("开 {}", fmt(b.open, 2))))
-                        .child(div().text_size(px(12.)).text_color(rgb(t.muted)).child(format!("高 {}", fmt(b.high, 2))))
-                        .child(div().text_size(px(12.)).text_color(rgb(t.muted)).child(format!("低 {}", fmt(b.low, 2))))
-                        .child(div().text_size(px(12.)).text_color(rgb(t.change_color(change))).child(format!("收 {} ({:+.2}%)", fmt(b.close, 2), change)))
-                        .child(div().text_size(px(12.)).text_color(rgb(t.muted)).child(format!("量 {}", money(b.volume))))
-                        .child(div().text_size(px(12.)).text_color(rgb(t.muted)).child(format!("额 {}", money(b.amount))))
-                        .child(div().text_size(px(12.)).text_color(rgb(t.ma5)).child(format!("MA5 {}", ma_at(&self.stock.chart_ma.0))))
-                        .child(div().text_size(px(12.)).text_color(rgb(t.ma10)).child(format!("MA10 {}", ma_at(&self.stock.chart_ma.1))))
-                        .child(div().text_size(px(12.)).text_color(rgb(t.ma20)).child(format!("MA20 {}", ma_at(&self.stock.chart_ma.2))))
-                        .child(div().text_size(px(12.)).text_color(rgb(t.ma60)).child(format!("MA60 {}", ma_at(&self.stock.chart_ma.3))))
-                } else {
-                    div().child(empty_state(t, "暂无K线"))
-                };
-
-                let geom = self.stock.chart_geom.clone();
-                let chart_box = div()
-                    .id("stock-kline-chart")
-                    .w_full()
-                    .on_mouse_move(cx.listener(move |this, ev: &gpui::MouseMoveEvent, _, cx| {
-                        let g = *geom.lock().unwrap_or_else(|e| e.into_inner());
-                        if g.n == 0 || g.plot_w <= 0.0 {
-                            return;
-                        }
-                        let x = f32::from(ev.position.x) - (g.ox + g.plot_x);
-                        let next = if x >= 0.0 && x <= g.plot_w {
-                            Some(((x / g.plot_w) * g.n as f32).floor().max(0.0).min((g.n - 1) as f32) as usize)
-                        } else {
-                            None
-                        };
-                        if this.stock.chart_hover != next {
-                            this.stock.chart_hover = next;
-                            cx.notify();
-                        }
-                    }))
-                    .child(kline_chart(
-                        t,
-                        self.stock.chart_bars.clone(),
-                        self.stock.chart_ma.clone(),
-                        self.stock.chart_sub,
-                        range,
-                        self.stock.chart_hover,
-                        self.stock.chart_geom.clone(),
-                        if self.stock.chart_expanded { 620.0 } else { 380.0 },
-                        self.stock.ma_visible,
-                    ));
-                let mut ma_row = div().flex().flex_row().items_center().gap(px(4.)).flex_wrap().w_full();
-                for (i, (label, c)) in [("MA5", t.ma5), ("MA10", t.ma10), ("MA20", t.ma20), ("MA60", t.ma60)].into_iter().enumerate() {
-                    let vis = self.stock.ma_visible[i];
-                    ma_row = ma_row.child(
-                        div().id(eid(format!("ma-toggle-{i}"))).flex().flex_row().items_center().gap(px(4.)).px(px(6.)).py(px(2.)).rounded(px(5.))
-                            .cursor_pointer()
-                            .when(!vis, |d| d.opacity(0.4))
-                            .hover(move |s| s.bg(rgb(t.surface2)))
-                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| { this.stock.ma_visible[i] = !this.stock.ma_visible[i]; cx.notify(); }))
-                            .child(div().w(px(8.)).h(px(2.)).rounded(px(99.)).bg(rgb(c)))
-                            .child(div().font_family("Consolas").text_size(px(10.5)).text_color(rgb(c)).child(label)),
-                    );
-                }
-                ma_row = ma_row.child(div().flex_1())
-                    .child(chip_btn(t, "chart-expand", if self.stock.chart_expanded { "收起图表" } else { "展开图表" }, self.stock.chart_expanded).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.stock.chart_expanded = !this.stock.chart_expanded;
-                        cx.notify();
-                    })));
-                let kline_card = card(t)
-                    .child(toolbar)
-                    .child(ma_row)
-                    .child(info_row)
-                    .child(chart_box);
+                let kline_card = self.render_kline_panel(t, if self.stock.chart_expanded { 620.0 } else { 380.0 }, cx);
 
                 // 分时 + 五档
                 let intraday = ctx.intraday.clone();
@@ -681,6 +649,284 @@ impl AtwApp {
     }
 
     /// 指数视图：复用 K 线与指标图，不展示个股 F10/资金流等不适用的页签。
+    fn render_kline_panel(&mut self, t: crate::theme::Theme, height: f32, cx: &mut Context<Self>) -> Div {
+        // 周期：分时 / 日K / 周K / 月K
+        let mut period_btns = seg_group(t);
+        period_btns = period_btns.child(seg_btn(t, "per-intraday", "分时", self.stock.chart_show_intraday).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+            this.stock.chart_show_intraday = true;
+            this.stock.chart_hover = None;
+            cx.notify();
+        })));
+        for p in [Period::Daily, Period::Weekly, Period::Monthly] {
+            let active = !self.stock.chart_show_intraday && self.stock.period == p;
+            period_btns = period_btns.child(seg_btn(t, eid(format!("per-{:?}", p)), p.label(), active).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                this.stock.chart_show_intraday = false;
+                if this.stock.period == p {
+                    cx.notify();
+                } else {
+                    this.load_chart(p, cx);
+                }
+            })));
+        }
+        let mut range_btns = seg_group(t);
+        for r in ["30", "60", "120", "250", "500"] {
+            let n = range_chip(r);
+            range_btns = range_btns.child(seg_btn(t, eid(format!("range-{r}")), r, self.stock.chart_range == n).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                this.stock.chart_range = n;
+                this.stock.chart_zoom = 1.0;
+                this.stock.chart_pan = 0;
+                this.stock.chart_hover = None;
+                cx.notify();
+            })));
+        }
+        let mut sub_btns = seg_group(t);
+        for s in KlineSub::ALL {
+            sub_btns = sub_btns.child(seg_btn(t, eid(format!("sub-{:?}", s)), s.label(), self.stock.chart_sub == s).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                this.stock.chart_sub = s;
+                cx.notify();
+            })));
+        }
+        let mut draw_btns = seg_group(t);
+        for tool in DrawTool::ALL {
+            draw_btns = draw_btns.child(seg_btn(t, eid(format!("draw-tool-{:?}", tool)), tool_short(tool), self.stock.draw_tool == tool).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                this.stock.draw_tool = tool;
+                this.stock.draft = None;
+                cx.notify();
+            })));
+        }
+        let toolbar = if self.stock.chart_show_intraday {
+            div().flex().flex_row().items_center().justify_between().gap(px(8.)).flex_wrap().w_full()
+                .child(period_btns)
+                .child(tag(t, "分时走势", t.accent))
+        } else {
+            div().flex().flex_row().items_center().justify_between().gap(px(8.)).flex_wrap().w_full()
+                .child(div().flex().flex_row().items_center().gap(px(6.)).flex_wrap().child(period_btns).child(range_btns))
+                .child(div().flex().flex_row().items_center().gap(px(6.)).flex_wrap().child(sub_btns).when(self.stock.chart_loading, |d| d.child(tag(t, "加载中…", t.muted))))
+        };
+        let draw_row = div().flex().flex_row().items_center().justify_between().gap(px(8.)).flex_wrap().w_full()
+            .child(div().flex().flex_row().items_center().gap(px(6.)).flex_wrap()
+                .child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child("画线"))
+                .child(draw_btns)
+                .when(!self.stock.drawings.is_empty(), |d| d.child(chip_btn(t, "draw-clear-all", format!("清除 {}", self.stock.drawings.len()), false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.stock.drawings.clear();
+                    this.stock.draft = None;
+                    cx.notify();
+                })))))
+            .child(div().flex().flex_row().items_center().gap(px(6.))
+                .child(div().text_size(px(10.)).text_color(rgb(t.faint)).child("滚轮缩放 · 拖拽平移 · 双击全屏"))
+                .child(chip_btn(t, "chart-expand", if self.stock.chart_expanded { "收起图表" } else { "展开图表" }, self.stock.chart_expanded).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.stock.chart_expanded = !this.stock.chart_expanded;
+                    cx.notify();
+                }))));
+
+        if self.stock.chart_show_intraday {
+            let intraday = self.stock.ctx.as_ref().and_then(|c| c.intraday.clone());
+            let (intra_line, intra_stats) = match &intraday {
+                Some(i) if !i.points.is_empty() => {
+                    let prices: Vec<f64> = i.points.iter().map(|p| p.price).collect();
+                    let avgs: Vec<f64> = i.points.iter().map(|p| p.avg_price).collect();
+                    let high = prices.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
+                    let low = prices.iter().cloned().fold(f64::INFINITY, f64::min);
+                    (
+                        line_chart(t, vec![(prices.clone(), t.accent), (avgs, t.ma5)], (height - 96.0).max(220.0)),
+                        div().flex().flex_row().items_center().gap(px(10.)).flex_wrap().w_full()
+                            .child(div().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(i.date.clone()))
+                            .child(div().text_size(px(12.)).text_color(rgb(t.muted)).child(format!("昨收 {:.2}", i.prev_close)))
+                            .child(div().text_size(px(12.)).text_color(rgb(t.up)).child(format!("高 {:.2}", if high.is_finite() { high } else { i.prev_close })))
+                            .child(div().text_size(px(12.)).text_color(rgb(t.down)).child(format!("低 {:.2}", if low.is_finite() { low } else { i.prev_close }))),
+                    )
+                }
+                _ => (div().h(px((height - 96.0).max(220.0))).child(empty_state(t, if self.stock.chart_loading { "正在加载分时…" } else { "暂无分时数据" })), div()),
+            };
+            return card(t).child(toolbar).child(intra_stats).child(intra_line);
+        }
+
+        let range = self.stock.chart_range;
+        let total = self.stock.chart_bars.len();
+        let (start, vis_len) = visible_span(total, range, self.stock.chart_zoom, self.stock.chart_pan);
+        let hover = self.stock.chart_hover;
+        let view_idx = hover.map(|i| (start + i.min(vis_len.saturating_sub(1))).min(total.saturating_sub(1)));
+        let ohlc_idx = view_idx.unwrap_or_else(|| total.saturating_sub(1));
+        let bar_opt = self.stock.chart_bars.get(ohlc_idx).cloned();
+        let info_row = if let Some(b) = &bar_opt {
+            let ma_at = |arr: &Vec<f64>| arr.get(ohlc_idx).copied().map(|v| fmt(v, 2)).unwrap_or_else(|| "--".into());
+            div().flex().flex_row().items_center().gap(px(10.)).flex_wrap().w_full().px(px(10.)).py(px(6.)).rounded(px(8.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border_soft))
+                .child(div().text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(b.date.clone()))
+                .child(div().text_size(px(12.)).text_color(rgb(t.muted)).child(format!("开 {}", fmt(b.open, 2))))
+                .child(div().text_size(px(12.)).text_color(rgb(t.muted)).child(format!("高 {}", fmt(b.high, 2))))
+                .child(div().text_size(px(12.)).text_color(rgb(t.muted)).child(format!("低 {}", fmt(b.low, 2))))
+                .child(div().text_size(px(12.)).text_color(rgb(t.change_color(b.change_pct))).child(format!("收 {} ({:+.2}%)", fmt(b.close, 2), b.change_pct)))
+                .child(div().text_size(px(12.)).text_color(rgb(t.muted)).child(format!("量 {}", money(b.volume))))
+                .child(div().text_size(px(12.)).text_color(rgb(t.muted)).child(format!("额 {}", money(b.amount))))
+                .child(div().text_size(px(12.)).text_color(rgb(t.ma5)).child(format!("MA5 {}", ma_at(&self.stock.chart_ma.0))))
+                .child(div().text_size(px(12.)).text_color(rgb(t.ma10)).child(format!("MA10 {}", ma_at(&self.stock.chart_ma.1))))
+                .child(div().text_size(px(12.)).text_color(rgb(t.ma20)).child(format!("MA20 {}", ma_at(&self.stock.chart_ma.2))))
+                .child(div().text_size(px(12.)).text_color(rgb(t.ma60)).child(format!("MA60 {}", ma_at(&self.stock.chart_ma.3))))
+        } else {
+            div().child(empty_state(t, "暂无K线"))
+        };
+        let mut ma_row = div().flex().flex_row().items_center().gap(px(4.)).flex_wrap().w_full();
+        for (i, (label, c)) in [("MA5", t.ma5), ("MA10", t.ma10), ("MA20", t.ma20), ("MA60", t.ma60)].into_iter().enumerate() {
+            let vis = self.stock.ma_visible[i];
+            ma_row = ma_row.child(
+                div().id(eid(format!("ma-toggle-{i}"))).flex().flex_row().items_center().gap(px(4.)).px(px(6.)).py(px(2.)).rounded(px(5.))
+                    .cursor_pointer().when(!vis, |d| d.opacity(0.4)).hover(move |s| s.bg(rgb(t.surface2)))
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| { this.stock.ma_visible[i] = !this.stock.ma_visible[i]; cx.notify(); }))
+                    .child(div().w(px(8.)).h(px(2.)).rounded(px(99.)).bg(rgb(c)))
+                    .child(div().font_family("Consolas").text_size(px(10.5)).text_color(rgb(c)).child(label)),
+            );
+        }
+        if self.stock.draw_tool != DrawTool::Cursor {
+            ma_row = ma_row.child(tag(t, format!("当前：{} · 图中点击/拖拽绘制", self.stock.draw_tool.label()), t.accent));
+        }
+
+        let geom = self.stock.chart_geom.clone();
+        let geom_move = geom.clone();
+        let chart_box = div()
+            .id("stock-kline-chart")
+            .w_full()
+            .on_mouse_down(gpui::MouseButton::Left, cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
+                let g = *geom.lock().unwrap_or_else(|e| e.into_inner());
+                if g.n == 0 || g.plot_w <= 0.0 {
+                    return;
+                }
+                let mx = f32::from(ev.position.x);
+                let my = f32::from(ev.position.y);
+                if ev.click_count >= 2 && this.stock.draw_tool == DrawTool::Cursor {
+                    this.stock.chart_fullscreen = !this.stock.chart_fullscreen;
+                    this.stock.drag = None;
+                    cx.notify();
+                    return;
+                }
+                let bar = g.bar_at(mx);
+                let price = g.price_at(my);
+                match this.stock.draw_tool {
+                    DrawTool::Cursor => {
+                        this.stock.drag = Some((mx, this.stock.chart_pan, false));
+                    }
+                    DrawTool::Trend | DrawTool::Rect | DrawTool::Fib => {
+                        let kind = match this.stock.draw_tool {
+                            DrawTool::Trend => ChartDrawingKind::Trend,
+                            DrawTool::Rect => ChartDrawingKind::Rect,
+                            _ => ChartDrawingKind::Fib,
+                        };
+                        this.stock.draft = Some(ChartDrawing { kind, a_bar: bar, a_price: price, b_bar: bar, b_price: price, text: String::new() });
+                    }
+                    DrawTool::HLine => {
+                        this.stock.drawings.push(ChartDrawing { kind: ChartDrawingKind::HLine, a_bar: bar, a_price: price, b_bar: bar, b_price: price, text: String::new() });
+                    }
+                    DrawTool::Text => {
+                        this.stock.drawings.push(ChartDrawing { kind: ChartDrawingKind::Text, a_bar: bar, a_price: price, b_bar: bar, b_price: price, text: "标注".into() });
+                    }
+                    DrawTool::Eraser => {
+                        if let Some(pos) = this.stock.drawings.iter().position(|d| hit_drawing(d, &g, mx, my)) {
+                            this.stock.drawings.remove(pos);
+                        }
+                    }
+                }
+                cx.notify();
+            }))
+            .on_mouse_move(cx.listener(move |this, ev: &gpui::MouseMoveEvent, _, cx| {
+                let g = *geom_move.lock().unwrap_or_else(|e| e.into_inner());
+                if g.n == 0 || g.plot_w <= 0.0 {
+                    return;
+                }
+                let mx = f32::from(ev.position.x);
+                let my = f32::from(ev.position.y);
+                let x = mx - (g.ox + g.plot_x);
+                let next = if x >= 0.0 && x <= g.plot_w {
+                    Some(((x / g.plot_w) * g.n as f32).floor().max(0.0).min((g.n - 1) as f32) as usize)
+                } else {
+                    None
+                };
+                let mut changed = this.stock.chart_hover != next;
+                this.stock.chart_hover = next;
+                if let Some(d) = this.stock.draft.as_mut() {
+                    d.b_bar = g.bar_at(mx);
+                    d.b_price = g.price_at(my);
+                    changed = true;
+                }
+                if let Some((sx, start_pan, moved)) = this.stock.drag {
+                    let dx = mx - sx;
+                    let moved = moved || dx.abs() > 3.0;
+                    let bar_w = (g.plot_w / g.n.max(1) as f32).max(1.0);
+                    let shift = (dx / bar_w).round() as i64;
+                    let max_pan = total.saturating_sub(vis_len.max(20));
+                    let new_pan = (start_pan as i64 + shift).clamp(0, max_pan as i64) as usize;
+                    if this.stock.chart_pan != new_pan {
+                        this.stock.chart_pan = new_pan;
+                        changed = true;
+                    }
+                    this.stock.drag = Some((sx, start_pan, moved));
+                }
+                if changed {
+                    cx.notify();
+                }
+            }))
+            .on_mouse_up(gpui::MouseButton::Left, cx.listener(move |this, _: &gpui::MouseUpEvent, _, cx| {
+                if let Some(d) = this.stock.draft.take() {
+                    let ok = match d.kind {
+                        ChartDrawingKind::Trend => (d.a_bar - d.b_bar).abs() > 0.2 || (d.a_price - d.b_price).abs() > 0.001,
+                        ChartDrawingKind::Rect | ChartDrawingKind::Fib => (d.a_bar - d.b_bar).abs() > 0.2 || (d.a_price - d.b_price).abs() > 0.001,
+                        _ => true,
+                    };
+                    if ok {
+                        this.stock.drawings.push(d);
+                    }
+                }
+                this.stock.drag = None;
+                cx.notify();
+            }))
+            .on_mouse_up_out(gpui::MouseButton::Left, cx.listener(move |this, _: &gpui::MouseUpEvent, _, cx| {
+                if let Some(d) = this.stock.draft.take() {
+                    let ok = (d.a_bar - d.b_bar).abs() > 0.2 || (d.a_price - d.b_price).abs() > 0.001;
+                    if ok {
+                        this.stock.drawings.push(d);
+                    }
+                }
+                this.stock.drag = None;
+                cx.notify();
+            }))
+            .on_scroll_wheel(cx.listener(move |this, ev: &gpui::ScrollWheelEvent, _, cx| {
+                let dy = match ev.delta {
+                    gpui::ScrollDelta::Pixels(p) => f32::from(p.y),
+                    gpui::ScrollDelta::Lines(l) => l.y * 24.0,
+                };
+                if dy.abs() < 0.01 {
+                    return;
+                }
+                let factor = if dy < 0.0 { 1.12 } else { 0.89 };
+                let new_zoom = (this.stock.chart_zoom * factor).clamp(0.5, 6.0);
+                if (new_zoom - this.stock.chart_zoom).abs() > 0.001 {
+                    this.stock.chart_zoom = new_zoom;
+                    let base = this.stock.chart_range.max(20);
+                    let t_total = this.stock.chart_bars.len();
+                    let new_vis = ((base as f32 / new_zoom).round() as usize).clamp(20, t_total.max(20)).min(t_total.max(1));
+                    let max_pan = t_total.saturating_sub(new_vis);
+                    this.stock.chart_pan = this.stock.chart_pan.min(max_pan);
+                    this.stock.chart_hover = None;
+                    cx.stop_propagation();
+                    cx.notify();
+                }
+            }))
+            .child(kline_chart(
+                t,
+                self.stock.chart_bars.clone(),
+                self.stock.chart_ma.clone(),
+                self.stock.chart_sub,
+                vis_len.max(20),
+                self.stock.chart_pan,
+                self.stock.chart_hover,
+                self.stock.chart_geom.clone(),
+                height,
+                self.stock.ma_visible,
+                self.stock.drawings.clone(),
+                self.stock.draft.clone(),
+            ));
+
+        card(t).child(toolbar).child(draw_row).child(ma_row).child(info_row).child(chart_box)
+    }
+
     fn render_index_view(&mut self, t: crate::theme::Theme, mut root: Div, cx: &mut Context<Self>) -> Div {
         let Some(q) = self.stock.index_quote.clone() else {
             root = root.child(card(t).child(empty_state(t, if self.stock.loading { "正在加载指数行情…" } else { "暂无指数数据" })));
@@ -740,9 +986,15 @@ impl AtwApp {
                 cx.notify();
             })));
         }
-        let toolbar = div().flex().flex_row().items_center().justify_between().gap(px(8.)).flex_wrap().w_full()
-            .child(div().flex().flex_row().items_center().gap(px(6.)).flex_wrap().child(period_btns).child(range_btns))
-            .child(div().flex().flex_row().items_center().gap(px(6.)).flex_wrap().child(sub_btns).when(self.stock.chart_loading, |d| d.child(tag(t, "加载中…", t.muted))));
+        let toolbar = if self.stock.chart_show_intraday {
+            div().flex().flex_row().items_center().justify_between().gap(px(8.)).flex_wrap().w_full()
+                .child(period_btns)
+                .child(tag(t, "分时走势", t.accent))
+        } else {
+            div().flex().flex_row().items_center().justify_between().gap(px(8.)).flex_wrap().w_full()
+                .child(div().flex().flex_row().items_center().gap(px(6.)).flex_wrap().child(period_btns).child(range_btns))
+                .child(div().flex().flex_row().items_center().gap(px(6.)).flex_wrap().child(sub_btns).when(self.stock.chart_loading, |d| d.child(tag(t, "加载中…", t.muted))))
+        };
         let info_row = if let Some(b) = &bar_opt {
             let ma_at = |arr: &Vec<f64>| arr.get(ohlc_idx).copied().map(|v| fmt(v, 2)).unwrap_or_else(|| "--".into());
             div().flex().flex_row().items_center().gap(px(10.)).flex_wrap().w_full().px(px(10.)).py(px(6.)).rounded(px(8.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border_soft))
@@ -785,10 +1037,13 @@ impl AtwApp {
                 self.stock.chart_ma.clone(),
                 self.stock.chart_sub,
                 range,
+                0,
                 self.stock.chart_hover,
                 self.stock.chart_geom.clone(),
                 if self.stock.chart_expanded { 640.0 } else { 420.0 },
                 self.stock.ma_visible,
+                Vec::new(),
+                None,
             ));
         root.child(card(t).child(toolbar).child(info_row).child(chart_box))
     }

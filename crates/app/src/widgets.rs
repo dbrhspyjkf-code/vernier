@@ -1367,3 +1367,89 @@ pub fn donut_chart(t: Theme, items: Vec<(String, f64, u32)>, size: f32) -> Div {
         ))
         .child(legend)
 }
+
+fn tm_layout(weights: &[f64], x: f32, y: f32, w: f32, h: f32, out: &mut Vec<(f32, f32, f32, f32)>) {
+    if weights.is_empty() || w <= 0.0 || h <= 0.0 {
+        return;
+    }
+    if weights.len() == 1 {
+        out.push((x, y, w, h));
+        return;
+    }
+    let total: f64 = weights.iter().sum::<f64>().max(1e-9);
+    let mut acc = 0.0_f64;
+    let mut split = 0usize;
+    for i in 0..weights.len() - 1 {
+        acc += weights[i];
+        split = i;
+        if acc / total >= 0.5 {
+            break;
+        }
+    }
+    let first = (acc / total).clamp(0.05, 0.95) as f32;
+    if w >= h * 1.15 {
+        tm_layout(&weights[..=split], x, y, w * first, h, out);
+        tm_layout(&weights[split + 1..], x + w * first, y, w * (1.0 - first), h, out);
+    } else {
+        tm_layout(&weights[..=split], x, y, w, h * first, out);
+        tm_layout(&weights[split + 1..], x, y + h * first, w, h * (1.0 - first), out);
+    }
+}
+
+/// 板块热力图（面积 = 权重/成交额，颜色 = 涨跌幅，红涨绿跌）。
+pub fn treemap(t: Theme, items: Vec<(String, f64, f64)>, height: f32) -> Div {
+    let mut sorted = items;
+    sorted.retain(|(_, w, _)| *w > 0.0);
+    sorted.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+    sorted.truncate(18);
+    let weights: Vec<f64> = sorted.iter().map(|(_, w, _)| *w).collect();
+    let up = t.up;
+    let down = t.down;
+    let text = t.text;
+    let bg = t.surface2;
+    div().w_full().h(px(height)).rounded(px(8.)).overflow_hidden().bg(rgb(bg)).child(
+        canvas(
+            move |_, _, _| {},
+            move |bounds, _, window, cx| {
+                if sorted.is_empty() {
+                    return;
+                }
+                let ox = f32::from(bounds.origin.x);
+                let oy = f32::from(bounds.origin.y);
+                let w = f32::from(bounds.size.width);
+                let h = f32::from(bounds.size.height);
+                let mut rects = Vec::with_capacity(weights.len());
+                tm_layout(&weights, 0.0, 0.0, w, h, &mut rects);
+                for (i, (name, _, pct)) in sorted.iter().enumerate() {
+                    let Some((rx, ry, rw, rh)) = rects.get(i).copied() else { continue };
+                    if rw < 2.0 || rh < 2.0 {
+                        continue;
+                    }
+                    let base = if *pct >= 0.0 { up } else { down };
+                    let intensity = ((pct.abs() / 5.0) as f32).clamp(0.0, 1.0);
+                    let mut c = rgb(base);
+                    c.a = 0.55 + intensity * 0.38;
+                    window.paint_quad(quad(
+                        gpui::Bounds { origin: point(px(ox + rx + 1.0), px(oy + ry + 1.0)), size: gpui::size(px((rw - 2.0).max(1.0)), px((rh - 2.0).max(1.0))) },
+                        px(4.),
+                        c,
+                        px(0.),
+                        transparent_black(),
+                        BorderStyle::Solid,
+                    ));
+                    if rw > 34.0 && rh > 20.0 {
+                        let label: String = name.chars().take(((rw - 10.0) / 12.0).max(1.0) as usize).collect();
+                        let tx = ox + rx + 6.0;
+                        paint_chart_text(window, cx, &label, tx, oy + ry + 4.0, 0xFFFFFF, 11.0);
+                        if rh > 38.0 {
+                            let p = format!("{:+.2}%", pct);
+                            paint_chart_text(window, cx, &p, tx, oy + ry + 20.0, 0xFFFFFF, 10.0);
+                        }
+                    }
+                }
+                let _ = text;
+            },
+        )
+        .size_full(),
+    )
+}

@@ -14,20 +14,24 @@ impl AtwApp {
         root = root.child(page_title(t, "系统设置", "", None));
 
         let tab = self.settings_state.tab.min(9);
-        let cats: [(usize, &str, Icon); 10] = [
-            (0, "通用", Icon::Settings),
-            (1, "外观", Icon::Sun),
-            (2, "行情", Icon::Activity),
-            (3, "数据", Icon::Database),
-            (4, "AI 模型", Icon::Sparkles),
-            (5, "API / MCP", Icon::Zap),
-            (6, "通知", Icon::Bell),
-            (7, "快捷键", Icon::Clock),
-            (8, "隐私", Icon::Info),
-            (9, "关于", Icon::Star),
+        let query = self.settings_search_input.read(cx).text().trim().to_lowercase();
+        let cats: [(usize, &str, Icon, &str); 10] = [
+            (0, "通用", Icon::Settings, "自动刷新 信号 敏感度 间隔 通用"),
+            (1, "外观", Icon::Sun, "主题 浅色 深色 外观"),
+            (2, "行情", Icon::Activity, "代理 行情 数据源 连接 健康"),
+            (3, "数据", Icon::Database, "历史 数据库 sqlite 同步 K线 缓存"),
+            (4, "AI 模型", Icon::Sparkles, "deepseek api key 模型 连接 测试"),
+            (5, "API / MCP", Icon::Zap, "api mcp 端口 端点 本地服务"),
+            (6, "通知", Icon::Bell, "预警 通知 规则 提醒"),
+            (7, "快捷键", Icon::Keyboard, "快捷键 键盘 搜索 ctrl k"),
+            (8, "隐私", Icon::Info, "隐私 本地 数据 清理 缓存 目录"),
+            (9, "关于", Icon::Star, "关于 版本 更新 github releases"),
         ];
         let mut nav = div().flex().flex_col().gap(px(2.)).w_full();
-        for (id, label, ic) in cats {
+        for (id, label, ic, keys) in cats {
+            if !query.is_empty() && !format!("{} {}", label, keys).to_lowercase().contains(&query) {
+                continue;
+            }
             let active = tab == id;
             nav = nav.child(
                 div()
@@ -51,7 +55,69 @@ impl AtwApp {
                     .child(div().text_size(px(12.5)).font_weight(if active { FontWeight::SEMIBOLD } else { FontWeight::NORMAL }).text_color(rgb(if active { t.accent_text } else { t.muted })).child(label)),
             );
         }
-        let nav_card = div().flex().flex_col().gap(px(2.)).w(px(148.)).flex_none().p(px(8.)).rounded(px(8.)).bg(rgb(t.surface)).border_1().border_color(rgb(t.border)).child(nav);
+        let search_box = div().flex().flex_row().items_center().gap(px(6.)).px(px(8.)).h(px(32.)).rounded(px(7.))
+            .bg(rgb(t.surface2)).border_1().border_color(rgb(t.border))
+            .child(icon(t, Icon::Search, 14.0, t.muted))
+            .child(div().flex_1().min_w(px(0.)).child(self.settings_search_input.clone()));
+        let nav_card = div().flex().flex_col().gap(px(6.)).w(px(168.)).flex_none().p(px(8.)).rounded(px(8.)).bg(rgb(t.surface)).border_1().border_color(rgb(t.border))
+            .child(search_box)
+            .child(nav);
+
+        let search_items: [(&str, &str, usize); 24] = [
+            ("通用", "自动刷新间隔", 0),
+            ("通用", "信号敏感度（敏感 / 标准 / 严格）", 0),
+            ("外观", "主题：浅色 / 深色", 1),
+            ("外观", "主题预览", 1),
+            ("行情", "HTTP 代理", 2),
+            ("行情", "数据源健康与延迟", 2),
+            ("数据", "历史 K 线保留天数", 3),
+            ("数据", "同步全市场历史 K 线", 3),
+            ("数据", "SQLite 行情数据库", 3),
+            ("AI 模型", "DeepSeek API Key", 4),
+            ("AI 模型", "Base URL / 模型 / 代理", 4),
+            ("AI 模型", "测试 DeepSeek 连接", 4),
+            ("API / MCP", "本地 API 端口", 5),
+            ("API / MCP", "REST 端点", 5),
+            ("API / MCP", "MCP 配置", 5),
+            ("通知", "预警规则与触发记录", 6),
+            ("快捷键", "Ctrl + K 全局搜索", 7),
+            ("快捷键", "键盘快捷键一览", 7),
+            ("隐私", "数据目录 / settings.json", 8),
+            ("隐私", "清理磁盘缓存", 8),
+            ("关于", "当前版本", 9),
+            ("关于", "检查更新", 9),
+            ("关于", "GitHub Releases", 9),
+            ("关于", "开源协议 MIT", 9),
+        ];
+
+        let mut content = div().flex().flex_col().gap(px(12.)).flex_1().min_w(px(0.));
+        if !query.is_empty() {
+            let matches: Vec<&(&str, &str, usize)> = search_items
+                .iter()
+                .filter(|(cat, item, _)| format!("{} {}", cat, item).to_lowercase().contains(&query))
+                .collect();
+            let mut list = div().flex().flex_col().gap(px(2.)).w_full();
+            if matches.is_empty() {
+                list = list.child(empty_state(t, &format!("没有找到与“{}”相关的设置项", query)));
+            }
+            for (i, (cat, item, tab_id)) in matches.iter().enumerate() {
+                let target = *tab_id;
+                list = list.child(
+                    div().id(eid(format!("set-search-{i}"))).flex().flex_row().items_center().gap(px(10.)).w_full().px(px(10.)).py(px(8.)).rounded(px(7.))
+                        .cursor_pointer().when(i % 2 == 1, |d| d.bg(rgb(t.row_alt))).hover(move |s| s.bg(rgb(t.surface2)))
+                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            this.settings_state.tab = target;
+                            this.settings_search_input.update(cx, |inp, cx| inp.set_text("", cx));
+                            cx.notify();
+                        }))
+                        .child(tag(t, *cat, t.accent))
+                        .child(div().flex_1().text_size(px(12.5)).text_color(rgb(t.text)).child(*item))
+                        .child(icon(t, Icon::ChevronRight, 14.0, t.faint)),
+                );
+            }
+            content = content.child(card(t).child(section_header(t, &format!("搜索设置：{} 项匹配", matches.len()), None)).child(list));
+            return root.child(div().flex().flex_row().gap(px(12.)).items_start().w_full().child(nav_card).child(content));
+        }
 
         let mut content = div().flex().flex_col().gap(px(12.)).flex_1().min_w(px(0.));
         match tab {

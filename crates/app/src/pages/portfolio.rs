@@ -181,7 +181,7 @@ impl AtwApp {
                 let form = card(t)
                     .child(section_header(t, "录入交易流水", None).child(div().flex().flex_row().items_center().gap(px(6.))
                         .child(tag(t, format!("初始资金 {:.0} · 费用 5 元", self.portfolio.ledger.initial_cash), t.muted))
-                        .child(btn(t, "pf-clear", "清空流水", false, self.portfolio.ledger.trades.is_empty()).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.clear_trades(cx))))))
+                        .child(btn(t, "pf-clear", "清空流水", false, self.portfolio.ledger.trades.is_empty()).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.open_confirm(crate::state::ConfirmDialog { title: "清空交易流水".into(), message: "将删除本地全部交易流水记录，无法恢复。".into(), confirm_label: "清空".into(), danger: true, action: crate::state::ConfirmAction::ClearTrades }, cx))))))
                     .child(div().flex().flex_row().items_end().gap(px(8.)).flex_wrap().w_full()
                         .child(div().w(px(150.)).child(field(t, "股票代码", self.trade_symbol_input.clone())))
                         .child(div().w(px(170.)).child(field(t, "成交价（留空取现价）", self.trade_price_input.clone())))

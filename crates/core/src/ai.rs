@@ -5,6 +5,7 @@ use crate::agents::data_brief;
 use crate::config::Settings;
 use crate::domain::*;
 use crate::llm::{ChatMessage, LlmConfig};
+use std::sync::atomic::AtomicBool;
 use crate::providers::service::MarketService;
 use crate::screener::{strategy_by_id as screen_strategy, HardFilterConfig, ScreenSummary, strategies};
 use crate::signal::Sensitivity;
@@ -140,6 +141,32 @@ pub fn build_context(svc: &MarketService, question: &str) -> Result<String, Stri
         out.push_str(&format!("【热门板块】{}\n", themes.iter().take(8).map(|t| format!("{}({:+.2}%)", t.name, t.change_pct)).collect::<Vec<_>>().join("、")));
     }
     Ok(out)
+}
+
+/// 流式 AI 问答（与 [`chat`] 相同的真实数据接地与规则，额外逐段回调输出文本）。
+pub fn chat_stream(
+    svc: &MarketService,
+    settings: &Settings,
+    history: &[ChatTurn],
+    on_delta: &mut dyn FnMut(&str),
+    cancel: &AtomicBool,
+) -> Result<String, String> {
+    let cfg = ready_llm(settings)?;
+    let last_user = history.iter().rev().find(|m| m.role == "user").map(|m| m.content.clone()).ok_or_else(|| "缺少用户问题".to_string())?;
+    let context = build_context(svc, &last_user).unwrap_or_else(|e| format!("（实时数据获取失败：{e}）"));
+    let system = format!(
+        "你是 atw 的 A 股智能投研助手。回答规则：1) 只能基于给定真实数据与事实，禁止编造数字、价格或事件；2) 数据缺失时明确写“数据缺失”；3) 标注数据时间与来源；4) 结论要给出关键观察位、风险与失效条件；5) 不构成投资建议，不承诺收益；6) 用中文回答，条理清晰，先结论后要点。\n\n实时上下文：\n{context}"
+    );
+    let mut msgs = vec![ChatMessage { role: "system".into(), content: system }];
+    for m in history.iter().rev().take(8).collect::<Vec<_>>().into_iter().rev() {
+        if m.role == "user" || m.role == "assistant" {
+            if m.role == "assistant" && m.content.trim().is_empty() {
+                continue;
+            }
+            msgs.push(ChatMessage { role: m.role.clone(), content: m.content.clone() });
+        }
+    }
+    cfg.chat_stream(&msgs, on_delta, cancel)
 }
 
 /// AI 问答（自动接地真实个股/市场数据）。

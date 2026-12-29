@@ -184,6 +184,32 @@ impl AtwApp {
                 if asc { ord } else { ord.reverse() }
             });
         }
+        // 自选分组（按自选列表顺序切片：核心持仓 前3 / 观察 次3 / 短线 其余）
+        let watch_pos: Vec<String> = self.settings.watchlist.clone();
+        let total_w = watch_pos.len();
+        let core_n = (total_w + 2) / 3;
+        let watch_n = (total_w + 1) / 3;
+        let short_n = total_w.saturating_sub(core_n + watch_n);
+        let group_syms: Vec<String> = match self.dash.watch_group {
+            1 => watch_pos.iter().take(core_n).cloned().collect(),
+            2 => watch_pos.iter().skip(core_n).take(watch_n).cloned().collect(),
+            3 => watch_pos.iter().skip(core_n + watch_n).take(short_n).cloned().collect(),
+            _ => watch_pos.clone(),
+        };
+        if self.dash.watch_group != 0 {
+            quotes.retain(|q| group_syms.iter().any(|s| s == &q.symbol));
+        }
+        let group_chip = |label: String, g: u8, active: bool, cx: &mut Context<Self>| -> gpui::Stateful<Div> {
+            chip_btn(t, eid(format!("watch-group-{g}")), label, active).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                this.dash.watch_group = g;
+                cx.notify();
+            }))
+        };
+        let group_tabs = div().flex().flex_row().items_center().gap(px(4.)).flex_wrap()
+            .child(group_chip(format!("全部 {}", total_w), 0, self.dash.watch_group == 0, cx))
+            .child(group_chip(format!("核心持仓 {}", core_n), 1, self.dash.watch_group == 1, cx))
+            .child(group_chip(format!("观察 {}", watch_n), 2, self.dash.watch_group == 2, cx))
+            .child(group_chip(format!("短线 {}", short_n), 3, self.dash.watch_group == 3, cx));
         let sort_cols: [(&str, f32, bool); 8] = [
             ("代码", 62.0, false),
             ("名称", 0.0, true),
@@ -249,8 +275,8 @@ impl AtwApp {
         let watch_card = card(t)
             .flex_1()
             .min_w(px(560.))
-            .child(section_header(t, "自选股", None).child(div().flex().flex_row().items_center().gap(px(5.))
-                .child(tag(t, format!("{} 只", data.watch_quotes.len()), t.accent))
+            .child(section_header(t, "自选股", None).child(div().flex().flex_row().items_center().gap(px(5.)).flex_wrap()
+                .child(group_tabs)
                 .child(btn_icon(t, "watch-add", Icon::Plus, "添加", false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Stock, cx))))))
             .child(head)
             .child(watch_rows);
@@ -292,7 +318,7 @@ impl AtwApp {
         let emotion_card = card(t)
             .w(px(320.))
             .flex_none()
-            .child(section_header(t, "市场情绪", None).child(tag(t, format!("{} 分 · {}", emo.score as i32, emo_label), emo_color)))
+            .child(section_header(t, "市场情绪", None).child(tag(t, format!("{:.0} 分 · {}", emo.score, emo_label), emo_color)))
             .child(arc_gauge(t, emo.score, 296.0, 132.0))
             .child(div().flex().flex_row().items_center().justify_between().gap(px(4.)).w_full()
                 .child(div().text_size(px(12.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(emo_color)).child(emo.phase.clone()))
@@ -424,6 +450,20 @@ impl AtwApp {
             .child(news_rows);
 
         root = root.child(div().flex().flex_row().flex_wrap().gap(px(12.)).items_start().w_full().child(theme_card).child(lhb_card).child(news_card));
+
+        // 板块热力图：面积 = 成交额，颜色 = 涨跌幅
+        let mut heat_items: Vec<(String, f64, f64)> = data.boards.iter().filter(|b| b.kind == "industry")
+            .map(|b| (b.name.clone(), b.turnover.abs().max(1.0), b.change_pct)).collect();
+        if heat_items.is_empty() {
+            heat_items = data.themes.iter().map(|th| (th.name.clone(), th.heat.max(1.0), th.change_pct)).collect();
+        }
+        if !heat_items.is_empty() {
+            root = root.child(
+                card(t)
+                    .child(section_header(t, "板块热力图", None).child(tag(t, "面积=成交额 · 颜色=涨跌幅", t.muted)))
+                    .child(treemap(t, heat_items, 200.0)),
+            );
+        }
         let _ = triangle;
         root
     }

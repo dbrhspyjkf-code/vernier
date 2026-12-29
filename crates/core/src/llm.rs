@@ -3,6 +3,8 @@
 
 use crate::providers::http::HttpClient;
 use serde::{Deserialize, Serialize};
+use std::io::BufRead;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -129,6 +131,92 @@ impl LlmConfig {
             "messages": messages.iter().map(|m| serde_json::json!({"role": m.role, "content": m.content})).collect::<Vec<_>>(),
         });
         self.post(&body)
+    }
+
+    /// 流式多轮对话：解析 OpenAI 兼容 SSE `data: {...}`，逐段回调 `on_delta`；`cancel` 置位可中止。
+    /// 若服务端未返回 SSE 而是普通 JSON，则回退为整段输出。
+    pub fn chat_stream(
+        &self,
+        messages: &[ChatMessage],
+        on_delta: &mut dyn FnMut(&str),
+        cancel: &AtomicBool,
+    ) -> Result<String, String> {
+        if !self.is_ready() {
+            return Err("LLM 未配置：请在设置中填写 API Key 与模型".into());
+        }
+        let url = format!("{}/chat/completions", self.base_url.trim_end_matches('/'));
+        let client = HttpClient::new(Some(self.proxy.as_str()));
+        let body = serde_json::json!({
+            "model": self.model,
+            "temperature": self.temperature,
+            "max_tokens": self.max_tokens.max(4096),
+            "stream": true,
+            "messages": messages.iter().map(|m| serde_json::json!({"role": m.role, "content": m.content})).collect::<Vec<_>>(),
+        });
+        let req = client
+            .raw_agent()
+            .post(&url)
+            .timeout(Duration::from_secs(90))
+            .set("Authorization", &format!("Bearer {}", self.api_key.trim()))
+            .set("Content-Type", "application/json")
+            .set("Accept", "text/event-stream")
+            .set("Referer", "https://platform.deepseek.com/");
+        let resp = req.send_string(&body.to_string()).map_err(|e| match e {
+            ureq::Error::Status(code, resp) => {
+                let body = resp.into_string().unwrap_or_default();
+                format!("HTTP {code}: {}", body.chars().take(200).collect::<String>())
+            }
+            ureq::Error::Transport(t) => format!("网络错误: {t}"),
+        })?;
+        let reader = resp.into_reader();
+        let mut br = std::io::BufReader::new(reader);
+        let mut full = String::new();
+        let mut fallback = String::new();
+        let mut saw_sse = false;
+        let mut line = String::new();
+        loop {
+            line.clear();
+            let n = br.read_line(&mut line).map_err(|e| format!("LLM 流读取失败: {e}"))?;
+            if n == 0 {
+                break;
+            }
+            let trimmed = line.trim();
+            if let Some(data) = trimmed.strip_prefix("data:") {
+                saw_sse = true;
+                let data = data.trim();
+                if data == "[DONE]" {
+                    break;
+                }
+                if let Ok(v) = serde_json::from_str::<serde_json::Value>(data) {
+                    if let Some(err) = v.get("error").and_then(|e| e.get("message")).and_then(|m| m.as_str()) {
+                        return Err(format!("LLM API 错误: {err}"));
+                    }
+                    if let Some(delta) = v.pointer("/choices/0/delta/content").and_then(|v| v.as_str()) {
+                        if !delta.is_empty() {
+                            full.push_str(delta);
+                            on_delta(delta);
+                        }
+                    }
+                }
+                if cancel.load(Ordering::Relaxed) {
+                    return Ok(full);
+                }
+            } else if !trimmed.is_empty() && !trimmed.starts_with(':') && !trimmed.starts_with("event:") && !saw_sse {
+                fallback.push_str(&line);
+            }
+        }
+        if !saw_sse {
+            if fallback.trim().is_empty() {
+                return Err("LLM 响应为空".into());
+            }
+            let text = parse_completion(&fallback)?;
+            on_delta(&text);
+            return Ok(text);
+        }
+        if full.trim().is_empty() {
+            return Err("LLM 响应缺少内容".into());
+        }
+        Ok(full)
     }
 
     /// 单轮 system+user 补全。

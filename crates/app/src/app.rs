@@ -5,7 +5,7 @@ use crate::state::*;
 use crate::theme::{Theme, ThemeGlobal};
 use crate::widgets::*;
 use gpui::prelude::*;
-use gpui::{div, linear_color_stop, linear_gradient, px, rgb, Animation, AnimationExt, AppContext, ClickEvent, Context, FontWeight, SharedString, Window};
+use gpui::{div, linear_color_stop, linear_gradient, px, rgb, Animation, AnimationExt, AppContext, ClickEvent, Context, Div, FontWeight, SharedString, Window};
 use atw_core::ai::{self, ChatTurn};
 use atw_core::alert::{self, AlertKind, AlertRule};
 use atw_core::config::{data_dir, Settings};
@@ -21,6 +21,7 @@ use atw_core::storage::{import_trades_file, Store};
 use atw_core::util::{normalize_symbol, now_str, now_ts, today_str};
 use atw_core::workflows::{self, PortfolioCheck};
 use std::collections::HashMap;
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -83,6 +84,7 @@ impl AtwApp {
         let factor_input = make_input(cx, "计算因子的股票代码", &stock_symbol, false);
         let strategy_input = make_input(cx, "回测策略 ID，如 vq01", "vq01", false);
         let trade_csv_input = make_input(cx, "同花顺导出成交记录 CSV 路径，例如 D:\\成交.xlsx.csv", "", false);
+        let settings_search_input = make_input(cx, "搜索设置", "", false);
 
         let chat = store.chat();
         let agent_history = store.list_agents();
@@ -150,6 +152,9 @@ impl AtwApp {
             trade_csv_input,
             sensitivity,
             sidebar_collapsed: false,
+            confirm: None,
+            drawer: None,
+            settings_search_input,
         };
         let mut subs = Vec::new();
         subs.push(cx.subscribe(&app.search_input, |this, _, _: &InputEvent, cx| this.on_search(cx)));
@@ -160,6 +165,7 @@ impl AtwApp {
         subs.push(cx.subscribe(&app.nl_input, |this, _, _: &InputEvent, cx| this.run_nl_screen(cx)));
         subs.push(cx.subscribe(&app.factor_input, |this, _, _: &InputEvent, cx| this.load_factors(cx)));
         subs.push(cx.subscribe(&app.strategy_input, |this, _, _: &InputEvent, cx| this.run_backtest(cx)));
+        subs.push(cx.observe(&app.settings_search_input, |_this, _, cx| cx.notify()));
         subs.push(cx.subscribe(&app.history_days_input, |this, _, _: &InputEvent, cx| this.save_history_settings(cx)));
         app._subscriptions = subs;
         app
@@ -1391,53 +1397,128 @@ impl AtwApp {
             return;
         }
         if !self.settings.llm_with_proxy().is_ready() {
-            self.ai.error = Some("未配置 DeepSeek API Key：请到「系统设置 → DeepSeek」填写后再使用 AI 问答。".into());
+            self.ai.error = Some("未配置 DeepSeek API Key：请到「系统设置 → AI 模型」填写后再使用 AI 问答。".into());
             cx.notify();
             return;
         }
         let generation = self.ai.chat_generation.wrapping_add(1);
         self.ai.chat_generation = generation;
-        self.ai.messages.push(ChatTurn { role: "user".into(), content: text, time: now_str() });
+        // 流式状态初始化
+        {
+            let mut buf = self.ai.stream_buf.lock().unwrap_or_else(|e| e.into_inner());
+            *buf = AiStreamBuf::default();
+        }
+        self.ai.cancel.store(false, Ordering::Relaxed);
+        self.ai.stopped = false;
+        let user_turn = ChatTurn { role: "user".into(), content: text, time: now_str() };
+        let mut history = self.ai.messages.clone();
+        history.push(user_turn.clone());
+        self.ai.messages.push(user_turn);
+        self.ai.messages.push(ChatTurn { role: "assistant".into(), content: String::new(), time: now_str() });
         self.store.save_chat(&self.ai.messages);
         self.ai.sending = true;
         self.ai.error = None;
         self.ai.chat_export_note = None;
         self.ai_input.update(cx, |i, cx| i.set_text("", cx));
         cx.notify();
+
         let svc = self.svc.clone();
         let settings = self.settings.clone();
-        let history = self.ai.messages.clone();
-        let task = cx.background_spawn(async move { ai::chat(&svc, &settings, &history) });
-        cx.spawn(async move |this, cx| {
-            let res = task.await;
-            let _ = this.update(cx, |this, cx| {
-                if this.ai.chat_generation != generation {
-                    return;
+        let buf = self.ai.stream_buf.clone();
+        let cancel = self.ai.cancel.clone();
+        std::thread::spawn(move || {
+            let buf_delta = buf.clone();
+            let mut on_delta = move |delta: &str| {
+                if let Ok(mut b) = buf_delta.lock() {
+                    b.text.push_str(delta);
                 }
+            };
+            let res = ai::chat_stream(&svc, &settings, &history, &mut on_delta, &cancel);
+            let mut b = buf.lock().unwrap_or_else(|e| e.into_inner());
+            if b.text.trim().is_empty() {
                 match res {
-                    Ok(reply) => {
-                        this.ai.messages.push(ChatTurn { role: "assistant".into(), content: reply, time: now_str() });
-                        this.store.save_chat(&this.ai.messages);
-                        this.ai.error = None;
+                    Ok(text) => b.text = text,
+                    Err(e) => {
+                        if !cancel.load(Ordering::Relaxed) {
+                            b.error = Some(e);
+                        }
                     }
-                    Err(e) => this.ai.error = Some(e),
                 }
-                this.ai.sending = false;
-                cx.notify();
-            });
-        })
-        .detach();
+            }
+            b.finished = true;
+        });
+
+        let buf = self.ai.stream_buf.clone();
         let exec = cx.background_executor().clone();
         cx.spawn(async move |this, cx| {
-            exec.timer(Duration::from_secs(30)).await;
-            let _ = this.update(cx, |this, cx| {
-                if this.ai.sending && this.ai.chat_generation == generation {
-                    this.ai.error = Some("DeepSeek 响应较慢（已超过 30 秒），请检查网络/代理设置；仍在等待结果…".into());
-                    cx.notify();
+            loop {
+                exec.timer(Duration::from_millis(60)).await;
+                let (text, finished, error) = {
+                    let b = buf.lock().unwrap_or_else(|e| e.into_inner());
+                    (b.text.clone(), b.finished, b.error.clone())
+                };
+                let done = this
+                    .update(cx, |this, cx| {
+                        if this.ai.chat_generation != generation {
+                            return true;
+                        }
+                        if let Some(last) = this.ai.messages.last_mut() {
+                            if last.role == "assistant" {
+                                last.content = text.clone();
+                            }
+                        }
+                        this.ai.sending = !finished;
+                        if finished {
+                            let was_stopped = this.ai.stopped;
+                            if was_stopped {
+                                this.ai.error = None;
+                            } else if let Some(e) = error {
+                                this.ai.error = Some(e);
+                            }
+                            if let Some(last) = this.ai.messages.last_mut() {
+                                if last.role == "assistant" && last.content.trim().is_empty() {
+                                    last.content = if was_stopped { "（已停止生成）".into() } else { "（未返回内容）".into() };
+                                }
+                            }
+                            this.ai.stopped = false;
+                            this.store.save_chat(&this.ai.messages);
+                        }
+                        cx.notify();
+                        finished
+                    })
+                    .unwrap_or(true);
+                if done {
+                    break;
                 }
-            });
+            }
         })
         .detach();
+    }
+
+    pub fn stop_ai(&mut self, cx: &mut Context<Self>) {
+        if !self.ai.sending {
+            return;
+        }
+        self.ai.cancel.store(true, Ordering::Relaxed);
+        self.ai.stopped = true;
+        self.set_toast("已停止生成", cx);
+        cx.notify();
+    }
+
+    pub fn open_confirm(&mut self, dialog: ConfirmDialog, cx: &mut Context<Self>) {
+        self.confirm = Some(dialog);
+        cx.notify();
+    }
+
+    pub fn run_confirm(&mut self, cx: &mut Context<Self>) {
+        let Some(d) = self.confirm.take() else {
+            return;
+        };
+        match d.action {
+            ConfirmAction::ClearChat => self.clear_ai(cx),
+            ConfirmAction::ClearTrades => self.clear_trades(cx),
+        }
+        cx.notify();
     }
 
     pub fn export_chat(&mut self, cx: &mut Context<Self>) {
@@ -1465,8 +1546,10 @@ impl AtwApp {
 
     pub fn clear_ai(&mut self, cx: &mut Context<Self>) {
         self.ai.chat_generation = self.ai.chat_generation.wrapping_add(1);
+        self.ai.cancel.store(true, Ordering::Relaxed);
         self.ai.messages.clear();
         self.ai.sending = false;
+        self.ai.stopped = false;
         self.store.save_chat(&self.ai.messages);
         self.ai.error = None;
         self.ai.chat_export_note = None;
@@ -1987,10 +2070,28 @@ impl AtwApp {
         }
     }
 
+    fn page_sub(page: Page) -> &'static str {
+        match page {
+            Page::Dashboard => "沪深北 · 实时行情",
+            Page::Stock => "K 线 · 指标 · 资金 · 决策",
+            Page::News => "7x24 快讯 · 公告 · 研报 · 龙虎榜",
+            Page::Screen => "多因子选股 · 全市场扫描",
+            Page::Ai => "投研问答 · 问财选股",
+            Page::Agents => "多智能体协作研判",
+            Page::Research => "深度研究报告",
+            Page::Quant => "策略回测 · 因子 · 强化学习",
+            Page::Review => "短线复盘 · 情绪周期",
+            Page::Signal => "条件预警 · 信号监控",
+            Page::Portfolio => "持仓 · 风险 · 交易流水",
+            Page::Settings => "通用 · 数据 · AI · API",
+        }
+    }
+
     fn render_sidebar(&self, t: Theme, cx: &mut Context<Self>) -> impl IntoElement {
         let collapsed = self.sidebar_collapsed;
-        let mut nav = div().flex().flex_col().gap(px(1.)).w_full();
+        let mut nav = div().flex().flex_col().gap(px(2.)).w_full();
         let mut current_group = "";
+        let mut nav_idx = 0usize;
         for (idx, page) in Page::ALL.iter().enumerate() {
             if *page == Page::Settings {
                 continue;
@@ -2001,19 +2102,14 @@ impl AtwApp {
                 current_group = page.group();
                 if collapsed {
                     if idx > 0 && current_group != "行情" {
-                        nav = nav.child(div().w(px(26.)).h(px(1.)).bg(rgb(t.border_soft)).my(px(5.)).mx(px(15.)).flex_none());
+                        nav = nav.child(div().w(px(26.)).h(px(1.)).bg(rgb(t.border_soft)).my(px(6.)).mx(px(15.)).flex_none());
                     }
                 } else {
                     nav = nav.child(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .items_center()
-                            .gap(px(4.))
-                            .w_full()
-                            .mt(px(if idx == 0 { 4. } else { 10. }))
+                        div().flex().flex_row().items_center().gap(px(4.)).w_full()
+                            .mt(px(if idx == 0 { 4. } else { 12. }))
                             .mb(px(2.))
-                            .px(px(8.))
+                            .px(px(10.))
                             .text_size(px(10.5))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(rgb(t.faint))
@@ -2021,40 +2117,82 @@ impl AtwApp {
                     );
                 }
             }
+            let hint = "";
+            let kbd_hint = match nav_idx {
+                0 => "1",
+                1 => "2",
+                2 => "3",
+                3 => "4",
+                4 => "5",
+                5 => "6",
+                6 => "7",
+                7 => "8",
+                8 => "9",
+                9 => "0",
+                10 => "-",
+                _ => "=",
+            };
+            let _ = hint;
+            nav_idx += 1;
             let btn = div()
                 .id(SharedString::from(format!("nav-{idx}")))
                 .flex()
                 .flex_row()
                 .items_center()
-                .gap(px(9.))
+                .gap(px(10.))
                 .w_full()
-                .h(px(31.))
+                .h(px(34.))
                 .when(collapsed, |d| d.justify_center())
-                .when(!collapsed, |d| d.pl(px(9.)).pr(px(6.)))
-                .rounded(px(6.))
+                .when(!collapsed, |d| d.pl(px(11.)).pr(px(8.)))
+                .rounded(px(7.))
                 .cursor_pointer()
                 .relative()
                 .bg(rgb(if active { t.accent_soft } else { t.sidebar }))
                 .hover(move |s| s.bg(rgb(if active { t.accent_soft } else { t.surface2 })))
                 .active(move |s| s.bg(rgb(t.surface3)))
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.navigate(page, cx)))
-                .when(active, |d| d.child(div().absolute().left(px(0.)).top(px(7.)).w(px(3.)).h(px(17.)).rounded(px(99.)).bg(rgb(t.accent))))
-                .child(icon(t, Self::page_icon(page), 16.0, if active { t.accent_text } else { t.muted }))
+                .when(active, |d| d.child(div().absolute().left(px(0.)).top(px(8.)).w(px(3.)).h(px(18.)).rounded(px(99.)).bg(rgb(t.accent))))
+                .child(icon(t, Self::page_icon(page), 17.0, if active { t.accent } else { t.muted }))
                 .when(!collapsed, |d| {
                     d.child(
-                        div()
-                            .text_size(px(12.5))
+                        div().flex_1().min_w(px(0.)).text_size(px(13.))
                             .font_weight(if active { FontWeight::SEMIBOLD } else { FontWeight::NORMAL })
-                            .text_color(rgb(if active { t.accent_text } else { t.muted }))
+                            .text_color(rgb(if active { t.accent_text } else { t.text }))
                             .child(page.label()),
+                    )
+                    .child(
+                        div().text_size(px(10.)).font_family("Consolas").text_color(rgb(t.faint))
+                            .px(px(5.)).py(px(1.)).rounded(px(4.)).border_1().border_color(rgb(t.border_soft))
+                            .child(kbd_hint),
                     )
                 });
             nav = nav.child(btn);
         }
-        let statuses = self.svc.data_status();
+        let statuses = if self.source_statuses.is_empty() { self.svc.data_status() } else { self.source_statuses.clone() };
         let ok_src = statuses.iter().any(|s| s.ok);
+        let latency = statuses.iter().filter(|s| s.ok).map(|s| s.latency_ms).min().unwrap_or(0);
         let api_ready = self.service_started;
         let dot_color = if statuses.is_empty() { t.faint } else if ok_src { t.good } else { t.up };
+        let brand = div().flex().flex_row().items_center().gap(px(8.)).w_full().mb(px(8.))
+            .when(collapsed, |d| d.justify_center())
+            .child(
+                div().flex().items_center().justify_center().w(px(30.)).h(px(30.)).flex_none().rounded(px(8.))
+                    .bg(linear_gradient(135., linear_color_stop(rgb(t.accent), 0.), linear_color_stop(rgb(t.accent2), 1.)))
+                    .text_color(rgb(0xFFFFFF)).font_weight(FontWeight::BOLD).text_size(px(16.)).child("a"),
+            )
+            .when(!collapsed, |d| {
+                d.child(
+                    div().flex().flex_col().gap(px(0.)).flex_1().min_w(px(0.))
+                        .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).text_color(rgb(t.text)).child("atw"))
+                        .child(div().text_size(px(9.5)).text_color(rgb(t.faint)).whitespace_nowrap().child("A股研究终端")),
+                )
+                .child(
+                    div().id("nav-collapse").flex().items_center().justify_center().w(px(24.)).h(px(24.)).rounded(px(6.)).cursor_pointer()
+                        .hover(move |s| s.bg(rgb(t.surface2)))
+                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.sidebar_collapsed = !this.sidebar_collapsed; cx.notify(); }))
+                        .child(icon(t, Icon::PanelLeft, 14.0, t.muted)),
+                )
+            });
         div()
             .flex()
             .flex_col()
@@ -2065,21 +2203,17 @@ impl AtwApp {
             .bg(rgb(t.sidebar))
             .border_r_1()
             .border_color(rgb(t.border))
-            .when(collapsed, |d| d.px(px(6.)).py(px(8.)))
-            .when(!collapsed, |d| d.px(px(10.)).py(px(10.)))
+            .when(collapsed, |d| d.px(px(6.)).py(px(10.)))
+            .when(!collapsed, |d| d.px(px(10.)).py(px(12.)))
             .child(
                 div().flex().flex_col().w_full()
-                    .child(
-                        div().flex().flex_row().items_center().mb(px(4.))
-                            .when(collapsed, |d| d.justify_center())
-                            .when(!collapsed, |d| d.justify_end())
-                            .child(
-                                div().id("nav-collapse").flex().items_center().justify_center().w(px(26.)).h(px(26.)).rounded(px(6.)).cursor_pointer()
-                                    .hover(move |s| s.bg(rgb(t.surface2)))
-                                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.sidebar_collapsed = !this.sidebar_collapsed; cx.notify(); }))
-                                    .child(icon(t, Icon::PanelLeft, 15.0, t.muted)),
-                            ),
-                    )
+                    .child(brand)
+                    .when(collapsed, |d| d.child(
+                        div().id("nav-collapse").flex().items_center().justify_center().w(px(34.)).h(px(26.)).rounded(px(6.)).cursor_pointer().mb(px(6.))
+                            .hover(move |s| s.bg(rgb(t.surface2)))
+                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.sidebar_collapsed = !this.sidebar_collapsed; cx.notify(); }))
+                            .child(icon(t, Icon::PanelLeft, 15.0, t.muted)),
+                    ))
                     .child(nav),
             )
             .child(
@@ -2090,30 +2224,30 @@ impl AtwApp {
                             .flex()
                             .flex_row()
                             .items_center()
-                            .gap(px(9.))
+                            .gap(px(10.))
                             .w_full()
-                            .h(px(30.))
-                            .rounded(px(6.))
+                            .h(px(33.))
+                            .rounded(px(7.))
                             .cursor_pointer()
                             .when(collapsed, |d| d.justify_center())
-                            .when(!collapsed, |d| d.px(px(9.)))
+                            .when(!collapsed, |d| d.px(px(11.)))
                             .bg(rgb(if self.page == Page::Settings { t.accent_soft } else { t.sidebar }))
                             .hover(move |s| s.bg(rgb(t.surface2)))
                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Settings, cx)))
-                            .child(icon(t, Icon::Settings, 16.0, if self.page == Page::Settings { t.accent_text } else { t.muted }))
-                            .when(!collapsed, |d| d.child(div().text_size(px(12.5)).text_color(rgb(if self.page == Page::Settings { t.accent_text } else { t.muted })).child("系统设置"))),
+                            .child(icon(t, Icon::Settings, 17.0, if self.page == Page::Settings { t.accent } else { t.muted }))
+                            .when(!collapsed, |d| d.child(div().text_size(px(13.)).font_weight(if self.page == Page::Settings { FontWeight::SEMIBOLD } else { FontWeight::NORMAL }).text_color(rgb(if self.page == Page::Settings { t.accent_text } else { t.text })).child("系统设置"))),
                     )
+                    .child(div().w_full().h(px(1.)).bg(rgb(t.border_soft)).my(px(2.)))
                     .child(
                         div()
-                            .flex()
-                            .flex_row()
-                            .items_center()
-                            .gap(px(7.))
-                            .w_full()
+                            .flex().flex_row().items_center().gap(px(7.)).w_full()
                             .when(collapsed, |d| d.justify_center())
-                            .when(!collapsed, |d| d.px(px(9.)).py(px(6.)).rounded(px(6.)).bg(rgb(t.surface2)))
+                            .when(!collapsed, |d| d.px(px(10.)).py(px(5.)))
                             .child(div().w(px(7.)).h(px(7.)).rounded(px(99.)).flex_none().bg(rgb(dot_color)))
-                            .when(!collapsed, |d| d.child(div().text_size(px(11.)).text_color(rgb(t.muted)).whitespace_nowrap().child(if api_ready { "本地服务运行中" } else { "本地服务未启动" }))),
+                            .when(!collapsed, |d| d.child(
+                                div().flex_1().text_size(px(10.5)).text_color(rgb(t.muted)).whitespace_nowrap()
+                                    .child(if ok_src { if latency > 0 { format!("行情服务 {}ms", latency) } else { "行情服务已连接".into() } } else if api_ready { "本地服务运行中".into() } else { "服务待连接".into() }),
+                            )),
                     ),
             )
     }
@@ -2125,13 +2259,24 @@ impl AtwApp {
         } else if phase.contains("集合") {
             t.warn
         } else {
-            t.muted
+            t.faint
         };
         let clock = chrono::Local::now().format("%H:%M:%S").to_string();
         let sync_running = self.history_status.running;
         let sync_total = self.history_status.total.max(self.history_status.done).max(1);
         let sync_pct = (self.history_status.done as f64 / sync_total as f64 * 100.0).clamp(0.0, 100.0);
         let alert_count = self.signal.events.len();
+        let statuses = if self.source_statuses.is_empty() { self.svc.data_status() } else { self.source_statuses.clone() };
+        let latency = statuses.iter().filter(|s| s.ok).map(|s| s.latency_ms).min().unwrap_or(0);
+        let dark = self.settings.is_theme_dark();
+        let drawer_on = self.drawer.is_some();
+        let search_box = div()
+            .flex().flex_row().items_center().gap(px(6.))
+            .px(px(9.)).h(px(34.)).w(px(258.)).rounded(px(8.))
+            .bg(rgb(t.surface2)).border_1().border_color(rgb(t.border))
+            .child(icon(t, Icon::Search, 15.0, t.muted))
+            .child(div().flex_1().min_w(px(0.)).child(self.search_input.clone()))
+            .child(kbd(t, "Ctrl K"));
         div()
             .flex()
             .flex_row()
@@ -2139,64 +2284,48 @@ impl AtwApp {
             .justify_between()
             .gap(px(10.))
             .w_full()
-            .h(px(48.))
+            .h(px(54.))
             .flex_none()
             .relative()
-            .px(px(14.))
+            .px(px(16.))
             .bg(rgb(t.topbar))
             .border_b_1()
             .border_color(rgb(t.border))
             .child(
-                div().flex().flex_row().items_center().gap(px(9.)).flex_none()
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .w(px(26.))
-                            .h(px(26.))
-                            .rounded(px(7.))
-                            .bg(linear_gradient(135., linear_color_stop(rgb(t.accent), 0.), linear_color_stop(rgb(t.accent2), 1.)))
-                            .text_color(rgb(0xFFFFFF))
-                            .font_weight(FontWeight::BOLD)
-                            .text_size(px(14.))
-                            .child("a"),
-                    )
-                    .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).text_color(rgb(t.text)).child("atw"))
-                    .child(div().text_size(px(11.)).text_color(rgb(t.muted)).child("A股智能投研终端"))
-                    .child(tag(t, format!("v{}", env!("CARGO_PKG_VERSION")), t.muted)),
+                div().flex().flex_col().gap(px(1.)).min_w(px(0.)).flex_1()
+                    .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).text_color(rgb(t.text)).child(self.page.label()))
+                    .child(div().text_size(px(10.5)).text_color(rgb(t.faint)).whitespace_nowrap().child(Self::page_sub(self.page))),
             )
             .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap(px(7.))
-                    .px(px(10.))
-                    .py(px(4.))
-                    .rounded(px(99.))
-                    .bg(rgb(t.surface))
-                    .border_1()
-                    .border_color(rgb(t.border_soft))
-                    .child(div().w(px(6.)).h(px(6.)).rounded(px(99.)).bg(rgb(phase_color)))
-                    .child(div().text_size(px(11.)).text_color(rgb(t.muted)).child(format!("A 股 · {}", phase)))
-                    .child(div().w(px(1.)).h(px(10.)).bg(rgb(t.border)))
-                    .child(div().font_family("Consolas").text_size(px(11.)).text_color(rgb(t.text)).child(clock))
-                    .when(sync_running, |d| d.child(div().w(px(1.)).h(px(10.)).bg(rgb(t.border))).child(div().text_size(px(10.5)).text_color(rgb(t.accent_text)).child(format!("同步 {:.0}%", sync_pct)))),
-            )
-            .child(
-                div().flex().flex_row().items_center().gap(px(6.)).flex_none()
+                div().flex().flex_row().items_center().gap(px(8.)).flex_none()
+                    .child(search_box)
                     .child(
-                        div().flex().flex_row().items_center().gap(px(5.))
-                            .child(icon(t, Icon::Search, 14.0, t.muted))
-                            .child(div().w(px(208.)).child(self.search_input.clone()))
-                            .child(kbd(t, "Ctrl K")),
+                        div().flex().flex_row().items_center().gap(px(5.)).px(px(8.)).h(px(28.)).rounded(px(99.))
+                            .bg(rgb(t.surface2)).border_1().border_color(rgb(t.border_soft))
+                            .child(div().w(px(6.)).h(px(6.)).rounded(px(99.)).bg(rgb(phase_color)))
+                            .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).whitespace_nowrap().child(format!("A股 · {}", phase)))
+                            .child(div().w(px(1.)).h(px(10.)).bg(rgb(t.border)))
+                            .child(div().font_family("Consolas").text_size(px(10.5)).text_color(rgb(t.text)).child(clock))
+                            .when(sync_running, |d| d.child(div().text_size(px(10.)).text_color(rgb(t.accent)).child(format!("同步{:.0}%", sync_pct)))),
                     )
                     .child(
-                        div().relative()
-                            .child(icon_btn_i(t, "top-bell", Icon::Bell).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Signal, cx))))
-                            .when(alert_count > 0, |d| d.child(div().absolute().top(px(4.)).right(px(4.)).w(px(6.)).h(px(6.)).rounded(px(99.)).bg(rgb(t.up)))),
+                        div().id("top-fresh").flex().flex_row().items_center().gap(px(5.)).px(px(7.)).h(px(28.)).rounded(px(7.))
+                            .hover(move |s| s.bg(rgb(t.surface2))).cursor_pointer()
+                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Settings, cx)))
+                            .child(div().w(px(6.)).h(px(6.)).rounded(px(99.)).bg(rgb(t.good)))
+                            .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child(if latency > 0 { format!("行情 {}ms", latency) } else { "行情已连接".into() })),
                     )
+                    .child(
+                        div().id("top-theme").flex().flex_row().items_center().gap(px(5.)).px(px(8.)).h(px(30.)).rounded(px(7.))
+                            .cursor_pointer().hover(move |s| s.bg(rgb(t.surface2)))
+                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_theme(cx)))
+                            .child(icon(t, if dark { Icon::Moon } else { Icon::Sun }, 15.0, t.muted))
+                            .child(div().text_size(px(11.5)).text_color(rgb(t.muted)).child(if dark { "深色" } else { "浅色" })),
+                    )
+                    .child(icon_btn_i(t, "top-kbd", Icon::Keyboard).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.drawer = if this.drawer == Some(DrawerKind::Shortcuts) { None } else { Some(DrawerKind::Shortcuts) };
+                        cx.notify();
+                    })))
                     .child(icon_btn_i(t, "top-refresh", Icon::Refresh).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                         match this.page {
                             Page::Dashboard => this.refresh_dashboard(cx),
@@ -2215,21 +2344,133 @@ impl AtwApp {
                         }
                         this.set_toast("已刷新", cx);
                     })))
-                    .child(btn_icon(t, "top-ai", Icon::Sparkles, "AI 助手", false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Ai, cx))))
-                    .child(icon_btn_i(t, "top-theme", if self.settings.is_theme_dark() { Icon::Sun } else { Icon::Moon }).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_theme(cx))))
-                    .child(icon_btn_i(t, "top-settings", Icon::Settings).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Settings, cx)))),
+                    .child(
+                        div().relative()
+                            .child(icon_btn_i(t, "top-bell", Icon::Bell).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.drawer = if this.drawer == Some(DrawerKind::Alerts) { None } else { Some(DrawerKind::Alerts) };
+                                cx.notify();
+                            })))
+                            .when(alert_count > 0 && !drawer_on, |d| d.child(div().absolute().top(px(4.)).right(px(4.)).w(px(6.)).h(px(6.)).rounded(px(99.)).bg(rgb(t.up)))),
+                    )
+                    .child(
+                        div().flex().items_center().justify_center().w(px(30.)).h(px(30.)).rounded(px(99.))
+                            .bg(rgb(t.accent_soft)).text_color(rgb(t.accent_text)).text_size(px(12.)).font_weight(FontWeight::BOLD).child("A"),
+                    ),
             )
             .when(sync_running, |d| {
                 d.child(
-                    div()
-                        .absolute()
-                        .left(px(0.))
-                        .bottom(px(0.))
-                        .h(px(2.))
-                        .w(gpui::relative((sync_pct / 100.0).max(0.01) as f32))
-                        .bg(rgb(t.accent)),
+                    div().absolute().left(px(0.)).bottom(px(0.)).h(px(2.))
+                        .w(gpui::relative((sync_pct / 100.0).max(0.01) as f32)).bg(rgb(t.accent)),
                 )
             })
+    }
+
+    fn render_overlay(&self, t: Theme, cx: &mut Context<Self>) -> Div {
+        let mut layer = div().absolute().top(px(0.)).left(px(0.)).w_full().h_full();
+        if let Some(d) = &self.confirm {
+            let mut shade = rgb(0x0B0E14);
+            shade.a = 0.46;
+            let mut panel = div().flex().flex_col().gap(px(12.)).w(px(420.)).max_w(gpui::relative(0.9)).p(px(18.)).rounded(px(12.))
+                .bg(rgb(t.surface)).border_1().border_color(rgb(t.border));
+            panel = panel
+                .child(div().flex().flex_row().items_center().gap(px(8.))
+                    .child(icon(t, if d.danger { Icon::AlertTriangle } else { Icon::Info }, 18.0, if d.danger { t.up } else { t.accent }))
+                    .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).text_color(rgb(t.text)).child(d.title.clone())))
+                .child(div().text_size(px(12.5)).line_height(px(19.)).text_color(rgb(t.muted)).child(d.message.clone()))
+                .child(div().flex().flex_row().justify_end().gap(px(8.))
+                    .child(btn(t, "confirm-cancel", "取消", false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.confirm = None;
+                        cx.notify();
+                    })))
+                    .child(btn(t, "confirm-ok", d.confirm_label.clone(), true, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.run_confirm(cx)))));
+            let panel = panel.with_animation(
+                "confirm-dialog-in",
+                Animation::new(Duration::from_millis(150)).with_easing(|t| 1.0 - (1.0 - t).powi(3)),
+                |el, delta| el.opacity(0.2 + 0.8 * delta).mt(px((1.0 - delta) * 8.0)),
+            );
+            layer = layer.child(
+                div().absolute().top(px(0.)).left(px(0.)).size_full().flex().items_center().justify_center().bg(shade).child(panel),
+            );
+        }
+        if let Some(kind) = self.drawer {
+            let mut shade = rgb(0x0B0E14);
+            shade.a = 0.28;
+            let mut panel = div().flex().flex_col().gap(px(10.)).w(px(400.)).h_full().p(px(16.))
+                .bg(rgb(t.surface)).border_l_1().border_color(rgb(t.border));
+            let title = if kind == DrawerKind::Alerts { "条件预警" } else { "快捷键" };
+            panel = panel.child(
+                div().flex().flex_row().items_center().justify_between().w_full()
+                    .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).text_color(rgb(t.text)).child(title))
+                    .child(icon_btn_i(t, "drawer-close", Icon::X).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.drawer = None;
+                        cx.notify();
+                    }))),
+            );
+            if kind == DrawerKind::Alerts {
+                panel = panel.child(div().flex().flex_row().items_center().gap(px(8.))
+                    .child(tag(t, format!("{} 条规则", self.signal.rules.len()), t.accent))
+                    .child(tag(t, format!("{} 条触发", self.signal.events.len()), t.warn)));
+                let mut body = div().flex().flex_col().gap(px(6.)).w_full();
+                if !self.signal.events.is_empty() {
+                    body = body.child(div().text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.muted)).child("最近触发"));
+                    for ev in self.signal.events.iter().take(8) {
+                        body = body.child(
+                            div().flex().flex_col().gap(px(2.)).p(px(9.)).rounded(px(7.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border_soft))
+                                .child(div().flex().flex_row().items_center().justify_between()
+                                    .child(div().text_size(px(12.)).font_weight(FontWeight::MEDIUM).text_color(rgb(t.text)).child(ev.name.clone()))
+                                    .child(div().text_size(px(10.)).text_color(rgb(t.faint)).child(ev.time.clone())))
+                                .child(div().text_size(px(11.5)).text_color(rgb(t.up)).child(ev.message.clone())),
+                        );
+                    }
+                } else {
+                    body = body.child(empty_state(t, "暂无触发记录 · 在信号预警页新增规则"));
+                }
+                for r in self.signal.rules.iter().take(8) {
+                    body = body.child(
+                        div().flex().flex_row().items_center().justify_between().px(px(9.)).py(px(6.)).rounded(px(6.)).bg(rgb(t.surface2))
+                            .child(div().flex().flex_col().gap(px(1.))
+                                .child(div().text_size(px(11.5)).text_color(rgb(t.text)).child(format!("{} {}", r.symbol, r.name)))
+                                .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child(atw_core::alert::rule_description(r))))
+                            .child(tag(t, if r.triggered { "已触发" } else if r.enabled { "监控中" } else { "暂停" }, if r.triggered { t.warn } else if r.enabled { t.good } else { t.faint })),
+                    );
+                }
+                panel = panel.child(div().id("drawer-scroll").flex().flex_col().gap(px(6.)).flex_1().overflow_y_scroll().child(body))
+                    .child(btn_icon(t, "drawer-go-signal", Icon::Bell, "前往信号预警", true, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.drawer = None;
+                        this.navigate(Page::Signal, cx);
+                    })));
+            } else {
+                let rows: [(&str, &str); 8] = [
+                    ("Ctrl + K", "全局聚焦搜索框（代码 / 名称 / 拼音首字母）"),
+                    ("Enter", "提交输入：搜索、AI 提问、问财选股、回测"),
+                    ("双击图表", "全屏 / 退出全屏（光标工具下）"),
+                    ("滚轮", "在 K 线 / 指数图上缩放可见区间"),
+                    ("拖拽图表", "平移历史区间（光标工具下）"),
+                    ("Ctrl + V", "粘贴（支持中文股票名称）"),
+                    ("Ctrl + A", "全选输入框内容"),
+                    ("Esc", "关闭当前弹窗 / 抽屉（按钮）"),
+                ];
+                let mut list = div().flex().flex_col().gap(px(2.)).w_full();
+                for (i, (k, desc)) in rows.iter().enumerate() {
+                    list = list.child(
+                        div().flex().flex_row().items_center().gap(px(10.)).px(px(8.)).py(px(7.)).rounded(px(6.))
+                            .when(i % 2 == 1, |d| d.bg(rgb(t.surface2)))
+                            .child(div().w(px(110.)).flex_none().child(kbd(t, k)))
+                            .child(div().text_size(px(12.)).text_color(rgb(t.text)).child(*desc)),
+                    );
+                }
+                panel = panel.child(list);
+            }
+            layer = layer.child(
+                div().absolute().top(px(0.)).left(px(0.)).size_full().flex().flex_row().justify_end().bg(shade)
+                    .child(div().id("drawer-backdrop").flex_1().h_full().on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.drawer = None;
+                        cx.notify();
+                    })))
+                    .child(panel),
+            );
+        }
+        layer
     }
 
     fn render_statusbar(&self, t: Theme, cx: &mut Context<Self>) -> impl IntoElement {
@@ -2260,7 +2501,7 @@ impl AtwApp {
                 div().flex().flex_row().items_center().gap(px(8.)).min_w(px(0.))
                     .child(div().flex().flex_row().items_center().gap(px(4.))
                         .child(div().w(px(6.)).h(px(6.)).rounded(px(99.)).bg(rgb(src_color)))
-                        .child(div().whitespace_nowrap().child(if statuses.is_empty() { "数据源待检测".to_string() } else if ok_src { format!("数据源正常 · {}ms", latency) } else { "数据源异常".to_string() })))
+                        .child(div().whitespace_nowrap().child(if statuses.is_empty() { "数据源待检测".to_string() } else if ok_src { if latency > 0 { format!("数据源正常 · {}ms", latency) } else { "数据源正常".to_string() } } else { "数据源异常".to_string() })))
                     .child(div().w(px(1.)).h(px(10.)).bg(rgb(t.border_soft)))
                     .child(div().flex().flex_row().items_center().gap(px(4.))
                         .child(icon(t, Icon::Database, 11.0, t.muted))
@@ -2301,6 +2542,7 @@ impl gpui::Render for AtwApp {
             Page::Settings => self.page_settings(cx),
         };
         div()
+            .relative()
             .flex()
             .flex_col()
             .size_full()
@@ -2362,5 +2604,6 @@ impl gpui::Render for AtwApp {
                             }),
                     ),
             )
+            .child(self.render_overlay(t, cx))
     }
 }

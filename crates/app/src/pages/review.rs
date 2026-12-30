@@ -45,6 +45,24 @@ impl AtwApp {
                             .child(metric(t, "热度 / 赚钱效应 / 结构", format!("{:.0} / {:.0} / {:.0}", emo.heat, emo.profit_effect, emo.structure), None, Some(t.heat_color(emo.heat)))));
                     root = root.child(emotion_card);
 
+                    if !snap.themes.is_empty() {
+                        let mut theme_rows = div().flex().flex_col().gap(px(1.)).w_full();
+                        theme_rows = theme_rows.child(table_header(t, &[("排名", 44.0, false), ("主线题材", 170.0, false), ("涨跌", 72.0, false), ("热度", 62.0, false), ("阶段", 88.0, false), ("上涨家数", 70.0, false), ("龙头", 0.0, true)]));
+                        for (i, th) in snap.themes.iter().take(5).enumerate() {
+                            let cells = vec![
+                                Cell::w(format!("#{}", i + 1), 44.).bold().color(t.accent),
+                                Cell::w(th.name.clone(), 170.).bold(),
+                                Cell::w(format!("{:+.2}%", th.change_pct), 72.).color(t.change_color(th.change_pct)),
+                                Cell::w(format!("{:.0}", th.heat), 62.).color(t.heat_color(th.heat)),
+                                Cell::w(th.stage.clone(), 88.).color(t.muted),
+                                Cell::w(format!("{}", th.up_count), 70.),
+                                Cell::flex(if th.reason.is_empty() { th.leader.clone() } else { format!("{} · {}", th.leader, th.reason) }).color(t.muted),
+                            ];
+                            theme_rows = theme_rows.child(table_row(t, &cells, i % 2 == 1));
+                        }
+                        root = root.child(card(t).child(section_header(t, "主线题材 Top5", None).child(tag(t, format!("{} 个板块", snap.themes.len()), t.warn))).child(theme_rows));
+                    }
+
                     // AI 复盘
                     let mut ai_box = div().flex().flex_col().gap(px(6.)).w_full();
                     if self.review.ai_running { ai_box = ai_box.child(empty_state(t, "DeepSeek 正在撰写复盘…")); }

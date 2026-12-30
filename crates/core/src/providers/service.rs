@@ -1070,6 +1070,59 @@ impl MarketService {
         Ok(picked)
     }
 
+    /// 回测标的池：若策略带市值/板块硬过滤，先在全市场快照里按该过滤条件取流动性最好的 N 只，
+    /// 避免四档分层池只命中 1–2 只小盘/红利股而让策略退化为买入持有；无硬过滤时沿用分层池。
+    pub fn liquid_symbols_for(&self, n: usize, exclude: &[String], filters: &[FilterRule]) -> Result<Vec<String>, String> {
+        let mut min_cap: Option<f64> = None;
+        let mut max_cap: Option<f64> = None;
+        let mut min_float: Option<f64> = None;
+        let mut max_float: Option<f64> = None;
+        let mut main_only = false;
+        let mut gem_only = false;
+        let mut exclude_st = false;
+        let mut exclude_loss = false;
+        for f in filters {
+            match f {
+                FilterRule::MinCap(v) => min_cap = Some(min_cap.map(|x: f64| x.max(*v)).unwrap_or(*v)),
+                FilterRule::MinFloatCap(v) => min_float = Some(min_float.map(|x: f64| x.max(*v)).unwrap_or(*v)),
+                FilterRule::MaxCap(v) => max_cap = Some(max_cap.map(|x: f64| x.min(*v)).unwrap_or(*v)),
+                FilterRule::MaxFloatCap(v) => max_float = Some(max_float.map(|x: f64| x.min(*v)).unwrap_or(*v)),
+                FilterRule::BoardMainOnly => main_only = true,
+                FilterRule::BoardGemOnly => gem_only = true,
+                FilterRule::ExcludeSt => exclude_st = true,
+                FilterRule::ExcludeLoss => exclude_loss = true,
+                _ => {}
+            }
+        }
+        if min_cap.is_none() && max_cap.is_none() && min_float.is_none() && max_float.is_none() && !main_only && !gem_only && !exclude_st && !exclude_loss {
+            return self.liquid_symbols(n, exclude);
+        }
+        let universe = self.universe()?;
+        let mut active: Vec<StockSnapshot> = universe
+            .into_iter()
+            .filter(|s| {
+                let board = Board::from_symbol(&s.symbol);
+                s.price > 0.0
+                    && s.amount > 20_000_000.0
+                    && !exclude.contains(&s.symbol)
+                    && !(exclude_st && s.st)
+                    && (!exclude_loss || (s.pe > 0.0 && s.pe.is_finite()))
+                    && min_cap.map(|v| s.market_cap >= v).unwrap_or(true)
+                    && max_cap.map(|v| s.market_cap > 0.0 && s.market_cap <= v).unwrap_or(true)
+                    && min_float.map(|v| s.float_cap >= v).unwrap_or(true)
+                    && max_float.map(|v| s.float_cap > 0.0 && s.float_cap <= v).unwrap_or(true)
+                    && (!main_only || board == Board::Main)
+                    && (!gem_only || board == Board::Gem)
+            })
+            .collect();
+        active.sort_by(|x, y| y.amount.partial_cmp(&x.amount).unwrap_or(std::cmp::Ordering::Equal));
+        active.truncate(n.max(2));
+        if active.len() < 2 {
+            return Err("按策略硬过滤后，可交易股票不足 2 只".into());
+        }
+        Ok(active.into_iter().map(|s| s.symbol).collect())
+    }
+
     pub fn sma_of(&self, bars: &[Bar], n: usize) -> Vec<f64> {
         sma(&bars.iter().map(|b| b.close).collect::<Vec<_>>(), n)
     }

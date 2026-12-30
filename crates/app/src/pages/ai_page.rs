@@ -182,6 +182,62 @@ impl AtwApp {
             .child(section_header(t, "问财选股", None)
                 .child(chip_btn(t, "nl-ai-toggle", if self.ai.nl_ai_rerank { "AI 精选 · 开" } else { "AI 精选 · 关" }, self.ai.nl_ai_rerank).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.ai.nl_ai_rerank = !this.ai.nl_ai_rerank; cx.notify(); }))))
             .child(nl_box);
-        root.child(div().flex().flex_row().flex_wrap().gap(px(14.)).items_start().w_full().child(chat_card).child(nl_card))
+
+        // 右栏：可引用数据 / 最近提问 / 模型用量
+        let mut source_rows = div().flex().flex_col().gap(px(4.)).w_full();
+        for (name, detail) in [
+            ("实时行情", "指数 / 个股 / 五档"),
+            ("历史 K 线", "SQLite 前复权日线"),
+            ("财务 F10", "估值 / 盈利 / 成长"),
+            ("资金流向", "主力净流 / 行业"),
+            ("龙虎榜", "席位 / 净买入"),
+            ("7x24 快讯", "公告 / 研报"),
+            ("复盘情绪", "涨停 / 炸板 / 晋级"),
+        ] {
+            source_rows = source_rows.child(div().flex().flex_row().items_center().justify_between().gap(px(6.)).px(px(7.)).py(px(5.)).rounded(px(6.)).bg(rgb(t.surface2))
+                .child(div().flex().flex_col().gap(px(1.))
+                    .child(div().text_size(px(11.5)).font_weight(FontWeight::MEDIUM).text_color(rgb(t.text)).child(name))
+                    .child(div().text_size(px(9.5)).text_color(rgb(t.muted)).child(detail)))
+                .child(tag(t, "已接入", t.good)));
+        }
+        let recent_questions: Vec<String> = self.ai.messages.iter().filter(|m| m.role == "user").rev().take(5).map(|m| m.content.clone()).collect();
+        let mut q_rows = div().flex().flex_col().gap(px(4.)).w_full();
+        if recent_questions.is_empty() {
+            q_rows = q_rows.child(div().text_size(px(11.)).text_color(rgb(t.faint)).child("暂无提问；从左侧示例或输入框开始。"));
+        }
+        for (i, q) in recent_questions.iter().enumerate() {
+            let text = q.clone();
+            q_rows = q_rows.child(
+                div().id(eid(format!("ai-recent-{i}"))).flex().flex_col().gap(px(2.)).p(px(7.)).rounded(px(6.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border_soft))
+                    .cursor_pointer().hover(move |st| st.bg(rgb(t.surface3)))
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.ai_input.update(cx, |inp, inp_cx| inp.set_text(text.clone(), inp_cx));
+                        cx.notify();
+                    }))
+                    .child(div().text_size(px(11.)).text_color(rgb(t.text)).child(q.chars().take(60).collect::<String>())),
+            );
+        }
+        let msg_count = self.ai.messages.len();
+        let char_count: usize = self.ai.messages.iter().map(|m| m.content.chars().count()).sum();
+        let info_card = card(t).w(px(270.)).flex_none()
+            .child(section_header(t, "投研上下文", None).child(tag(t, &llm.model, if llm.is_ready() { t.accent } else { t.warn })))
+            .child(div().flex().flex_col().gap(px(6.)).w_full()
+                .child(div().text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.muted)).child("可引用数据"))
+                .child(source_rows)
+                .child(divider(t))
+                .child(div().text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.muted)).child("最近提问"))
+                .child(q_rows)
+                .child(divider(t))
+                .child(div().text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.muted)).child("模型用量"))
+                .child(div().flex().flex_row().gap(px(2.)).w_full()
+                    .child(metric(t, "消息", format!("{}", msg_count), None, None))
+                    .child(metric(t, "字符", format!("{}", char_count), None, None))
+                    .child(metric(t, "状态", if self.ai.sending { "生成中".to_string() } else if llm.is_ready() { "就绪".to_string() } else { "未配置".to_string() }, None, Some(if llm.is_ready() { t.good } else { t.warn }))))
+                .child(div().text_size(px(10.)).text_color(rgb(t.faint)).child("仅统计当前本地对话的字符数，不估算或虚构 token 账单。"))
+                .child(btn(t, "ai-info-settings", "打开模型设置", false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.settings_state.tab = 4;
+                    this.navigate(Page::Settings, cx);
+                }))));
+        root.child(div().flex().flex_row().flex_wrap().gap(px(14.)).items_start().w_full().child(chat_card).child(nl_card).child(info_card))
     }
 }

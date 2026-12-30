@@ -464,6 +464,19 @@ pub fn run_backtest(dataset: &Dataset, config: &BacktestConfig) -> BacktestRepor
         monthly.push((last_month, (month_end_nav / month_start_nav - 1.0) * 100.0));
     }
 
+    let buy_count = trades.iter().filter(|t| t.side == "买入").count();
+    let sell_count = trades.iter().filter(|t| t.side == "卖出").count();
+    let mut warnings = vec![
+        "调仓日收盘选股、次日开盘成交；T+1 与涨跌停限制生效".to_string(),
+        "费用：佣金万三（最低 5 元）+ 印花税万五（卖出）+ 滑点万五".to_string(),
+        "基准为股票池等权持有；不含分红与拆股调整".to_string(),
+    ];
+    if trades.len() < 2 || sell_count == 0 || round_trips.len() < 3 {
+        warnings.push(format!(
+            "样本不足：区间内仅 {} 笔记录（买 {} / 卖 {}，已平仓 {} 笔）。年化、Sharpe、Sortino、Calmar 与胜率仅供参考；建议扩大股票池或拉长回测区间。",
+            trades.len(), buy_count, sell_count, round_trips.len()
+        ));
+    }
     report.metrics = BacktestMetrics {
         total_return,
         annual_return,
@@ -488,11 +501,7 @@ pub fn run_backtest(dataset: &Dataset, config: &BacktestConfig) -> BacktestRepor
     report.positions = positions_out;
     report.unfilled = unfilled;
     report.monthly = monthly;
-    report.warnings = vec![
-        "调仓日收盘选股、次日开盘成交；T+1 与涨跌停限制生效".into(),
-        "费用：佣金万三（最低 5 元）+ 印花税万五（卖出）+ 滑点万五".into(),
-        "基准为股票池等权持有；不含分红与拆股调整".into(),
-    ];
+    report.warnings = warnings;
     report
 }
 
@@ -617,6 +626,20 @@ mod tests {
             }
         }
         assert!(active >= 34, "only {active}/41 strategies traded on demo dataset");
+    }
+
+    #[test]
+    fn rebalance_rotates_and_sells() {
+        let ds = demo_dataset();
+        for st in strategy_catalog() {
+            let rep = run_backtest(&ds, &BacktestConfig { strategy_id: st.id.clone(), ..Default::default() });
+            let buys = rep.trades.iter().filter(|t| t.side == "买入").count();
+            let sells = rep.trades.iter().filter(|t| t.side == "卖出").count();
+            if buys >= 2 && sells >= 1 {
+                return;
+            }
+        }
+        panic!("expected at least one strategy to rotate positions and emit sells on demo dataset");
     }
 
     #[test]

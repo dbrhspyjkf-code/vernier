@@ -59,6 +59,11 @@ impl AtwApp {
                         items.push(("现金".into(), cash_pct, t.muted));
                     }
                     root = root.child(card(t).child(section_header(t, "资产配置", None).child(tag(t, format!("{} 只持仓", s.holdings.len()), t.muted))).child(donut_chart(t, items, 128.0)));
+                } else {
+                    root = root.child(card(t)
+                        .child(section_header(t, "资产配置", None).child(tag(t, "空仓 · 100% 现金", t.muted)))
+                        .child(donut_chart(t, vec![("现金".into(), 100.0, t.muted)], 128.0))
+                        .child(div().text_size(px(11.)).text_color(rgb(t.muted)).child("当前无持仓：录入交易流水或导入券商 CSV 后，即按真实行情计算持仓权重与风险指标。")));
                 }
 
                 let mut ai_box = div().flex().flex_col().gap(px(6.)).w_full();
@@ -101,7 +106,17 @@ impl AtwApp {
                     return root;
                 };
                 if check.ledger.holdings.is_empty() {
-                    root = root.child(card(t).child(section_header(t, "风险体检", None)).child(empty_state(t, "当前空仓，暂无风险指标。先在「交易流水」录入或导入成交记录，系统会自动计算 VaR/ES、波动率、相关性与行业暴露。")).child(div().flex().flex_row().gap(px(6.)).child(btn(t, "pf-risk-go-trades", "去录入 / 导入交易流水", true, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.portfolio.tab = 3; cx.notify(); })))));
+                    root = root.child(card(t)
+                        .child(section_header(t, "风险体检", None).child(tag(t, "待建仓", t.muted)))
+                        .child(div().flex().flex_row().gap(px(6.)).flex_wrap().w_full()
+                            .child(stat(t, "VaR 95%", "--".to_string(), Some("单日损失分位".into()), Some(t.warn)))
+                            .child(stat(t, "ES 95%", "--".to_string(), Some("尾部平均损失".into()), Some(t.warn)))
+                            .child(stat(t, "VaR 99%", "--".to_string(), Some("极端损失分位".into()), Some(t.up)))
+                            .child(stat(t, "ES 99%", "--".to_string(), Some("极端尾部损失".into()), Some(t.up)))
+                            .child(stat(t, "年化波动", "--".to_string(), Some("近 180 日".into()), None))
+                            .child(stat(t, "最大回撤", "--".to_string(), Some("历史曲线".into()), None)))
+                        .child(empty_state(t, "当前空仓，暂无风险指标。先在「交易流水」录入或导入成交记录，系统会自动计算 VaR/ES、波动率、相关性与行业暴露。"))
+                        .child(div().flex().flex_row().gap(px(6.)).child(btn(t, "pf-risk-go-trades", "去录入 / 导入交易流水", true, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.portfolio.tab = 3; cx.notify(); })))));
                     return root;
                 }
                 let m = &check.metrics;
@@ -199,6 +214,7 @@ impl AtwApp {
                     .child(section_header(t, "从 CSV 导入", None).child(tag(t, "支持同花顺/券商导出", t.accent)))
                     .child(div().flex().flex_row().items_end().gap(px(8.)).flex_wrap().w_full()
                         .child(div().flex_1().min_w(px(320.)).child(field(t, "CSV 文件路径（支持 UTF-8 / GBK 编码）", self.trade_csv_input.clone())))
+                        .child(btn_icon(t, "pf-pick-csv", Icon::Upload, "选择文件", false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.pick_trade_csv(cx))))
                         .child(btn(t, "pf-import-csv", "导入 CSV", true, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.import_trades(cx)))))
                     .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child("自动识别表头列：成交日期、证券代码、证券名称、操作（买入/卖出）、成交价格、成交数量、手续费；示例：成交日期,证券代码,证券名称,操作,成交价格,成交数量,手续费"));
                 root = root.child(import_card);

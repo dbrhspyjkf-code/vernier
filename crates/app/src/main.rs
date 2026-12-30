@@ -52,7 +52,10 @@ fn main() {
             };
             cx.open_window(options, |window, cx| {
                 let app = cx.new(AtwApp::new);
-                app.update(cx, |app, cx| app.bootstrap(cx));
+                app.update(cx, |app, cx| {
+                    app.observe_appearance(window, cx);
+                    app.bootstrap(cx);
+                });
                 cx.new(|cx| gpui_component::Root::new(app, window, cx))
             })
             .detach_and_log_err(cx);

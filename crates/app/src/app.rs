@@ -7,7 +7,7 @@ use crate::widgets::*;
 use gpui::prelude::*;
 use gpui_component::avatar::Avatar;
 use gpui_component::button::{Button, ButtonVariants as _};
-use gpui::{div, linear_color_stop, linear_gradient, px, rgb, Animation, AnimationExt, AppContext, ClickEvent, Context, Div, FontWeight, SharedString, Window};
+use gpui::{div, linear_color_stop, linear_gradient, px, rgb, Animation, AnimationExt, AppContext, ClickEvent, Context, Div, FontWeight, PathPromptOptions, SharedString, Window, WindowAppearance};
 use atw_core::ai::{self, ChatTurn};
 use atw_core::alert::{self, AlertKind, AlertRule};
 use atw_core::config::{data_dir, Settings};
@@ -27,16 +27,16 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
 
-fn sync_gc_theme(cx: &mut gpui::App, t: Theme) {
+fn sync_gc_theme(cx: &mut gpui::App, t: Theme, font_scale: f32, density: f32) {
     use gpui_component::{Theme as GcTheme, ThemeMode as GcMode};
     GcTheme::change(if t.is_dark() { GcMode::Dark } else { GcMode::Light }, None, cx);
     GcTheme::update(cx, |theme| {
         theme.font_family = "Manrope".into();
         theme.mono_font_family = "JetBrains Mono".into();
-        theme.font_size = px(13.);
-        theme.mono_font_size = px(11.5);
-        theme.radius = px(8.);
-        theme.radius_lg = px(12.);
+        theme.font_size = px(13.0 * font_scale);
+        theme.mono_font_size = px(11.5 * font_scale);
+        theme.radius = px(8.0 * density);
+        theme.radius_lg = px(12.0 * density);
         theme.colors.background = rgb(t.bg).into();
         theme.colors.foreground = rgb(t.text).into();
         theme.colors.border = rgb(t.border).into();
@@ -78,9 +78,13 @@ impl AtwApp {
         }
         let svc = make_service(&settings);
         let history_status = svc.history_sync_status(settings.history_days.clamp(30, 3650));
-        let theme = Theme::for_dark(settings.is_theme_dark());
+        let mut theme = Theme::for_dark(settings.is_theme_dark());
+        if !settings.red_up {
+            std::mem::swap(&mut theme.up, &mut theme.down);
+            std::mem::swap(&mut theme.up_soft, &mut theme.down_soft);
+        }
         cx.set_global(ThemeGlobal(theme));
-        sync_gc_theme(cx, theme);
+        sync_gc_theme(cx, theme, settings.font_scale_factor(), settings.density_factor());
         let sensitivity = match settings.sensitivity.as_str() {
             "sensitive" => Sensitivity::Sensitive,
             "strict" => Sensitivity::Strict,
@@ -92,7 +96,13 @@ impl AtwApp {
         let stock_symbol = "600519".to_string();
         let llm_ready = settings.llm_with_proxy().is_ready();
 
+        let root_focus = cx.focus_handle();
         let search_input = make_input(cx, "搜索代码 / 名称 / 拼音", "", false);
+        let restore = root_focus.clone();
+        search_input.update(cx, |input, cx| {
+            input.set_restore_focus(restore);
+            cx.notify();
+        });
         let stock_input = make_input(cx, "股票代码 / 名称", &stock_symbol, false);
         let agents_input = make_input(cx, "股票代码", &stock_symbol, false);
         let research_input = make_input(cx, "股票代码", &stock_symbol, false);
@@ -116,6 +126,9 @@ impl AtwApp {
         let factor_input = make_input(cx, "计算因子的股票代码", &stock_symbol, false);
         let strategy_input = make_input(cx, "回测策略 ID，如 vq01", "vq01", false);
         let trade_csv_input = make_input(cx, "同花顺导出成交记录 CSV 路径，例如 D:\\成交.xlsx.csv", "", false);
+        let screen_pe_max_input = make_input(cx, "PE 上限，如 30", "", false);
+        let screen_cap_min_input = make_input(cx, "市值下限（亿），如 100", "", false);
+        let screen_chg_min_input = make_input(cx, "涨幅下限（%），如 0", "", false);
         let settings_search_input = make_input(cx, "搜索设置", "", false);
 
         let chat = store.chat();
@@ -158,6 +171,7 @@ impl AtwApp {
             source_statuses: Vec::new(),
             history_status,
             sync_poll_ticks: 0,
+            root_focus,
             search_input,
             stock_input,
             agents_input,
@@ -182,6 +196,12 @@ impl AtwApp {
             factor_input,
             strategy_input,
             trade_csv_input,
+            screen_pe_max_input,
+            screen_cap_min_input,
+            screen_chg_min_input,
+            system_dark: false,
+            search_suggest: Vec::new(),
+            search_seq: 0,
             sensitivity,
             sidebar_collapsed: false,
             confirm: None,
@@ -190,22 +210,67 @@ impl AtwApp {
             scroll_handle: gpui::ScrollHandle::new(),
         };
         let mut subs = Vec::new();
-        subs.push(cx.subscribe(&app.search_input, |this, _, _: &InputEvent, cx| this.on_search(cx)));
-        subs.push(cx.subscribe(&app.stock_input, |this, _, _: &InputEvent, cx| this.on_load_stock_click(cx)));
-        subs.push(cx.subscribe(&app.agents_input, |this, _, _: &InputEvent, cx| this.run_agents(cx)));
-        subs.push(cx.subscribe(&app.research_input, |this, _, _: &InputEvent, cx| this.run_research(cx)));
-        subs.push(cx.subscribe(&app.ai_input, |this, _, _: &InputEvent, cx| this.send_ai(cx)));
-        subs.push(cx.subscribe(&app.nl_input, |this, _, _: &InputEvent, cx| this.run_nl_screen(cx)));
-        subs.push(cx.subscribe(&app.factor_input, |this, _, _: &InputEvent, cx| this.load_factors(cx)));
-        subs.push(cx.subscribe(&app.strategy_input, |this, _, _: &InputEvent, cx| this.run_backtest(cx)));
+        subs.push(cx.subscribe(&app.search_input, |this, _, ev: &InputEvent, cx| match ev {
+            InputEvent::Submit => this.on_search(cx),
+            InputEvent::Changed => this.on_search_changed(cx),
+        }));
+        subs.push(cx.subscribe(&app.stock_input, |this, _, ev: &InputEvent, cx| if matches!(ev, InputEvent::Submit) { this.on_load_stock_click(cx) }));
+        subs.push(cx.subscribe(&app.agents_input, |this, _, ev: &InputEvent, cx| if matches!(ev, InputEvent::Submit) { this.run_agents(cx) }));
+        subs.push(cx.subscribe(&app.research_input, |this, _, ev: &InputEvent, cx| if matches!(ev, InputEvent::Submit) { this.run_research(cx) }));
+        subs.push(cx.subscribe(&app.ai_input, |this, _, ev: &InputEvent, cx| if matches!(ev, InputEvent::Submit) { this.send_ai(cx) }));
+        subs.push(cx.subscribe(&app.nl_input, |this, _, ev: &InputEvent, cx| if matches!(ev, InputEvent::Submit) { this.run_nl_screen(cx) }));
+        subs.push(cx.subscribe(&app.factor_input, |this, _, ev: &InputEvent, cx| if matches!(ev, InputEvent::Submit) { this.load_factors(cx) }));
+        subs.push(cx.subscribe(&app.strategy_input, |this, _, ev: &InputEvent, cx| if matches!(ev, InputEvent::Submit) { this.run_backtest(cx) }));
         subs.push(cx.observe(&app.settings_search_input, |_this, _, cx| cx.notify()));
-        subs.push(cx.subscribe(&app.history_days_input, |this, _, _: &InputEvent, cx| this.save_history_settings(cx)));
+        subs.push(cx.observe(&app.screen_pe_max_input, |_this, _, cx| cx.notify()));
+        subs.push(cx.observe(&app.screen_cap_min_input, |_this, _, cx| cx.notify()));
+        subs.push(cx.observe(&app.screen_chg_min_input, |_this, _, cx| cx.notify()));
+        subs.push(cx.subscribe(&app.history_days_input, |this, _, ev: &InputEvent, cx| if matches!(ev, InputEvent::Submit) { this.save_history_settings(cx) }));
         app._subscriptions = subs;
         app
     }
 
+    pub fn effective_dark(&self) -> bool {
+        match self.settings.theme.as_str() {
+            "dark" => true,
+            "system" => self.system_dark,
+            _ => false,
+        }
+    }
+
     pub fn theme(&self) -> Theme {
-        Theme::for_dark(self.settings.is_theme_dark())
+        let mut t = Theme::for_dark(self.effective_dark());
+        if !self.settings.red_up {
+            std::mem::swap(&mut t.up, &mut t.down);
+            std::mem::swap(&mut t.up_soft, &mut t.down_soft);
+        }
+        t
+    }
+
+    pub fn apply_theme(&mut self, cx: &mut Context<Self>) {
+        let t = self.theme();
+        cx.set_global(ThemeGlobal(t));
+        sync_gc_theme(cx, t, self.settings.font_scale_factor(), self.settings.density_factor());
+        cx.notify();
+    }
+
+    /// 跟随系统外观：窗口外观变化时只在 theme=system 下重新应用主题。
+    pub fn observe_appearance(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.system_dark = matches!(window.appearance(), WindowAppearance::Dark);
+        let sub = cx.observe_window_appearance(window, |this, window, cx| {
+            let dark = matches!(window.appearance(), WindowAppearance::Dark);
+            if this.system_dark != dark {
+                this.system_dark = dark;
+                if this.settings.theme == "system" {
+                    this.apply_theme(cx);
+                }
+            }
+        });
+        self._subscriptions.push(sub);
+        if self.settings.theme == "system" {
+            self.apply_theme(cx);
+        }
+        self.root_focus.focus(window, cx);
     }
 
     pub fn set_toast(&mut self, msg: impl Into<String>, cx: &mut Context<Self>) {
@@ -344,6 +409,8 @@ impl AtwApp {
     pub fn navigate(&mut self, page: Page, cx: &mut Context<Self>) {
         self.page = page;
         self.nav_seq = self.nav_seq.wrapping_add(1);
+        self.search_suggest.clear();
+        self.search_seq = self.search_seq.wrapping_add(1);
         self.scroll_handle.set_offset(gpui::point(px(0.), px(0.)));
         match page {
             Page::Dashboard => {
@@ -984,16 +1051,36 @@ impl AtwApp {
             let (mut rules, qmap, signals) = task.await;
             let events = alert::check_rules(&mut rules, &qmap, &signals, &now_str());
             let _ = this.update(cx, |this, cx| {
+                let notifications = this.settings.notifications_enabled && this.settings.notify_popup;
+                let notify_price = this.settings.notify_price;
+                let notify_ratio = this.settings.notify_ratio;
+                let notify_signal = this.settings.notify_signal;
+                let mut popup_msg: Vec<String> = Vec::new();
+                if notifications {
+                    for e in &events {
+                        let allowed = rules.iter().find(|r| r.id == e.rule_id).map(|r| match r.kind {
+                            AlertKind::PriceAbove | AlertKind::PriceBelow => notify_price,
+                            AlertKind::PctAbove | AlertKind::PctBelow | AlertKind::VolumeRatioAbove => notify_ratio,
+                            AlertKind::SignalBuy => notify_signal,
+                        }).unwrap_or(true);
+                        if allowed {
+                            popup_msg.push(e.message.clone());
+                        }
+                    }
+                }
                 this.store.save_alerts(&rules);
                 this.signal.rules = rules;
                 if !events.is_empty() {
-                    let msg: Vec<String> = events.iter().map(|e| e.message.clone()).collect();
                     let mut all = events;
                     all.extend(this.store.alert_events());
                     all.truncate(100);
                     this.store.save_alert_events(&all);
                     this.signal.events = all;
-                    this.set_toast(format!("预警触发：{}", msg.join("；")), cx);
+                    if !popup_msg.is_empty() {
+                        this.set_toast(format!("预警触发：{}", popup_msg.join("；")), cx);
+                    } else {
+                        cx.notify();
+                    }
                 } else {
                     cx.notify();
                 }
@@ -1172,6 +1259,8 @@ impl AtwApp {
         self.agents.symbol = symbol.clone();
         self.agents.running = true;
         self.agents.error = None;
+        self.agents.elapsed_ms = None;
+        self.agents.started_at = Some(std::time::Instant::now());
         cx.notify();
         let svc = self.svc.clone();
         let store = self.store.clone();
@@ -1194,6 +1283,7 @@ impl AtwApp {
                     }
                     Err(e) => this.agents.error = Some(e),
                 }
+                this.agents.elapsed_ms = this.agents.started_at.take().map(|t| t.elapsed().as_millis() as u64);
                 this.agents.running = false;
                 cx.notify();
             });
@@ -1552,6 +1642,7 @@ impl AtwApp {
         match d.action {
             ConfirmAction::ClearChat => self.clear_ai(cx),
             ConfirmAction::ClearTrades => self.clear_trades(cx),
+            ConfirmAction::ResetSettings => self.reset_settings(cx),
         }
         cx.notify();
     }
@@ -1680,6 +1771,107 @@ impl AtwApp {
         }
     }
 
+    pub fn pick_trade_csv(&mut self, cx: &mut Context<Self>) {
+        let rx = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some("选择同花顺 / 券商成交记录 CSV".into()),
+        });
+        cx.spawn(async move |this, cx| {
+            let res = rx.await;
+            let _ = this.update(cx, |this, cx| match res {
+                Ok(Ok(Some(paths))) => {
+                    if let Some(p) = paths.first() {
+                        this.trade_csv_input.update(cx, |i, cx| i.set_text(p.to_string_lossy().to_string(), cx));
+                        this.import_trades(cx);
+                    }
+                }
+                Ok(Ok(None)) => {}
+                Ok(Err(e)) => this.set_toast(format!("选择文件失败：{e}"), cx),
+                Err(e) => this.set_toast(format!("文件选择已取消：{e}"), cx),
+            });
+        })
+        .detach();
+    }
+
+    pub fn export_settings_json(&mut self, cx: &mut Context<Self>) {
+        let dir = self.store.root().join("exports");
+        let _ = std::fs::create_dir_all(&dir);
+        let stamp = chrono::Local::now().format("%Y%m%d_%H%M%S");
+        let path = dir.join(format!("atw-settings-{stamp}.json"));
+        match serde_json::to_string_pretty(&self.settings) {
+            Ok(json) => match std::fs::write(&path, json) {
+                Ok(_) => self.set_toast(format!("设置已导出：{}", path.display()), cx),
+                Err(e) => self.set_toast(format!("导出设置失败：{e}"), cx),
+            },
+            Err(e) => self.set_toast(format!("序列化设置失败：{e}"), cx),
+        }
+    }
+
+    fn apply_settings_snapshot(&mut self, settings: Settings, cx: &mut Context<Self>) {
+        self.settings = settings;
+        self.store.save_settings(&self.settings);
+        self.proxy_input.update(cx, |i, cx| i.set_text(self.settings.proxy.clone(), cx));
+        self.refresh_input.update(cx, |i, cx| i.set_text(self.settings.refresh_secs.to_string(), cx));
+        self.history_days_input.update(cx, |i, cx| i.set_text(self.settings.history_days.to_string(), cx));
+        self.api_port_input.update(cx, |i, cx| i.set_text(self.settings.api_port.to_string(), cx));
+        self.llm_base_input.update(cx, |i, cx| i.set_text(self.settings.llm.base_url.clone(), cx));
+        self.llm_key_input.update(cx, |i, cx| i.set_text(self.settings.llm.api_key.clone(), cx));
+        self.llm_model_input.update(cx, |i, cx| i.set_text(self.settings.llm.model.clone(), cx));
+        self.llm_proxy_input.update(cx, |i, cx| i.set_text(self.settings.llm.proxy.clone(), cx));
+        self.sensitivity = match self.settings.sensitivity.as_str() {
+            "sensitive" => Sensitivity::Sensitive,
+            "strict" => Sensitivity::Strict,
+            _ => Sensitivity::Standard,
+        };
+        let ready = self.settings.llm_with_proxy().is_ready();
+        self.agents.use_llm = ready;
+        self.research.use_llm = ready;
+        self.svc = make_service(&self.settings);
+        self.history_status = self.svc.history_sync_status(self.settings.history_days.clamp(30, 3650));
+        self.source_statuses.clear();
+        self.tick_seconds = 0;
+        self.dash = DashboardState::default();
+        self.apply_theme(cx);
+        self.refresh_dashboard(cx);
+    }
+
+    pub fn choose_settings_import(&mut self, cx: &mut Context<Self>) {
+        let rx = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some("选择 atw 设置 JSON".into()),
+        });
+        cx.spawn(async move |this, cx| {
+            let res = rx.await;
+            let _ = this.update(cx, |this, cx| match res {
+                Ok(Ok(Some(paths))) => {
+                    let Some(path) = paths.first() else {
+                        return;
+                    };
+                    match std::fs::read_to_string(path).ok().and_then(|s| serde_json::from_str::<Settings>(&s).ok()) {
+                        Some(settings) => {
+                            this.apply_settings_snapshot(settings, cx);
+                            this.set_toast(format!("已导入设置：{}", path.display()), cx);
+                        }
+                        None => this.set_toast("导入失败：不是有效的 atw settings.json", cx),
+                    }
+                }
+                Ok(Ok(None)) => {}
+                Ok(Err(e)) => this.set_toast(format!("选择文件失败：{e}"), cx),
+                Err(e) => this.set_toast(format!("文件选择已取消：{e}"), cx),
+            });
+        })
+        .detach();
+    }
+
+    pub fn reset_settings(&mut self, cx: &mut Context<Self>) {
+        self.apply_settings_snapshot(Settings::default(), cx);
+        self.set_toast("已恢复默认设置", cx);
+    }
+
     pub fn check_update(&mut self, cx: &mut Context<Self>) {
         if self.settings_state.update_checking {
             return;
@@ -1714,12 +1906,45 @@ impl AtwApp {
     // ----------------------------------------------------------------- 交互动作
 
     pub fn toggle_theme(&mut self, cx: &mut Context<Self>) {
-        self.settings.theme = if self.settings.is_theme_dark() { "light".into() } else { "dark".into() };
+        self.settings.theme = if self.effective_dark() { "light".into() } else { "dark".into() };
         self.store.save_settings(&self.settings);
-        let t = self.theme();
-        cx.set_global(ThemeGlobal(t));
-        sync_gc_theme(cx, t);
+        self.apply_theme(cx);
+    }
+
+    pub fn set_theme_mode(&mut self, mode: &str, cx: &mut Context<Self>) {
+        self.settings.theme = mode.to_string();
+        self.store.save_settings(&self.settings);
+        self.apply_theme(cx);
+        self.set_toast(format!("主题已切换：{}", match mode { "dark" => "深色", "system" => "跟随系统", _ => "浅色" }), cx);
+    }
+
+    pub fn on_search_changed(&mut self, cx: &mut Context<Self>) {
+        let text = self.search_input.read(cx).text();
+        self.search_seq = self.search_seq.wrapping_add(1);
+        let seq = self.search_seq;
+        self.search_suggest.clear();
         cx.notify();
+        if text.is_empty() {
+            return;
+        }
+        let svc = self.svc.clone();
+        let exec = cx.background_executor().clone();
+        let task = cx.background_spawn(async move {
+            exec.timer(Duration::from_millis(180)).await;
+            svc.search_stocks(&text)
+        });
+        cx.spawn(async move |this, cx| {
+            let res = task.await;
+            let _ = this.update(cx, |this, cx| {
+                if this.search_seq == seq && !this.search_input.read(cx).text().is_empty() {
+                    if let Ok(list) = res {
+                        this.search_suggest = list.into_iter().take(7).collect();
+                    }
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
     }
 
     pub fn on_search(&mut self, cx: &mut Context<Self>) {
@@ -1732,33 +1957,52 @@ impl AtwApp {
         if code.len() == 6 {
             self.search_input.update(cx, |i, cx| i.set_text("", cx));
             self.stock_input.update(cx, |i, cx| i.set_text(code.clone(), cx));
+            self.search_suggest.clear();
+            self.search_seq = self.search_seq.wrapping_add(1);
             self.navigate(Page::Stock, cx);
             self.load_stock(code, cx);
             return;
         }
+        if let Some(first) = self.search_suggest.first().cloned() {
+            self.pick_search_suggestion(first.symbol, first.name, cx);
+            return;
+        }
         let svc = self.svc.clone();
+        let seq = self.search_seq.wrapping_add(1);
+        self.search_seq = seq;
         let task = cx.background_spawn(async move { svc.search_stocks(&text) });
         cx.spawn(async move |this, cx| {
             let res = task.await;
-            let _ = this.update(cx, |this, cx| match res {
-                Ok(list) if !list.is_empty() => {
-                    let sym = list[0].symbol.clone();
-                    let nm = list[0].name.clone();
-                    this.search_input.update(cx, |i, cx| i.set_text("", cx));
-                    this.stock_input.update(cx, |i, cx| i.set_text(sym.clone(), cx));
-                    this.navigate(Page::Stock, cx);
-                    this.load_stock(sym, cx);
-                    this.set_toast(format!("已匹配：{}", nm), cx);
+            let _ = this.update(cx, |this, cx| if this.search_seq == seq {
+                match res {
+                    Ok(list) if !list.is_empty() => {
+                        let first = list[0].clone();
+                        this.pick_search_suggestion(first.symbol, first.name, cx);
+                    }
+                    Ok(_) => this.set_toast("未找到匹配的 A 股标的", cx),
+                    Err(e) => this.set_toast(format!("搜索失败：{e}"), cx),
                 }
-                Ok(_) => this.set_toast("未找到匹配的 A 股标的", cx),
-                Err(e) => this.set_toast(format!("搜索失败：{e}"), cx),
             });
         })
         .detach();
     }
 
+    pub fn pick_search_suggestion(&mut self, symbol: String, name: String, cx: &mut Context<Self>) {
+        self.search_input.update(cx, |i, cx| i.set_text("", cx));
+        self.search_suggest.clear();
+        self.search_seq = self.search_seq.wrapping_add(1);
+        self.stock_input.update(cx, |i, cx| i.set_text(symbol.clone(), cx));
+        self.navigate(Page::Stock, cx);
+        self.load_stock(symbol, cx);
+        if !name.is_empty() {
+            self.set_toast(format!("已打开：{}", name), cx);
+        }
+    }
+
     pub fn open_stock(&mut self, symbol: String, cx: &mut Context<Self>) {
         let s = normalize_symbol(&symbol);
+        self.search_suggest.clear();
+        self.search_seq = self.search_seq.wrapping_add(1);
         self.stock_input.update(cx, |i, cx| i.set_text(s.clone(), cx));
         self.navigate(Page::Stock, cx);
         self.load_stock(s, cx);
@@ -2331,7 +2575,8 @@ impl AtwApp {
         let ok_src = statuses.iter().any(|s| s.ok);
         let fresh_dot = if !has_status { t.faint } else if ok_src { t.good } else { t.up };
         let fresh_text = if !has_status { "行情检测中".to_string() } else if ok_src { if latency > 0 { format!("行情 {}ms", latency) } else { "行情已连接".to_string() } } else { "行情异常".to_string() };
-        let dark = self.settings.is_theme_dark();
+        let dark = self.effective_dark();
+        let theme_label = if self.settings.theme == "system" { "系统" } else if dark { "深色" } else { "浅色" };
         let drawer_on = self.drawer.is_some();
         let weak_theme = cx.weak_entity();
         let weak_kbd = cx.weak_entity();
@@ -2344,6 +2589,31 @@ impl AtwApp {
             .child(icon(t, Icon::Search, 16.0, t.muted))
             .child(div().flex_1().min_w(px(0.)).child(self.search_input.clone()))
             .child(kbd(t, "Ctrl K"));
+        let mut search_wrap = div().relative().w_full().max_w(px(430.));
+        search_wrap = search_wrap.child(search_box);
+        if !self.search_suggest.is_empty() {
+            let mut list = div().flex().flex_col().gap(px(1.)).w_full().p(px(5.)).rounded(px(10.))
+                .bg(rgb(t.surface)).border_1().border_color(rgb(t.border));
+            for (i, s) in self.search_suggest.iter().take(7).enumerate() {
+                let sym = s.symbol.clone();
+                let nm = s.name.clone();
+                let mut row = div().id(eid(format!("search-suggest-{i}")))
+                    .flex().flex_row().items_center().gap(px(8.)).w_full().px(px(8.)).py(px(6.)).rounded(px(6.))
+                    .cursor_pointer().hover(move |st| st.bg(rgb(t.surface2)))
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.pick_search_suggestion(sym.clone(), nm.clone(), cx)))
+                    .child(tag(t, &s.symbol, t.accent))
+                    .child(div().flex_1().min_w(px(0.)).text_size(px(12.)).font_weight(FontWeight::MEDIUM).text_color(rgb(t.text)).child(s.name.clone()));
+                if s.price > 0.0 {
+                    row = row
+                        .child(div().font_family("JetBrains Mono").text_size(px(11.)).text_color(rgb(t.change_color(s.change_pct))).child(format!("{:.2}", s.price)))
+                        .child(div().font_family("JetBrains Mono").text_size(px(10.5)).text_color(rgb(t.change_color(s.change_pct))).child(format!("{:+.2}%", s.change_pct)));
+                } else {
+                    row = row.child(tag(t, if s.industry.is_empty() { "点击打开" } else { s.industry.as_str() }, t.muted));
+                }
+                list = list.child(row);
+            }
+            search_wrap = search_wrap.child(gpui::deferred(div().absolute().top(px(42.)).left(px(0.)).right(px(0.)).child(list)).with_priority(100));
+        }
         div()
             .flex()
             .flex_row()
@@ -2364,7 +2634,7 @@ impl AtwApp {
             )
             .child(
                 div().flex().flex_row().items_center().justify_center().flex_1().min_w(px(120.))
-                    .child(search_box),
+                    .child(search_wrap),
             )
             .child(
                 div().flex().flex_row().items_center().gap(px(8.)).flex_none()
@@ -2404,7 +2674,7 @@ impl AtwApp {
                             .child(
                                 div().flex().flex_row().items_center().gap(px(6.))
                                     .child(icon(t, if dark { Icon::Moon } else { Icon::Sun }, 15.0, if dark { t.accent_text } else { t.warn }))
-                                    .child(div().text_size(px(12.)).font_weight(FontWeight::MEDIUM).text_color(rgb(t.text)).whitespace_nowrap().child(if dark { "深色" } else { "浅色" })),
+                                    .child(div().text_size(px(12.)).font_weight(FontWeight::MEDIUM).text_color(rgb(t.text)).whitespace_nowrap().child(theme_label)),
                             ),
                     )
                     .child(
@@ -2538,6 +2808,25 @@ impl AtwApp {
                 panel = panel.child(div().flex().flex_row().items_center().gap(px(8.))
                     .child(tag(t, format!("{} 条规则", self.signal.rules.len()), t.accent))
                     .child(tag(t, format!("{} 条触发", self.signal.events.len()), t.warn)));
+                let kind = Self::alert_kinds()[self.signal.alert_kind % Self::alert_kinds().len()].clone();
+                let alert_form = div().flex().flex_col().gap(px(6.)).w_full().p(px(9.)).rounded(px(8.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border_soft))
+                    .child(
+                        div().flex().flex_row().items_center().gap(px(6.)).w_full()
+                            .child(div().flex_1().min_w(px(0.)).child(self.alert_symbol_input.clone()))
+                            .child(
+                                chip_btn(t, "drawer-alert-kind", format!("{} ▼", kind.label()), false)
+                                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.cycle_alert_kind(cx))),
+                            ),
+                    )
+                    .child(
+                        div().flex().flex_row().items_center().gap(px(6.)).w_full()
+                            .child(div().flex_1().min_w(px(0.)).child(self.alert_threshold_input.clone()))
+                            .child(
+                                btn(t, "drawer-alert-add", "新增预警", true, false)
+                                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.add_alert(cx))),
+                            ),
+                    );
+                panel = panel.child(alert_form);
                 let mut body = div().flex().flex_col().gap(px(6.)).w_full();
                 if !self.signal.events.is_empty() {
                     body = body.child(div().text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.muted)).child("最近触发"));
@@ -2671,11 +2960,37 @@ impl gpui::Render for AtwApp {
             .flex()
             .flex_row()
             .size_full()
+            .track_focus(&self.root_focus)
+            .key_context("AtwRoot")
             .bg(linear_gradient(135., linear_color_stop(rgb(bg_top), 0.), linear_color_stop(rgb(bg_bottom), 1.)))
             .text_color(rgb(t.text))
             .font_family("Manrope")
             .text_size(px(13.))
             .on_action(cx.listener(|this, _: &atw_app::FocusSearch, window, cx| this.focus_search(window, cx)))
+            .on_key_down(cx.listener(|this, ev: &gpui::KeyDownEvent, window, cx| {
+                if !this.root_focus.is_focused(window) || ev.keystroke.modifiers.modified() {
+                    return;
+                }
+                let page = match ev.keystroke.key.as_str() {
+                    "1" => Some(Page::Dashboard),
+                    "2" => Some(Page::Stock),
+                    "3" => Some(Page::News),
+                    "4" => Some(Page::Screen),
+                    "5" => Some(Page::Ai),
+                    "6" => Some(Page::Agents),
+                    "7" => Some(Page::Research),
+                    "8" => Some(Page::Quant),
+                    "9" => Some(Page::Review),
+                    "0" => Some(Page::Signal),
+                    "-" => Some(Page::Portfolio),
+                    "=" => Some(Page::Settings),
+                    _ => None,
+                };
+                if let Some(page) = page {
+                    this.navigate(page, cx);
+                    cx.stop_propagation();
+                }
+            }))
             .child(self.render_sidebar(t, cx))
             .child(
                 div().flex().flex_col().flex_1().min_w(px(0.)).h_full().relative().overflow_hidden()

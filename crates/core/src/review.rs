@@ -251,7 +251,11 @@ mod tests {
         let ladder = build_ladder(&p.limit_up);
         assert!(!ladder.is_empty());
         assert!(ladder[0].0 >= ladder.last().unwrap().0);
-        let snap = build_snapshot(p, demo_themes(), 1.2, 3200, 1600, vec![], vec![]);
+        let snap = build_snapshot(p.clone(), demo_themes(), 1.2, 3200, 1600, vec![], vec![]);
+        let direct = emotion_snapshot(&p, 1.2, 3200, 1600);
+        assert_eq!(snap.emotion.broken_rate, direct.broken_rate, "总览/短线必须同源：炸板率");
+        assert_eq!(snap.emotion.promotion_rate, direct.promotion_rate, "总览/短线必须同源：晋级率");
+        assert_eq!(snap.emotion.score, direct.score, "总览/短线必须同源：情绪分");
         assert!(!snap.themes.is_empty());
         assert!(snap.first_boards.iter().all(|s| s.streak <= 1));
         assert!(!snap.notes.is_empty());

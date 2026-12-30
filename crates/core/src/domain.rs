@@ -366,6 +366,11 @@ pub struct ScreenPick {
     pub thesis: String,
     pub industry: String,
     pub board: Board,
+    /// 估值与规模快照，供筛选器/多股对比使用。
+    #[serde(default)]
+    pub pe: f64,
+    #[serde(default)]
+    pub market_cap: f64,
     /// AI 精选（DeepSeek）评分与点评；未启用 AI 时保持 0/空。
     #[serde(default)]
     pub llm_score: f64,

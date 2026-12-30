@@ -269,6 +269,7 @@ pub struct AiStreamBuf {
 pub enum ConfirmAction {
     ClearChat,
     ClearTrades,
+    ResetSettings,
 }
 
 #[derive(Clone, Debug)]
@@ -366,6 +367,10 @@ pub struct ScreenState {
     pub last_label: String,
     pub compact: bool,
     pub pending: bool,
+    /// 多股对比选中代码（2–4 只）。
+    pub compare: Vec<String>,
+    /// 行业筛选（空 = 全部）。
+    pub industry_filter: String,
 }
 
 #[derive(Default)]
@@ -398,11 +403,13 @@ pub struct AgentsState {
     pub running: bool,
     pub error: Option<String>,
     pub use_llm: bool,
+    pub elapsed_ms: Option<u64>,
+    pub started_at: Option<std::time::Instant>,
 }
 
 impl Default for AgentsState {
     fn default() -> Self {
-        Self { symbol: "600519".into(), analysis: None, perf: None, history: Vec::new(), running: false, error: None, use_llm: true }
+        Self { symbol: "600519".into(), analysis: None, perf: None, history: Vec::new(), running: false, error: None, use_llm: true, elapsed_ms: None, started_at: None }
     }
 }
 
@@ -477,6 +484,8 @@ impl Default for PortfolioState {
 #[derive(Default)]
 pub struct NewsState {
     pub tab: Option<NewsTab>,
+    pub category: String,
+    pub only_watch: bool,
     pub fast: Vec<NewsItem>,
     pub announcements: Vec<NewsItem>,
     pub reports: Vec<ResearchReportItem>,
@@ -552,6 +561,7 @@ pub struct SettingsState {
 #[derive(Clone, Debug)]
 pub enum InputEvent {
     Submit,
+    Changed,
 }
 
 /// 轻量文本输入框实体（支持光标移动、选区全选、删除、粘贴、中文输入与回车提交）。
@@ -566,6 +576,8 @@ pub struct TextInput {
     marked_range: Option<Range<usize>>,
     last_layout: Option<ShapedLine>,
     last_bounds: Option<Bounds<Pixels>>,
+    /// 搜索框回车后把焦点交还给根节点，保证 1–9/0/-/= 全局快捷键可用。
+    pub restore_focus: Option<FocusHandle>,
 }
 
 impl EventEmitter<InputEvent> for TextInput {}
@@ -587,6 +599,7 @@ impl TextInput {
             marked_range: None,
             last_layout: None,
             last_bounds: None,
+            restore_focus: None,
         }
     }
 
@@ -607,6 +620,10 @@ impl TextInput {
         self.cursor = self.value.len();
         self.select_all = false;
         cx.notify();
+    }
+
+    pub fn set_restore_focus(&mut self, handle: FocusHandle) {
+        self.restore_focus = Some(handle);
     }
 
     pub fn toggle_password(&mut self, cx: &mut Context<Self>) {
@@ -679,6 +696,7 @@ impl TextInput {
         }
         self.marked_range = None;
         cx.notify();
+        cx.emit(InputEvent::Changed);
     }
 
     fn on_delete(&mut self, _: &atw_input::InputDelete, _: &mut Window, cx: &mut Context<Self>) {
@@ -692,6 +710,7 @@ impl TextInput {
         }
         self.marked_range = None;
         cx.notify();
+        cx.emit(InputEvent::Changed);
     }
 
     fn on_left(&mut self, _: &atw_input::InputLeft, _: &mut Window, cx: &mut Context<Self>) {
@@ -728,6 +747,7 @@ impl TextInput {
         if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
             self.insert_clipboard_text(&text);
             cx.notify();
+            cx.emit(InputEvent::Changed);
         }
     }
 
@@ -745,11 +765,15 @@ impl TextInput {
             self.select_all = false;
             self.marked_range = None;
             cx.notify();
+            cx.emit(InputEvent::Changed);
         }
     }
 
-    fn on_submit(&mut self, _: &atw_input::InputSubmit, _: &mut Window, cx: &mut Context<Self>) {
+    fn on_submit(&mut self, _: &atw_input::InputSubmit, window: &mut Window, cx: &mut Context<Self>) {
         cx.emit(InputEvent::Submit);
+        if let Some(handle) = self.restore_focus.clone() {
+            handle.focus(window, cx);
+        }
         cx.notify();
     }
 
@@ -831,6 +855,7 @@ impl EntityInputHandler for TextInput {
         self.select_all = false;
         self.marked_range = None;
         cx.notify();
+        cx.emit(InputEvent::Changed);
     }
 
     fn replace_and_mark_text_in_range(
@@ -864,6 +889,7 @@ impl EntityInputHandler for TextInput {
         self.select_all = false;
         self.marked_range = if clean.is_empty() { None } else { Some(start..self.cursor) };
         cx.notify();
+        cx.emit(InputEvent::Changed);
     }
 
     fn bounds_for_range(&mut self, _range_utf16: Range<usize>, _element_bounds: Bounds<Pixels>, _: &mut Window, _: &mut Context<Self>) -> Option<Bounds<Pixels>> {
@@ -1069,6 +1095,7 @@ pub struct AtwApp {
     pub history_status: atw_core::db::HistorySyncStatus,
     pub sync_poll_ticks: u32,
     // 输入框
+    pub root_focus: FocusHandle,
     pub search_input: Entity<TextInput>,
     pub stock_input: Entity<TextInput>,
     pub agents_input: Entity<TextInput>,
@@ -1093,6 +1120,12 @@ pub struct AtwApp {
     pub factor_input: Entity<TextInput>,
     pub strategy_input: Entity<TextInput>,
     pub trade_csv_input: Entity<TextInput>,
+    pub screen_pe_max_input: Entity<TextInput>,
+    pub screen_cap_min_input: Entity<TextInput>,
+    pub screen_chg_min_input: Entity<TextInput>,
+    pub system_dark: bool,
+    pub search_suggest: Vec<StockSnapshot>,
+    pub search_seq: u64,
     pub sensitivity: atw_core::signal::Sensitivity,
     pub sidebar_collapsed: bool,
     pub confirm: Option<ConfirmDialog>,

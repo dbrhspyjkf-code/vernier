@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Settings {
-    /// "dark" | "light"
+    /// "dark" | "light" | "system"
     #[serde(default = "default_theme")]
     pub theme: String,
     #[serde(default = "default_watchlist")]
@@ -36,6 +36,26 @@ pub struct Settings {
     /// 是否已完成首次启动引导（同步历史库后置为 true）。
     #[serde(default)]
     pub onboarding_done: bool,
+    /// 红涨绿跌 / 绿涨红跌。
+    #[serde(default = "default_true")]
+    pub red_up: bool,
+    /// 界面密度：compact | standard | comfortable。
+    #[serde(default = "default_density")]
+    pub density: String,
+    /// 界面字体档位：small | medium | large。
+    #[serde(default = "default_font_scale")]
+    pub font_scale: String,
+    /// 通知提醒总开关与分类开关（只影响触发时是否弹出提示，不影响规则与触发记录）。
+    #[serde(default = "default_true")]
+    pub notifications_enabled: bool,
+    #[serde(default = "default_true")]
+    pub notify_price: bool,
+    #[serde(default = "default_true")]
+    pub notify_ratio: bool,
+    #[serde(default = "default_true")]
+    pub notify_signal: bool,
+    #[serde(default = "default_true")]
+    pub notify_popup: bool,
 }
 
 fn default_theme() -> String {
@@ -69,6 +89,12 @@ fn default_refresh() -> u64 {
 fn default_history_days() -> u32 {
     365
 }
+fn default_density() -> String {
+    "standard".into()
+}
+fn default_font_scale() -> String {
+    "medium".into()
+}
 
 impl Default for Settings {
     fn default() -> Self {
@@ -85,6 +111,14 @@ impl Default for Settings {
             history_days: default_history_days(),
             recent_symbols: Vec::new(),
             onboarding_done: false,
+            red_up: true,
+            density: default_density(),
+            font_scale: default_font_scale(),
+            notifications_enabled: true,
+            notify_price: true,
+            notify_ratio: true,
+            notify_signal: true,
+            notify_popup: true,
         }
     }
 }
@@ -96,6 +130,24 @@ impl Settings {
 
     pub fn is_theme_dark(&self) -> bool {
         self.theme == "dark"
+    }
+
+    /// 字体档位缩放系数。
+    pub fn font_scale_factor(&self) -> f32 {
+        match self.font_scale.as_str() {
+            "small" => 0.92,
+            "large" => 1.08,
+            _ => 1.0,
+        }
+    }
+
+    /// 界面密度：紧凑 0.9 / 标准 1.0 / 舒适 1.1。
+    pub fn density_factor(&self) -> f32 {
+        match self.density.as_str() {
+            "compact" => 0.92,
+            "comfortable" => 1.06,
+            _ => 1.0,
+        }
     }
 
     /// 带代理配置的 LLM 配置（供工作流直接调用）。

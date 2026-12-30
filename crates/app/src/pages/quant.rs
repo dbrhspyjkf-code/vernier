@@ -76,24 +76,35 @@ impl AtwApp {
         let closed_count = rep.trades.iter().filter(|t| t.pnl.is_some()).count();
         let realized: f64 = rep.trades.iter().filter_map(|t| t.pnl).sum();
         let excess = m.total_return - m.benchmark_return;
+        let insufficient = rep.trades.len() < 2 || sell_count == 0 || closed_count < 3;
+        let guard = |text: String| -> String { if insufficient { "样本不足".into() } else { text } };
         let mut stats = card(t)
             .child(section_header(t, &format!("{} · {} → {}", rep.strategy_name, rep.start, rep.end), None).child(tag(t, format!("{} 笔记录 · 买 {} / 卖 {}", m.trade_count, buy_count, sell_count), t.muted)))
             .child(div().flex().flex_row().gap(px(6.)).flex_wrap().w_full()
                 .child(stat(t, "总收益（含浮动）", pct(m.total_return * 100.0), None, Some(t.change_color(m.total_return))))
-                .child(stat(t, "年化收益", pct(m.annual_return * 100.0), None, Some(t.change_color(m.annual_return))))
+                .child(stat(t, "年化收益", guard(pct(m.annual_return * 100.0)), if insufficient { Some("样本不足".into()) } else { None }, if insufficient { None } else { Some(t.change_color(m.annual_return)) }))
                 .child(stat(t, "最大回撤", format!("{:.2}%", m.max_drawdown * 100.0), None, Some(t.down)))
-                .child(stat(t, "Sharpe", format!("{:.2}", m.sharpe), None, None))
-                .child(stat(t, "Sortino", format!("{:.2}", m.sortino), None, None))
-                .child(stat(t, "Calmar", format!("{:.2}", m.calmar), None, None))
+                .child(stat(t, "Sharpe", guard(format!("{:.2}", m.sharpe)), if insufficient { Some("样本不足".into()) } else { None }, None))
+                .child(stat(t, "Sortino", guard(format!("{:.2}", m.sortino)), if insufficient { Some("样本不足".into()) } else { None }, None))
+                .child(stat(t, "Calmar", guard(format!("{:.2}", m.calmar)), if insufficient { Some("样本不足".into()) } else { None }, None))
                 .child(stat(t, "基准收益", pct(m.benchmark_return * 100.0), Some("股票池等权持有".into()), Some(t.change_color(m.benchmark_return))))
                 .child(stat(t, "超额收益", pct(excess * 100.0), Some("策略 − 基准".into()), Some(t.change_color(excess))))
                 .child(stat(t, "已实现盈亏", format!("{:+.0}", realized), Some(format!("已平仓 {} 笔", closed_count)), Some(t.change_color(realized))))
-                .child(stat(t, "胜率", format!("{:.1}%", m.win_rate), Some(format!("盈亏比 {:.2}", m.profit_factor)), None))
+                .child(stat(t, "胜率", guard(format!("{:.1}%", m.win_rate)), if insufficient { Some("样本不足".into()) } else { Some(format!("盈亏比 {:.2}", m.profit_factor)) }, None))
                 .child(stat(t, "费用", format!("{:.0}", m.fees), Some(format!("单日 {:+.2}% / {:+.2}%", m.best_day * 100.0, m.worst_day * 100.0)), None)))
             .child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child("口径：收盘价逐日估值（持仓市值 + 现金），总收益包含未平仓浮动盈亏；买入/卖出各计一笔记录，两只同时买入显示为两笔。"));
-        if sell_count == 0 && buy_count > 0 {
-            stats = stats.child(div().text_size(px(10.5)).text_color(rgb(t.warn)).child("本次区间内只有买入、尚未卖出（买入持有），因此交易记录较少但可能产生较大浮动收益。"));
+        if insufficient {
+            stats = stats.child(banner(
+                t,
+                &format!(
+                    "样本不足：当前区间仅 {} 笔交易记录（买 {} / 卖 {}，已平仓 {} 笔）；年化、Sharpe、Sortino、Calmar 与胜率不具统计意义，已标记为样本不足。请扩大股票池（如 20 只）或拉长回测区间后再评估。",
+                    m.trade_count, buy_count, sell_count, closed_count
+                ),
+                t.warn,
+            ));
         }
+        let pool_note = format!("候选池：{}；策略要求持仓 {} 只。若通过策略过滤的标的不足，交易记录会明显少于调仓次数。", if self.quant.use_watchlist { "仅自选" } else { "按策略硬过滤后的流动性池（至少 20 只候选）" }, strategy_by_id(&rep.strategy_id).hold_n);
+        stats = stats.child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child(pool_note));
         let nav: Vec<f64> = rep.curve.iter().map(|p| p.nav / rep.initial_cash).collect();
         let bench: Vec<f64> = rep.curve.iter().map(|p| p.benchmark / rep.initial_cash).collect();
         let dd: Vec<f64> = rep.curve.iter().map(|p| -p.drawdown.abs() * 100.0).collect();

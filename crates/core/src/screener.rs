@@ -704,6 +704,8 @@ pub fn run_screen(
             thesis,
             industry: s.industry.clone(),
             board: s.board,
+            pe: s.pe,
+            market_cap: s.market_cap,
             ..Default::default()
         });
     }

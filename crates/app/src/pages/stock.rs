@@ -610,10 +610,14 @@ impl AtwApp {
                         .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child(label.to_string()))
                         .child(div().font_family("JetBrains Mono").text_size(px(16.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(c)).child(format!("{:.2}", v)))
                 };
-                let price_cards = div().flex().flex_row().gap(px(6.)).w_full()
-                    .child(price_card("参考买点", dash.ideal_buy, t.up))
-                    .child(price_card("参考止损", dash.stop_loss, t.down))
-                    .child(price_card("参考止盈", dash.take_profit, t.accent));
+                let price_cards = div().flex().flex_col().gap(px(4.)).w_full()
+                    .child(div().flex().flex_row().gap(px(6.)).w_full()
+                        .child(price_card("参考买点（模型）", dash.ideal_buy, t.up))
+                        .child(price_card("参考止损（模型）", dash.stop_loss, t.down))
+                        .child(price_card("参考止盈（模型）", dash.take_profit, t.accent)))
+                    .child(div().flex().flex_row().items_center().gap(px(6.)).w_full().px(px(8.)).py(px(5.)).rounded(px(6.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.warn))
+                        .child(tag(t, "非荐股", t.warn))
+                        .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child("以上买点 / 止损 / 止盈仅为公开数据与规则模型的测算参考，不构成投资建议；股市有风险，据此操作风险自担。")));
                 let dash_card = card(t).flex_1().min_w(px(360.))
                     .child(section_header(t, "决策仪表盘", None).child(tag(t, &dash.decision_type, dc)))
                     .child(div().flex().flex_row().items_center().gap(px(12.)).w_full()

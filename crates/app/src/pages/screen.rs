@@ -5,6 +5,7 @@ use crate::state::{AtwApp, Page};
 use crate::widgets::*;
 use gpui::prelude::*;
 use gpui::{div, px, rgb, ClickEvent, Context, Div, FontWeight};
+use atw_core::domain::ScreenPick;
 use atw_core::screener::{strategies, strategy_by_id};
 
 impl AtwApp {
@@ -37,6 +38,41 @@ impl AtwApp {
             })));
         }
         root = root.child(card(t).child(tabs));
+
+        // 筛选器：PE / 市值 / 涨幅 / 行业（作用于当前策略结果）
+        let mut industries: Vec<String> = self.screen.picks.iter().map(|p| p.industry.clone()).filter(|x| !x.is_empty()).collect();
+        industries.sort();
+        industries.dedup();
+        industries.truncate(10);
+        let mut ind_chips = div().flex().flex_row().items_center().gap(px(4.)).flex_wrap();
+        ind_chips = ind_chips.child(chip_btn(t, "sc-ind-all", "全部行业", self.screen.industry_filter.is_empty()).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.screen.industry_filter.clear(); cx.notify(); })));
+        for (i, ind) in industries.iter().enumerate() {
+            let name = ind.clone();
+            ind_chips = ind_chips.child(chip_btn(t, eid(format!("sc-ind-{i}")), ind, self.screen.industry_filter == *ind).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                this.screen.industry_filter = if this.screen.industry_filter == name { String::new() } else { name.clone() };
+                cx.notify();
+            })));
+        }
+        let filter_card = card(t)
+            .child(section_header(t, "筛选器", None).child(div().flex().flex_row().items_center().gap(px(5.))
+                .child(tag(t, format!("{} / {} 只", self.screen.picks.len(), self.screen.summary.as_ref().map(|s| s.picks).unwrap_or(0)), t.muted))
+                .child(chip_btn(t, "sc-filter-clear", "清空筛选", false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.screen.industry_filter.clear();
+                    this.screen_pe_max_input.update(cx, |i, cx| i.set_text("", cx));
+                    this.screen_cap_min_input.update(cx, |i, cx| i.set_text("", cx));
+                    this.screen_chg_min_input.update(cx, |i, cx| i.set_text("", cx));
+                    cx.notify();
+                })))))
+            .child(div().flex().flex_row().items_end().gap(px(8.)).flex_wrap().w_full()
+                .child(div().w(px(130.)).child(field(t, "PE 上限", self.screen_pe_max_input.clone())))
+                .child(div().w(px(150.)).child(field(t, "市值下限（亿）", self.screen_cap_min_input.clone())))
+                .child(div().w(px(130.)).child(field(t, "涨幅下限（%）", self.screen_chg_min_input.clone()))))
+            .child(div().flex().flex_row().items_center().gap(px(5.)).flex_wrap().w_full()
+                .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child("行业"))
+                .child(ind_chips));
+        if !self.screen.picks.is_empty() {
+            root = root.child(filter_card);
+        }
 
         if let Some(e) = &self.screen.error {
             root = root.child(banner(t, &format!("选股失败：{e}"), t.up));
@@ -81,11 +117,79 @@ impl AtwApp {
             root = root.child(card(t).child(empty_state(t, "无符合条件的候选")));
             return root;
         }
+        let pe_max = self.screen_pe_max_input.read(cx).text().trim().parse::<f64>().ok().filter(|v| *v > 0.0);
+        let cap_min = self.screen_cap_min_input.read(cx).text().trim().parse::<f64>().ok().filter(|v| *v > 0.0).map(|v| v * 1e8);
+        let chg_min = self.screen_chg_min_input.read(cx).text().trim().parse::<f64>().ok();
+        let filtered: Vec<ScreenPick> = self.screen.picks.iter().filter(|p| {
+            pe_max.map(|v| p.pe > 0.0 && p.pe <= v).unwrap_or(true)
+                && cap_min.map(|v| p.market_cap >= v).unwrap_or(true)
+                && chg_min.map(|v| p.change_pct >= v).unwrap_or(true)
+                && (self.screen.industry_filter.is_empty() || p.industry == self.screen.industry_filter)
+        }).cloned().collect();
+
+        // 多股同列对比（2–4 只）：指标表 + 归一化因子条
+        let selected: Vec<ScreenPick> = self.screen.compare.iter().filter_map(|s| self.screen.picks.iter().find(|p| p.symbol == *s).cloned()).collect();
+        if selected.len() >= 2 {
+            let cols = [("指标", 92.0, false), ("现价", 70.0, false), ("涨跌", 70.0, false), ("最终分", 66.0, false), ("规则分", 66.0, false), ("PE", 64.0, false), ("市值(亿)", 86.0, false), ("行业", 0.0, true)];
+            let mut cmp_rows = div().flex().flex_col().gap(px(1.)).w_full();
+            cmp_rows = cmp_rows.child(table_header(t, &cols));
+            for (i, p) in selected.iter().enumerate() {
+                let cells = vec![
+                    Cell::w(format!("{} {}", p.symbol, p.name), 92.).bold(),
+                    Cell::w(format!("{:.2}", p.price), 70.).color(t.change_color(p.change_pct)),
+                    Cell::w(format!("{:+.2}%", p.change_pct), 70.).color(t.change_color(p.change_pct)),
+                    Cell::w(format!("{:.1}", p.final_score), 66.).bold().color(t.accent),
+                    Cell::w(format!("{:.1}", p.screen_score), 66.).color(t.muted),
+                    Cell::w(if p.pe > 0.0 { format!("{:.2}", p.pe) } else { "--".into() }, 64.),
+                    Cell::w(format!("{:.0}", p.market_cap / 1e8), 86.),
+                    Cell::w(p.industry.clone(), 0.).color(t.muted),
+                ];
+                cmp_rows = cmp_rows.child(table_row(t, &cells, i % 2 == 1));
+            }
+            let mut factor_cmp = div().flex().flex_col().gap(px(5.)).w_full();
+            for (label, get) in [
+                ("价值", (|p: &ScreenPick| p.factor_scores.value) as fn(&ScreenPick) -> f64),
+                ("流动性", |p: &ScreenPick| p.factor_scores.liquidity),
+                ("动量", |p: &ScreenPick| p.factor_scores.momentum),
+                ("反转", |p: &ScreenPick| p.factor_scores.reversal),
+                ("活跃", |p: &ScreenPick| p.factor_scores.activity),
+                ("稳定", |p: &ScreenPick| p.factor_scores.stability),
+                ("规模", |p: &ScreenPick| p.factor_scores.size),
+                ("题材", |p: &ScreenPick| p.factor_scores.theme_heat),
+                ("主题", |p: &ScreenPick| p.factor_scores.topic_alignment),
+            ] {
+                let max_v = selected.iter().map(|p| get(p)).fold(0.0_f64, f64::max).max(1.0);
+                let mut row = div().flex().flex_row().items_center().gap(px(8.)).w_full()
+                    .child(div().w(px(48.)).flex_none().text_size(px(10.5)).text_color(rgb(t.muted)).child(label));
+                for p in &selected {
+                    let v = get(p);
+                    let w = (v / 100.0).clamp(0.0, 1.0) as f32;
+                    row = row.child(div().flex().flex_row().items_center().gap(px(4.)).flex_1().min_w(px(0.))
+                        .child(div().flex_1().h(px(6.)).rounded(px(99.)).bg(rgb(t.surface3))
+                            .child(div().h_full().w(gpui::relative(w)).rounded(px(99.)).bg(rgb(if v >= 0.99 * max_v { t.accent } else { t.muted }))))
+                        .child(div().font_family("JetBrains Mono").text_size(px(9.5)).text_color(rgb(t.muted)).child(format!("{:.0}", v))));
+                }
+                factor_cmp = factor_cmp.child(row);
+            }
+            root = root.child(card(t)
+                .child(section_header(t, "多股对比", None).child(div().flex().flex_row().items_center().gap(px(5.))
+                    .child(tag(t, format!("{} 只（最多 4 只）", selected.len()), t.accent))
+                    .child(chip_btn(t, "sc-compare-clear", "清空对比", false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.screen.compare.clear(); cx.notify(); })))))
+                .child(cmp_rows)
+                .child(divider(t))
+                .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child("归一化因子条：同一因子在全市场横截面分位（0–100），高亮为该组最高。"))
+                .child(factor_cmp));
+        }
+
+        if filtered.is_empty() {
+            root = root.child(card(t).child(empty_state(t, "当前筛选条件下无候选；请清空筛选或放宽 PE / 市值 / 涨幅 / 行业条件")));
+            return root;
+        }
         if self.screen.compact {
             let cols = [("#", 32.0, false), ("股票", 128.0, false), ("现价", 62.0, false), ("涨跌", 58.0, false), ("规则分", 54.0, false), ("风险扣", 54.0, false), ("最终分", 54.0, false), ("行业", 66.0, false), ("逻辑 / 风险", 0.0, true)];
             let mut rows = div().flex().flex_col().gap(px(1.)).w_full();
             rows = rows.child(table_header(t, &cols));
-            for (i, p) in self.screen.picks.clone().into_iter().enumerate() {
+            for (i, p) in filtered.iter().cloned().enumerate() {
                 let sym = p.symbol.clone();
                 let mut note = p.thesis.clone();
                 if p.llm_thesis != p.thesis && !p.llm_thesis.is_empty() {
@@ -108,11 +212,11 @@ impl AtwApp {
                 rows = rows.child(table_row_clickable(t, eid(format!("sc-compact-{}", p.symbol)), &cells, i % 2 == 1).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.open_stock(sym.clone(), cx))));
             }
             root = root.child(card(t).child(div().flex().flex_row().items_center().justify_between().w_full()
-                .child(div().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(format!("{} 只候选", self.screen.picks.len())))
+                .child(div().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(format!("{} 只候选（筛选后 / 策略输出 {} 只）", filtered.len(), self.screen.picks.len())))
                 .child(tag(t, "点击行查看个股", t.muted))).child(rows));
             return root;
         }
-        for p in self.screen.picks.clone() {
+        for p in filtered.iter().cloned() {
             let sym = p.symbol.clone();
             let fs = &p.factor_scores;
             let mut factor_grid = div().flex().flex_row().gap(px(6.)).flex_wrap().w_full();
@@ -153,10 +257,22 @@ impl AtwApp {
                 );
             let sym_watch = p.symbol.clone();
             let in_watch = self.settings.watchlist.contains(&p.symbol);
+            let sym_cmp = p.symbol.clone();
+            let in_compare = self.screen.compare.contains(&p.symbol);
             let scores = div().flex().flex_row().items_center().gap(px(8.)).flex_none()
                 .child(ring_gauge(t, p.final_score, 56.0, t.accent, "最终分"))
                 .child(div().flex().flex_col().gap(px(4.))
                     .child(chip_btn(t, eid(format!("sc-watch-{}", p.symbol)), if in_watch { "已自选" } else { "加自选" }, in_watch).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.toggle_watchlist(sym_watch.clone(), cx))))
+                    .child(chip_btn(t, eid(format!("sc-compare-{}", p.symbol)), if in_compare { "已选对比" } else { "加入对比" }, in_compare).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        if let Some(pos) = this.screen.compare.iter().position(|s| *s == sym_cmp) {
+                            this.screen.compare.remove(pos);
+                        } else if this.screen.compare.len() >= 4 {
+                            this.set_toast("最多选择 4 只股票进行对比", cx);
+                        } else {
+                            this.screen.compare.push(sym_cmp.clone());
+                        }
+                        cx.notify();
+                    })))
                     .child(btn(t, eid(format!("sc-open-{}", p.symbol)), "查看个股", false, false).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.open_stock(sym.clone(), cx)))));
             let pairs = fs.as_pairs();
             let radar = radar_chart(t, &pairs, 172.0);

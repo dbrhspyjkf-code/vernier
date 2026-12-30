@@ -1,5 +1,5 @@
 //! 将 atw.ico 作为 Windows 图标资源 (ID 1) 与版本信息嵌入 exe。
-//! GPUI 0.2.2 在 Windows 上通过 LoadImageW(GetModuleHandleW, 1, IMAGE_ICON) 加载窗口/任务栏图标，
+//! GPUI 0.3 在 Windows 上通过 LoadImageW(GetModuleHandleW, 1, IMAGE_ICON) 加载窗口/任务栏图标，
 //! 因此 exe 内存在该资源即可让窗口、任务栏与资源管理器一致显示应用图标。
 
 fn main() {

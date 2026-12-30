@@ -1,11 +1,29 @@
 //! 系统设置：左侧分类导航 + 右侧表单（通用/外观/行情/数据/AI/API-MCP/通知/快捷键/隐私/关于）。
 
 use crate::icons::{icon, Icon};
-use crate::state::AtwApp;
+use crate::state::{AtwApp, ConfirmAction, ConfirmDialog};
 use crate::widgets::*;
 use gpui::prelude::*;
-use gpui::{div, px, rgb, ClickEvent, Context, Div, FontWeight};
+use gpui::{div, px, rgb, ClickEvent, Context, Div, FontWeight, IntoElement, SharedString, Stateful};
 use atw_core::signal::Sensitivity;
+
+fn seg_row(t: crate::theme::Theme, label: &str, desc: impl Into<String>, control: impl IntoElement) -> Stateful<Div> {
+    div().id(SharedString::from(format!("set-row-{label}"))).flex().flex_row().items_center().justify_between().gap(px(10.)).w_full().px(px(10.)).py(px(8.))
+        .rounded(px(7.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border_soft))
+        .child(div().flex().flex_col().gap(px(2.)).flex_1().min_w(px(0.))
+            .child(div().text_size(px(12.)).font_weight(FontWeight::MEDIUM).text_color(rgb(t.text)).child(label.to_string()))
+            .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child(desc.into())))
+        .child(control)
+}
+
+fn toggle_row(t: crate::theme::Theme, id: &str, label: &str, desc: impl Into<String>, on: bool) -> Stateful<Div> {
+    seg_row(
+        t,
+        label,
+        desc,
+        chip_btn(t, eid(id), if on { "已开启" } else { "已关闭" }, on),
+    )
+}
 
 impl AtwApp {
     pub fn page_settings(&mut self, cx: &mut Context<Self>) -> Div {
@@ -16,15 +34,15 @@ impl AtwApp {
         let tab = self.settings_state.tab.min(9);
         let query = self.settings_search_input.read(cx).text().trim().to_lowercase();
         let cats: [(usize, &str, Icon, &str); 10] = [
-            (0, "通用", Icon::Settings, "自动刷新 信号 敏感度 间隔 通用"),
-            (1, "外观", Icon::Sun, "主题 浅色 深色 外观"),
-            (2, "行情", Icon::Activity, "代理 行情 数据源 连接 健康"),
+            (0, "通用", Icon::Settings, "自动刷新 信号 敏感度 间隔 启动 初始资金 通用"),
+            (1, "外观", Icon::Sun, "主题 浅色 深色 跟随系统 涨跌配色 密度 字体 外观"),
+            (2, "行情", Icon::Activity, "代理 行情 数据源 连接 健康 缓存"),
             (3, "数据", Icon::Database, "历史 数据库 sqlite 同步 K线 缓存"),
-            (4, "AI 模型", Icon::Sparkles, "deepseek api key 模型 连接 测试"),
+            (4, "AI 模型", Icon::Sparkles, "deepseek api key 模型 连接 测试 明文"),
             (5, "API / MCP", Icon::Zap, "api mcp 端口 端点 本地服务"),
-            (6, "通知", Icon::Bell, "预警 通知 规则 提醒"),
-            (7, "快捷键", Icon::Keyboard, "快捷键 键盘 搜索 ctrl k"),
-            (8, "隐私", Icon::Info, "隐私 本地 数据 清理 缓存 目录"),
+            (6, "通知", Icon::Bell, "预警 通知 提醒 价格 涨跌幅 量比 信号"),
+            (7, "快捷键", Icon::Keyboard, "快捷键 键盘 搜索 ctrl k 数字 切页"),
+            (8, "隐私", Icon::Info, "隐私 本地 数据 清理 缓存 导入 导出 默认"),
             (9, "关于", Icon::Star, "关于 版本 更新 github releases"),
         ];
         let mut nav = div().flex().flex_col().gap(px(2.)).w_full();
@@ -63,26 +81,47 @@ impl AtwApp {
             .child(search_box)
             .child(nav);
 
-        let search_items: [(&str, &str, usize); 24] = [
+        let search_items: &[(&str, &str, usize)] = &[
             ("通用", "自动刷新间隔", 0),
             ("通用", "信号敏感度（敏感 / 标准 / 严格）", 0),
-            ("外观", "主题：浅色 / 深色", 1),
+            ("通用", "启动时自动启动本地 API", 0),
+            ("通用", "默认初始资金", 0),
+            ("外观", "主题：浅色 / 深色 / 跟随系统", 1),
             ("外观", "主题预览", 1),
+            ("外观", "涨跌配色：红涨绿跌 / 绿涨红跌", 1),
+            ("外观", "界面密度：紧凑 / 标准 / 舒适", 1),
+            ("外观", "字体大小：小 / 中 / 大", 1),
             ("行情", "HTTP 代理", 2),
             ("行情", "数据源健康与延迟", 2),
+            ("行情", "行情缓存策略", 2),
             ("数据", "历史 K 线保留天数", 3),
             ("数据", "同步全市场历史 K 线", 3),
             ("数据", "SQLite 行情数据库", 3),
+            ("数据", "历史库覆盖与更新时间", 3),
             ("AI 模型", "DeepSeek API Key", 4),
             ("AI 模型", "Base URL / 模型 / 代理", 4),
             ("AI 模型", "测试 DeepSeek 连接", 4),
+            ("AI 模型", "API Key 明文存储提示", 4),
             ("API / MCP", "本地 API 端口", 5),
             ("API / MCP", "REST 端点", 5),
             ("API / MCP", "MCP 配置", 5),
+            ("API / MCP", "随应用启动", 5),
+            ("通知", "通知总开关", 6),
+            ("通知", "价格预警提醒", 6),
+            ("通知", "涨跌幅 / 量比预警提醒", 6),
+            ("通知", "买入信号预警提醒", 6),
+            ("通知", "触发弹窗提示", 6),
             ("通知", "预警规则与触发记录", 6),
+            ("快捷键", "1–9 / 0 / - / = 页面切换", 7),
             ("快捷键", "Ctrl + K 全局搜索", 7),
-            ("快捷键", "键盘快捷键一览", 7),
-            ("隐私", "数据目录 / settings.json", 8),
+            ("快捷键", "回车提交输入", 7),
+            ("快捷键", "K 线缩放 / 拖拽 / 双击全屏", 7),
+            ("隐私", "数据目录", 8),
+            ("隐私", "settings.json 配置文件", 8),
+            ("隐私", "API Key 本地明文保存说明", 8),
+            ("隐私", "导出设置 JSON", 8),
+            ("隐私", "导入设置 JSON", 8),
+            ("隐私", "恢复默认设置", 8),
             ("隐私", "清理磁盘缓存", 8),
             ("关于", "当前版本", 9),
             ("关于", "检查更新", 9),
@@ -119,7 +158,6 @@ impl AtwApp {
             return root.child(div().flex().flex_row().gap(px(12.)).items_start().w_full().child(nav_card).child(content));
         }
 
-        let mut content = div().flex().flex_col().gap(px(12.)).flex_1().min_w(px(0.));
         match tab {
             0 => {
                 let drag = div().flex().flex_row().items_center().gap(px(8.)).flex_wrap();
@@ -128,25 +166,94 @@ impl AtwApp {
                     .child(seg_btn(t, "set-sens-sensitive", "敏感 5路", self.sensitivity == Sensitivity::Sensitive).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.set_sensitivity(Sensitivity::Sensitive, cx))))
                     .child(seg_btn(t, "set-sens-standard", "标准 8路", self.sensitivity == Sensitivity::Standard).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.set_sensitivity(Sensitivity::Standard, cx))))
                     .child(seg_btn(t, "set-sens-strict", "严格 9路", self.sensitivity == Sensitivity::Strict).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.set_sensitivity(Sensitivity::Strict, cx))));
-                content = content.child(
-                    card(t)
-                        .child(section_header(t, "通用", None))
-                        .child(div().flex().flex_row().items_end().gap(px(8.)).flex_wrap().w_full()
-                            .child(div().w(px(220.)).child(field(t, "自动刷新间隔（秒，0 关闭）", self.refresh_input.clone())))
-                            .child(btn_icon(t, "set-conn-save", Icon::Check, "保存", true, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.save_connection_settings(cx)))))
-                        .child(div().flex().flex_row().items_center().gap(px(8.)).flex_wrap()
-                            .child(div().text_size(px(11.5)).text_color(rgb(t.muted)).child("信号敏感度"))
-                            .child(seg)
-                            .child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child("控制买卖信号路线数量；敏感模式更早触发，严格模式要求更多确认。"))),
-                );
+                let auto_api = self.settings.auto_start_api;
+                let general_card = card(t)
+                    .child(section_header(t, "通用", None).child(tag(t, "自动保存", t.muted)))
+                    .child(div().flex().flex_row().items_end().gap(px(8.)).flex_wrap().w_full()
+                        .child(div().w(px(220.)).child(field(t, "自动刷新间隔（秒，0 关闭）", self.refresh_input.clone())))
+                        .child(btn_icon(t, "set-conn-save", Icon::Check, "保存", true, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.save_connection_settings(cx)))))
+                    .child(div().flex().flex_col().gap(px(6.)).w_full()
+                        .child(seg_row(t, "信号敏感度", "控制买卖信号路线数量；敏感模式更早触发，严格模式要求更多确认。", seg))
+                        .child(toggle_row(t, "set-auto-api", "启动时自动启动本地 API / MCP", "应用启动后自动监听 127.0.0.1 端口，供本地工具与 MCP 调用", auto_api)
+                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.settings.auto_start_api = !this.settings.auto_start_api;
+                                this.store.save_settings(&this.settings);
+                                this.set_toast(format!("本地 API 自动启动：{}", if this.settings.auto_start_api { "开启" } else { "关闭" }), cx);
+                            })))
+                        .child(seg_row(t, "模拟盘初始资金", "用于持仓与交易流水回放；可在导入设置或恢复默认时重置。", tag(t, format!("{:.0} 元", self.settings.initial_cash), t.muted)))
+                        .child(seg_row(t, "默认自选股", "首次启动与恢复默认设置时使用；当前自选股可随时在个股页调整。", tag(t, format!("{} 只", self.settings.watchlist.len()), t.accent)))
+                        .child(seg_row(t, "界面语言", "当前仅提供简体中文界面。", tag(t, "简体中文", t.muted)))
+                        .child(seg_row(t, "时区与时间格式", "交易日历、行情时间与报告时间均按本机时区显示，时钟使用 24 小时制。", tag(t, "本地时区 · 24h", t.muted)))
+                        .child(seg_row(t, "交易单位", "回测与交易流水按 A 股规则计算：主板 / 创业板 / 北交所 100 股一手，科创板 200 股起。", tag(t, "100 股/手 · 科创板 200", t.muted)))
+                        .child(seg_row(t, "后台刷新范围", "自动刷新时更新当前页面数据源与自选股信号，不阻塞前台交互。", tag(t, "前台优先", t.good))));
+                content = content.child(div().flex().flex_col().gap(px(10.)).w_full().child(general_card));
                 content = content.child(div().flex().flex_row().gap(px(8.)).child(drag));
             }
             1 => {
-                let dark = self.settings.is_dark();
+                let dark = self.effective_dark();
+                let mode = self.settings.theme.clone();
                 let mut theme_seg = seg_group(t);
                 theme_seg = theme_seg
-                    .child(seg_btn(t, "set-theme-dark", "深色", dark).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { if !this.settings.is_dark() { this.toggle_theme(cx); } })))
-                    .child(seg_btn(t, "set-theme-light", "浅色", !dark).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { if this.settings.is_dark() { this.toggle_theme(cx); } })));
+                    .child(seg_btn(t, "set-theme-light", "浅色", mode == "light").on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.set_theme_mode("light", cx))))
+                    .child(seg_btn(t, "set-theme-dark", "深色", mode == "dark").on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.set_theme_mode("dark", cx))))
+                    .child(seg_btn(t, "set-theme-system", "跟随系统", mode == "system").on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.set_theme_mode("system", cx))));
+                let red_up = self.settings.red_up;
+                let density = self.settings.density.clone();
+                let font_scale = self.settings.font_scale.clone();
+                let mut color_seg = seg_group(t);
+                color_seg = color_seg
+                    .child(seg_btn(t, "set-color-red", "红涨绿跌", red_up).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.settings.red_up = true;
+                        this.store.save_settings(&this.settings);
+                        this.apply_theme(cx);
+                        this.set_toast("涨跌配色：红涨绿跌", cx);
+                    })))
+                    .child(seg_btn(t, "set-color-green", "绿涨红跌", !red_up).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.settings.red_up = false;
+                        this.store.save_settings(&this.settings);
+                        this.apply_theme(cx);
+                        this.set_toast("涨跌配色：绿涨红跌", cx);
+                    })));
+                let mut density_seg = seg_group(t);
+                density_seg = density_seg
+                    .child(seg_btn(t, "set-density-compact", "紧凑", density == "compact").on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.settings.density = "compact".into();
+                        this.store.save_settings(&this.settings);
+                        this.apply_theme(cx);
+                        this.set_toast("界面密度：紧凑", cx);
+                    })))
+                    .child(seg_btn(t, "set-density-standard", "标准", density == "standard").on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.settings.density = "standard".into();
+                        this.store.save_settings(&this.settings);
+                        this.apply_theme(cx);
+                        this.set_toast("界面密度：标准", cx);
+                    })))
+                    .child(seg_btn(t, "set-density-comfortable", "舒适", density == "comfortable").on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.settings.density = "comfortable".into();
+                        this.store.save_settings(&this.settings);
+                        this.apply_theme(cx);
+                        this.set_toast("界面密度：舒适", cx);
+                    })));
+                let mut font_seg = seg_group(t);
+                font_seg = font_seg
+                    .child(seg_btn(t, "set-font-small", "小", font_scale == "small").on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.settings.font_scale = "small".into();
+                        this.store.save_settings(&this.settings);
+                        this.apply_theme(cx);
+                        this.set_toast("字体大小：小", cx);
+                    })))
+                    .child(seg_btn(t, "set-font-medium", "中", font_scale == "medium").on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.settings.font_scale = "medium".into();
+                        this.store.save_settings(&this.settings);
+                        this.apply_theme(cx);
+                        this.set_toast("字体大小：中", cx);
+                    })))
+                    .child(seg_btn(t, "set-font-large", "大", font_scale == "large").on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.settings.font_scale = "large".into();
+                        this.store.save_settings(&this.settings);
+                        this.apply_theme(cx);
+                        this.set_toast("字体大小：大", cx);
+                    })));
                 let themes = [("深色 · 石墨蓝黑", crate::theme::Theme::dark()), ("浅色 · 云灰白卡", crate::theme::Theme::light())];
                 let mut previews = div().flex().flex_row().gap(px(10.)).flex_wrap().w_full();
                 for (name, th) in themes {
@@ -164,7 +271,14 @@ impl AtwApp {
                 content = content.child(
                     card(t)
                         .child(section_header(t, "外观", None).child(theme_seg))
-                        .child(previews),
+                        .child(previews)
+                        .child(div().flex().flex_col().gap(px(6.)).w_full()
+                            .child(seg_row(t, "主题模式", if mode == "system" { "跟随 Windows 应用外观自动切换浅色 / 深色" } else if dark { "当前使用深色主题" } else { "当前使用浅色主题（默认）" }, tag(t, match mode.as_str() { "dark" => "深色", "system" => "跟随系统", _ => "浅色" }, t.accent)))
+                            .child(seg_row(t, "涨跌配色", "A 股默认红涨绿跌，可切换为绿涨红跌；同步作用于行情、K 线与图表。", color_seg))
+                            .child(seg_row(t, "界面密度", "调整组件圆角与控件间距（gpui-component 控件即时生效）。", density_seg))
+                            .child(seg_row(t, "字体大小", "调整正文字号与等宽数字字号（gpui-component 控件即时生效）。", font_seg))
+                            .child(seg_row(t, "数字字体", "价格、涨跌幅与指标统一使用等宽字体 JetBrains Mono，避免跳动。", tag(t, "JetBrains Mono", t.muted)))
+                            .child(seg_row(t, "排序与对齐", "表格列左对齐、数值右对齐；列表保持固定行高，避免虚拟滚动抖动。", tag(t, "已启用", t.good)))),
                 );
             }
             2 => {
@@ -189,10 +303,18 @@ impl AtwApp {
                     ];
                     st_rows = st_rows.child(table_row(t, &cells, i % 2 == 1));
                 }
-                content = content.child(card(t)
-                    .child(section_header(t, "数据源健康", None).child(btn_icon(t, "set-check-sources", Icon::Refresh, if self.settings_state.checking_sources { "检测中…" } else { "检测数据源" }, false, self.settings_state.checking_sources).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.check_sources(cx)))))
-                    .when_some(self.settings_state.source_message.clone(), |d, m| d.child(banner(t, &m, t.accent)))
-                    .child(st_rows));
+                content = content
+                    .child(card(t)
+                        .child(section_header(t, "数据源健康", None).child(btn_icon(t, "set-check-sources", Icon::Refresh, if self.settings_state.checking_sources { "检测中…" } else { "检测数据源" }, false, self.settings_state.checking_sources).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.check_sources(cx)))))
+                        .when_some(self.settings_state.source_message.clone(), |d, m| d.child(banner(t, &m, t.accent)))
+                        .child(st_rows))
+                    .child(card(t)
+                        .child(section_header(t, "行情缓存与刷新", None).child(tag(t, if self.settings.refresh_secs == 0 { "手动刷新" } else { "自动刷新" }, if self.settings.refresh_secs == 0 { t.warn } else { t.good })))
+                        .child(div().flex().flex_col().gap(px(6.)).w_full()
+                            .child(seg_row(t, "实时行情刷新", format!("当前每 {} 秒刷新一次；设为 0 仅手动刷新。", self.settings.refresh_secs), tag(t, "保存后生效", t.accent)))
+                            .child(seg_row(t, "磁盘缓存", "K 线、F10、快讯、板块等按 TTL 写入本地 SQLite/缓存目录，离线时优先回退缓存。", tag(t, "本地优先", t.good)))
+                            .child(seg_row(t, "请求重试", "数据源并行尝试；单源失败自动切换另一源，UI 不展示合成数据。", tag(t, "东财 / 腾讯", t.muted)))),
+                );
             }
             3 => {
                 let st = self.history_status.clone();
@@ -229,33 +351,36 @@ impl AtwApp {
                             d.child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child(st.message.clone()))
                         }),
                 );
+                content = content.child(card(t).child(section_header(t, "数据说明", None)).child(div().flex().flex_col().gap(px(6.)).w_full()
+                    .child(seg_row(t, "复权方式", "日 K 线使用前复权，回测与指标基于同一份 SQLite 历史数据。", tag(t, "前复权", t.muted)))
+                    .child(seg_row(t, "回测数据范围", "回测读取最近 420 个交易日；股票池不足时自动扩充候选池，避免退化为单股买入持有。", tag(t, "真实历史", t.good)))
+                    .child(seg_row(t, "数据目录", atw_core::config::data_dir().to_string_lossy().to_string(), tag(t, "ATW_HOME", t.muted)))));
             }
             4 => {
                 let llm = self.settings.llm_with_proxy();
-                content = content.child(
-                    card(t)
-                        .child(div().flex().flex_row().items_center().justify_between().w_full()
-                            .child(div().flex().flex_row().items_center().gap(px(7.))
-                                .child(icon(t, Icon::Sparkles, 15.0, t.accent))
-                                .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child("DeepSeek")))
-                            .child(div().flex().flex_row().items_center().gap(px(6.))
-                                .child(tag(t, if llm.is_ready() { "已配置" } else { "未配置" }, if llm.is_ready() { t.good } else { t.warn }))
-                                .child(btn_icon(t, "set-llm-test", Icon::Zap, if self.settings_state.testing_llm { "测试中…" } else { "测试连接" }, false, self.settings_state.testing_llm).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.test_llm(cx))))))
-                        .child(div().flex().flex_row().items_end().gap(px(8.)).flex_wrap().w_full()
-                            .child(field(t, "Base URL", self.llm_base_input.clone()))
-                            .child(div().flex().flex_row().items_end().gap(px(5.))
-                                .child(field(t, "API Key（本地掩码保存）", self.llm_key_input.clone()))
-                                .child(chip_btn(t, "set-llm-key-toggle", if self.llm_key_input.read(cx).is_password() { "显示" } else { "隐藏" }, !self.llm_key_input.read(cx).is_password()).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                                    this.llm_key_input.update(cx, |i, cx| i.toggle_password(cx));
-                                    cx.notify();
-                                }))))
-                            .child(div().w(px(180.)).child(field(t, "模型", self.llm_model_input.clone())))
-                            .child(div().w(px(180.)).child(field(t, "代理", self.llm_proxy_input.clone())))
-                            .child(btn_icon(t, "set-llm-save", Icon::Check, "保存", true, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.save_llm(cx)))))
-                        .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child("API Key 默认以圆点掩码显示，只保存在本机 data/settings.json，不会写入日志或上传；可点击“显示”核对。"))
-                        .when_some(self.settings_state.llm_test_result.clone(), |d, r| d.child(banner(t, &format!("连接成功：{}", r), t.good)))
-                        .when_some(self.settings_state.llm_test_error.clone(), |d, e| d.child(banner(t, &format!("连接失败：{}", e), t.up))),
-                );
+                let llm_card = card(t)
+                    .child(div().flex().flex_row().items_center().justify_between().w_full()
+                        .child(div().flex().flex_row().items_center().gap(px(7.))
+                            .child(icon(t, Icon::Sparkles, 15.0, t.accent))
+                            .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child("DeepSeek")))
+                        .child(div().flex().flex_row().items_center().gap(px(6.))
+                            .child(tag(t, if llm.is_ready() { "已配置" } else { "未配置" }, if llm.is_ready() { t.good } else { t.warn }))
+                            .child(btn_icon(t, "set-llm-test", Icon::Zap, if self.settings_state.testing_llm { "测试中…" } else { "测试连接" }, false, self.settings_state.testing_llm).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.test_llm(cx))))))
+                    .child(div().flex().flex_row().items_end().gap(px(8.)).flex_wrap().w_full()
+                        .child(field(t, "Base URL", self.llm_base_input.clone()))
+                        .child(div().flex().flex_row().items_end().gap(px(5.))
+                            .child(field(t, "API Key（本地明文保存）", self.llm_key_input.clone()))
+                            .child(chip_btn(t, "set-llm-key-toggle", if self.llm_key_input.read(cx).is_password() { "显示" } else { "隐藏" }, !self.llm_key_input.read(cx).is_password()).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.llm_key_input.update(cx, |i, cx| i.toggle_password(cx));
+                                cx.notify();
+                            }))))
+                        .child(div().w(px(180.)).child(field(t, "模型", self.llm_model_input.clone())))
+                        .child(div().w(px(180.)).child(field(t, "代理", self.llm_proxy_input.clone())))
+                        .child(btn_icon(t, "set-llm-save", Icon::Check, "保存", true, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.save_llm(cx)))))
+                    .child(banner(t, "API Key 以明文保存在本机 settings.json，界面默认用圆点掩码显示；请勿分享 data 目录、设置导出 JSON 或截图中的 Key。", t.warn))
+                    .when_some(self.settings_state.llm_test_result.clone(), |d, r| d.child(banner(t, &format!("连接成功：{}", r), t.good)))
+                    .when_some(self.settings_state.llm_test_error.clone(), |d, e| d.child(banner(t, &format!("连接失败：{}", e), t.up)));
+                content = content.child(llm_card);
             }
             5 => {
                 let api = self.api_info.clone().or_else(|| self.store.local_api_info());
@@ -302,55 +427,132 @@ impl AtwApp {
             6 => {
                 let rules = self.signal.rules.len();
                 let events = self.signal.events.len();
-                content = content.child(
-                    card(t)
+                let master = self.settings.notifications_enabled;
+                let n_price = self.settings.notify_price;
+                let n_ratio = self.settings.notify_ratio;
+                let n_signal = self.settings.notify_signal;
+                let n_popup = self.settings.notify_popup;
+                content = content
+                    .child(card(t)
                         .child(section_header(t, "通知与预警", None).child(tag(t, format!("{} 条规则", rules), t.accent)))
                         .child(div().flex().flex_row().gap(px(6.)).flex_wrap().w_full()
                             .child(metric(t, "预警规则", format!("{}", rules), None, None))
                             .child(metric(t, "触发记录", format!("{}", events), None, Some(t.warn))))
-                        .child(div().text_size(px(11.5)).text_color(rgb(t.muted)).child("桌面端为静默提醒：满足价格/涨跌幅/量比等条件时记录到预警事件列表，并在顶栏铃铛显示红点。可在「信号预警」页新增/删除规则并查看历史触发。"))
-                        .child(btn_icon(t, "set-go-signal", Icon::Bell, "前往信号预警", true, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(crate::state::Page::Signal, cx)))),
-                );
+                        .child(toggle_row(t, "set-notify-master", "启用通知提醒", "总开关；关闭后预警仍会触发并记录，但不弹出顶部提示。", master)
+                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.settings.notifications_enabled = !this.settings.notifications_enabled;
+                                this.store.save_settings(&this.settings);
+                                this.set_toast(format!("通知提醒：{}", if this.settings.notifications_enabled { "开启" } else { "关闭" }), cx);
+                            })))
+                        .child(toggle_row(t, "set-notify-price", "价格预警（上破 / 下破）", "价格类规则触发时弹出提示。", n_price)
+                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.settings.notify_price = !this.settings.notify_price;
+                                this.store.save_settings(&this.settings);
+                                this.set_toast(format!("价格预警提醒：{}", if this.settings.notify_price { "开启" } else { "关闭" }), cx);
+                            })))
+                        .child(toggle_row(t, "set-notify-ratio", "涨跌幅 / 量比预警", "涨跌幅与量比类规则触发时弹出提示。", n_ratio)
+                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.settings.notify_ratio = !this.settings.notify_ratio;
+                                this.store.save_settings(&this.settings);
+                                this.set_toast(format!("涨跌幅 / 量比提醒：{}", if this.settings.notify_ratio { "开启" } else { "关闭" }), cx);
+                            })))
+                        .child(toggle_row(t, "set-notify-signal", "买入信号类预警", "19 路买入信号路数达到阈值时弹出提示。", n_signal)
+                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.settings.notify_signal = !this.settings.notify_signal;
+                                this.store.save_settings(&this.settings);
+                                this.set_toast(format!("信号预警提醒：{}", if this.settings.notify_signal { "开启" } else { "关闭" }), cx);
+                            })))
+                        .child(toggle_row(t, "set-notify-popup", "触发时弹出顶部提示", "在应用右上角显示本次触发摘要；关闭后仅保留触发记录。", n_popup)
+                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.settings.notify_popup = !this.settings.notify_popup;
+                                this.store.save_settings(&this.settings);
+                                this.set_toast(format!("触发弹窗提示：{}", if this.settings.notify_popup { "开启" } else { "关闭" }), cx);
+                            })))
+                        .child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child("通知开关只控制触发时是否弹出提示，不影响规则本身与「信号预警」页的触发记录。"))
+                        .child(btn_icon(t, "set-go-signal", Icon::Bell, "前往信号预警", true, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(crate::state::Page::Signal, cx)))))
+                    .child(card(t).child(section_header(t, "近期触发", None).child(tag(t, format!("{} 条", self.signal.events.len()), t.muted)))
+                        .when(self.signal.events.is_empty(), |d| d.child(empty_state(t, "暂无触发记录")))
+                        .child({ let mut list = div().flex().flex_col().gap(px(4.)).w_full();
+                            for (i, e) in self.signal.events.iter().take(6).enumerate() {
+                                list = list.child(div().flex().flex_row().items_center().gap(px(8.)).px(px(8.)).py(px(6.)).rounded(px(6.)).when(i % 2 == 1, |d| d.bg(rgb(t.row_alt)))
+                                    .child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child(e.time.clone()))
+                                    .child(div().flex_1().text_size(px(11.5)).text_color(rgb(t.text)).child(e.message.clone())));
+                            }
+                            list }));
             }
             7 => {
-                let rows: [(&str, &str); 8] = [
-                    ("Ctrl + K", "全局聚焦搜索框，输入代码/名称/拼音后回车跳转"),
+                let nav_rows: [(&str, &str); 12] = [
+                    ("1", "行情总览"),
+                    ("2", "个股行情"),
+                    ("3", "资讯中心"),
+                    ("4", "智能选股"),
+                    ("5", "AI 助手"),
+                    ("6", "多智能体"),
+                    ("7", "深度研究"),
+                    ("8", "量化工坊"),
+                    ("9", "短线复盘"),
+                    ("0", "信号预警"),
+                    ("-", "持仓日志"),
+                    ("=", "系统设置"),
+                ];
+                let mut nav_list = div().flex().flex_col().gap(px(1.)).w_full();
+                for (i, (k, desc)) in nav_rows.iter().enumerate() {
+                    nav_list = nav_list.child(
+                        div().flex().flex_row().items_center().gap(px(10.)).px(px(8.)).py(px(6.)).rounded(px(5.)).when(i % 2 == 1, |d| d.bg(rgb(t.row_alt)))
+                            .child(div().w(px(120.)).flex_none().child(kbd(t, k)))
+                            .child(div().text_size(px(12.)).text_color(rgb(t.text)).child(*desc)),
+                    );
+                }
+                let rows: [(&str, &str); 11] = [
+                    ("Ctrl + K", "全局聚焦搜索框，输入代码/名称/拼音后显示候选下拉，回车打开第一条"),
                     ("Enter", "提交当前输入框（搜索、AI 提问、问财选股、回测代码等）"),
                     ("Ctrl + V", "粘贴（支持中文股票名称）"),
                     ("Ctrl + C / Ctrl + X", "复制 / 剪切选中文本"),
                     ("Ctrl + A", "全选输入框内容"),
                     ("← / → / Home / End", "移动光标"),
                     ("Backspace / Delete", "删除字符"),
-                    ("鼠标悬停 K 线", "十字光标 + OHLC 浮窗，右键图表区域查看详情"),
+                    ("滚轮", "在 K 线 / 指数图上缩放可见区间"),
+                    ("拖拽图表", "平移历史区间（光标工具下）"),
+                    ("双击图表", "全屏 / 退出全屏（光标工具下）"),
+                    ("鼠标悬停 K 线", "十字光标 + OHLC 浮窗"),
                 ];
                 let mut list = div().flex().flex_col().gap(px(1.)).w_full();
                 for (i, (k, desc)) in rows.iter().enumerate() {
                     list = list.child(
                         div().flex().flex_row().items_center().gap(px(10.)).px(px(8.)).py(px(6.)).rounded(px(5.)).when(i % 2 == 1, |d| d.bg(rgb(t.row_alt)))
-                            .child(div().w(px(160.)).flex_none().child(kbd(t, k)))
+                            .child(div().w(px(150.)).flex_none().child(kbd(t, k)))
                             .child(div().text_size(px(12.)).text_color(rgb(t.text)).child(*desc)),
                     );
                 }
-                content = content.child(card(t).child(section_header(t, "快捷键", None)).child(list));
+                content = content
+                    .child(card(t).child(section_header(t, "页面切换快捷键", None).child(tag(t, "1–9 / 0 / - / =", t.accent))).child(nav_list)
+                        .child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child("在输入框中输入数字或符号时不会触发切页；焦点离开输入框后快捷键生效。")))
+                    .child(card(t).child(section_header(t, "编辑与图表快捷键", None)).child(list));
             }
             8 => {
                 let data_path = atw_core::config::data_dir().to_string_lossy().to_string();
-                content = content.child(
-                    card(t)
-                        .child(section_header(t, "隐私与本地数据", None))
-                        .child(kv(t, "数据目录", data_path.clone(), None))
-                        .child(kv(t, "行情数据库", format!("{}{}", data_path, "\\atw.db"), None))
-                        .child(kv(t, "配置文件", format!("{}{}", data_path, "\\settings.json"), None))
-                        .child(kv(t, "DeepSeek Key", "仅保存在本机 settings.json，默认掩码显示".into(), None))
-                        .child(divider(t))
-                        .child(div().text_size(px(11.5)).text_color(rgb(t.muted)).child("除调用公开行情接口与 DeepSeek（仅在配置 Key 且启用 AI 功能时）外，数据不会离开本机；本地 API 仅监听 127.0.0.1 并需要 Bearer Token。"))
+                let privacy_card = card(t)
+                    .child(section_header(t, "隐私与本地数据", None).child(tag(t, "本地优先", t.good)))
+                    .child(kv(t, "数据目录", data_path.clone(), None))
+                    .child(kv(t, "行情数据库", format!("{}{}", data_path, "\\atw.db"), None))
+                    .child(kv(t, "配置文件", format!("{}{}", data_path, "\\settings.json"), None))
+                    .child(kv(t, "API Key 存储", "settings.json 明文保存（界面掩码显示），请勿分享 data 目录或导出文件".into(), Some(t.warn)))
+                    .child(divider(t))
+                    .child(div().text_size(px(11.5)).text_color(rgb(t.muted)).child("除调用公开行情接口与 DeepSeek（仅在配置 Key 且启用 AI 功能时）外，数据不会离开本机；本地 API 仅监听 127.0.0.1 并需要 Bearer Token。"))
+                    .child(div().flex().flex_row().gap(px(6.)).flex_wrap().w_full()
+                        .child(btn_icon(t, "set-export-json", Icon::Download, "导出设置 JSON", false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.export_settings_json(cx))))
+                        .child(btn_icon(t, "set-import-json", Icon::Upload, "导入设置 JSON", false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.choose_settings_import(cx))))
+                        .child(btn_icon(t, "set-reset-default", Icon::Refresh, "恢复默认设置", false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.open_confirm(ConfirmDialog { title: "恢复默认设置".into(), message: "将重置主题、布局偏好、观察列表、AI 与 API 设置；本地行情数据库、交易流水与研究报告不会被删除。".into(), confirm_label: "恢复默认".into(), danger: true, action: ConfirmAction::ResetSettings }, cx))))
                         .child(btn_icon(t, "set-clear-cache", Icon::Database, "清理磁盘缓存", false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                             match this.svc.clear_disk_cache() {
                                 Ok(n) => this.set_toast(format!("已清理 {n} 条磁盘缓存"), cx),
                                 Err(e) => this.set_toast(format!("清理失败：{e}"), cx),
                             }
-                        }))),
-                );
+                        }))));
+                let backup_card = card(t)
+                    .child(section_header(t, "设置备份格式", None).child(tag(t, "JSON", t.muted)))
+                    .child(div().text_size(px(11.5)).text_color(rgb(t.muted)).child("导出文件位于数据目录 exports/ 下，包含 API Key 明文；导入前请确认来源可信。导入后主题、代理、刷新、AI、API 与通知偏好即时生效。"));
+                content = content.child(privacy_card).child(backup_card);
             }
             _ => {
                 let version = env!("CARGO_PKG_VERSION");

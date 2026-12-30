@@ -215,10 +215,14 @@ pub fn backtest_live(
     use_watchlist: bool,
     liquid_count: usize,
 ) -> Result<BacktestReport, String> {
+    let strategy = strategy_by_id(&config.strategy_id);
     let symbols = if use_watchlist {
         watchlist.to_vec()
     } else {
-        let mut syms = svc.liquid_symbols(liquid_count.clamp(5, 30), watchlist)?;
+        // 策略要求的持仓数越多、市值/基本面过滤越严，候选池越需要扩充；
+        // 否则小盘/红利等策略在四档里只命中 1–2 只，回测会退化成买入持有。
+        let pool_size = liquid_count.clamp(5, 30).max(strategy.hold_n).max(20).min(24);
+        let mut syms = svc.liquid_symbols_for(pool_size, watchlist, &strategy.filters)?;
         for w in watchlist {
             if !syms.contains(w) {
                 syms.push(w.clone());
@@ -227,7 +231,7 @@ pub fn backtest_live(
         syms
     };
     let dataset = svc.dataset(&symbols, 420)?;
-    let cfg = BacktestConfig { strategy_id: strategy_by_id(&config.strategy_id).id, ..config.clone() };
+    let cfg = BacktestConfig { strategy_id: strategy.id.clone(), ..config.clone() };
     Ok(run_backtest(&dataset, &cfg))
 }
 

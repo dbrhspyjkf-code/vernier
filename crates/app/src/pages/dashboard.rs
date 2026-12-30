@@ -1,13 +1,13 @@
-//! 行情总览：对齐 atw UI 原型（浅色终端）
+//! 行情总览：对齐 Vernier UI 原型（浅色终端）
 //! 结构：概览标题 / 8 大指数（4×2）/ 自选股 + 情绪仪表 / 涨停梯队 + 板块 + 快讯 / 热力图 + 资金流向 / 异动榜。
 
 use crate::icons::{icon, Icon};
 use crate::theme::Theme;
-use crate::state::AtwApp;
+use crate::state::VernierApp;
 use crate::state::*;
 use crate::widgets::*;
-use atw_core::domain::{LimitUpStock, Quote, StockSnapshot};
-use atw_core::util::{money, pct};
+use vernier_core::domain::{LimitUpStock, Quote, StockSnapshot};
+use vernier_core::util::{money, pct};
 use gpui::prelude::*;
 use gpui::{div, px, rgb, ClickEvent, Context, Div, FontWeight};
 
@@ -23,7 +23,7 @@ fn quote_key(q: &Quote, col: usize) -> f64 {
     }
 }
 
-fn index_card(t: Theme, q: &Quote, spark: Vec<f64>, _idx: usize, cx: &mut Context<AtwApp>) -> impl IntoElement {
+fn index_card(t: Theme, q: &Quote, spark: Vec<f64>, _idx: usize, cx: &mut Context<VernierApp>) -> impl IntoElement {
     let color = t.change_color(q.change_pct);
     let sym = q.symbol.clone();
     let mut pill_bg = rgb(color);
@@ -70,7 +70,7 @@ fn sentiment_row(t: Theme, label: &str, value: String, pct: f64, color: u32) -> 
         .child(div().w(px(78.)).flex_none().flex().justify_end().font_family("JetBrains Mono").text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(color)).child(value))
 }
 
-impl AtwApp {
+impl VernierApp {
     pub fn page_dashboard(&mut self, cx: &mut Context<Self>) -> Div {
         let t = self.theme();
         let mut root = div().flex().flex_col().gap(px(12.)).w_full().min_w(px(0.));

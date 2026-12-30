@@ -1,11 +1,11 @@
 //! AI 助手（DeepSeek 投研问答）+ 问财（自然语言选股 → 真实数据筛选 + AI 精选）。
 
 use crate::icons::{icon, Icon};
-use crate::state::{AtwApp, ConfirmAction, ConfirmDialog, Page};
+use crate::state::{VernierApp, ConfirmAction, ConfirmDialog, Page};
 use crate::widgets::*;
 use gpui::prelude::*;
 use gpui::{div, linear_color_stop, linear_gradient, px, rgb, ClickEvent, Context, Div, FontWeight};
-use atw_core::util::pct;
+use vernier_core::util::pct;
 
 fn flow_step(t: crate::theme::Theme, idx: &str, title: &str, desc: &str) -> Div {
     div().flex().flex_row().items_center().gap(px(8.)).w_full()
@@ -15,7 +15,7 @@ fn flow_step(t: crate::theme::Theme, idx: &str, title: &str, desc: &str) -> Div 
             .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child(desc.to_string())))
 }
 
-impl AtwApp {
+impl VernierApp {
     pub fn page_ai(&mut self, cx: &mut Context<Self>) -> Div {
         let t = self.theme();
         let mut root = div().flex().flex_col().gap(px(14.)).w_full();

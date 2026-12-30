@@ -1,5 +1,5 @@
-use atw_core::config::data_dir;
-use atw_core::providers::service::MarketService;
+use vernier_core::config::data_dir;
+use vernier_core::providers::service::MarketService;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 

@@ -1,14 +1,14 @@
-# atw — Astock Trading Workbench
+# Vernier·微尔 (formerly ATW) — A-share research terminal
 
 > Native Windows and Linux A-share research terminal built with Rust, GPUI and SQLite. Real A-share market data, SQLite history, optional DeepSeek AI, local REST and 43-tool MCP server.
 
 ## Links
-- Website: https://yaoyue123.github.io/atw/
-- Repository: https://github.com/yaoyue123/atw
-- Releases: https://github.com/yaoyue123/atw/releases
-- README (English): https://github.com/yaoyue123/atw/blob/main/README.md
-- README (Chinese): https://github.com/yaoyue123/atw/blob/main/README.zh-CN.md
-- Design notes (Chinese): https://github.com/yaoyue123/atw/blob/main/docs/DESIGN.zh-CN.md
+- Website: https://yaoyue123.github.io/vernier/
+- Repository: https://github.com/yaoyue123/vernier
+- Releases: https://github.com/yaoyue123/vernier/releases
+- README (English): https://github.com/yaoyue123/vernier/blob/main/README.md
+- README (Chinese): https://github.com/yaoyue123/vernier/blob/main/README.zh-CN.md
+- Design notes (Chinese): https://github.com/yaoyue123/vernier/blob/main/docs/DESIGN.zh-CN.md
 
 ## What it does
 - Market overview: indices, breadth, turnover, limit-up ladder, hot sectors, capital flow, Dragon-Tiger list, 7x24 news.
@@ -21,8 +21,8 @@
 
 ## Data and storage
 - Public A-share data interfaces with local SQLite history and cached fundamentals.
-- SQLite database at data/atw.db with WAL mode for daily/weekly/monthly bars and snapshot caches.
-- Portable: data and settings live next to the executable (override with ATW_HOME).
+- SQLite database at data/vernier.db with WAL mode for daily/weekly/monthly bars and snapshot caches.
+- Portable: data and settings live next to the executable (override with VERNIER_HOME).
 
 ## Install
-Windows 10/11 x64: download atw-portable-win64.zip from GitHub Releases, extract and run atw.exe. Linux x64: download atw-portable-linux-x64.tar.gz, extract and run ./atw-linux-x64/atw (X11/Wayland + Vulkan/OpenGL; glibc 2.30+). MIT License.
+Windows 10/11 x64: download vernier-portable-win64.zip from GitHub Releases, extract and run vernier.exe. Linux x64: download vernier-portable-linux-x64.tar.gz, extract and run ./vernier-linux-x64/vernier (X11/Wayland + Vulkan/OpenGL; glibc 2.30+). MIT License.

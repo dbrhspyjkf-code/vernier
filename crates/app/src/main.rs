@@ -1,4 +1,4 @@
-//! atw — Astock Trading Workbench. Rust + GPUI 0.3 + GPUI Component native A-share research terminal.
+//! Vernier（微尔）— Rust + GPUI 0.3 + GPUI Component native A-share research terminal.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod app;
@@ -10,7 +10,7 @@ mod theme;
 mod widgets;
 
 use gpui::{prelude::*, px, size, App, Bounds, KeyBinding, TitlebarOptions, WindowBounds, WindowOptions};
-use state::AtwApp;
+use state::VernierApp;
 use std::borrow::Cow;
 
 fn main() {
@@ -26,32 +26,32 @@ fn main() {
                 eprintln!("failed to load bundled open-source fonts: {e}");
             }
             cx.bind_keys([
-                KeyBinding::new("backspace", state::atw_input::InputBackspace, Some("TextInput")),
-                KeyBinding::new("delete", state::atw_input::InputDelete, Some("TextInput")),
-                KeyBinding::new("left", state::atw_input::InputLeft, Some("TextInput")),
-                KeyBinding::new("right", state::atw_input::InputRight, Some("TextInput")),
-                KeyBinding::new("home", state::atw_input::InputHome, Some("TextInput")),
-                KeyBinding::new("end", state::atw_input::InputEnd, Some("TextInput")),
-                KeyBinding::new("enter", state::atw_input::InputSubmit, Some("TextInput")),
-                KeyBinding::new("ctrl-a", state::atw_input::InputSelectAll, Some("TextInput")),
-                KeyBinding::new("ctrl-v", state::atw_input::InputPaste, Some("TextInput")),
-                KeyBinding::new("ctrl-c", state::atw_input::InputCopy, Some("TextInput")),
-                KeyBinding::new("ctrl-x", state::atw_input::InputCut, Some("TextInput")),
-                KeyBinding::new("ctrl-k", state::atw_app::FocusSearch, None),
+                KeyBinding::new("backspace", state::vernier_input::InputBackspace, Some("TextInput")),
+                KeyBinding::new("delete", state::vernier_input::InputDelete, Some("TextInput")),
+                KeyBinding::new("left", state::vernier_input::InputLeft, Some("TextInput")),
+                KeyBinding::new("right", state::vernier_input::InputRight, Some("TextInput")),
+                KeyBinding::new("home", state::vernier_input::InputHome, Some("TextInput")),
+                KeyBinding::new("end", state::vernier_input::InputEnd, Some("TextInput")),
+                KeyBinding::new("enter", state::vernier_input::InputSubmit, Some("TextInput")),
+                KeyBinding::new("ctrl-a", state::vernier_input::InputSelectAll, Some("TextInput")),
+                KeyBinding::new("ctrl-v", state::vernier_input::InputPaste, Some("TextInput")),
+                KeyBinding::new("ctrl-c", state::vernier_input::InputCopy, Some("TextInput")),
+                KeyBinding::new("ctrl-x", state::vernier_input::InputCut, Some("TextInput")),
+                KeyBinding::new("ctrl-k", state::vernier_app::FocusSearch, None),
             ]);
             let (w, h) = (1180.0f32, 760.0f32);
             let bounds = Bounds::centered(None, size(px(w), px(h)), cx);
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::Maximized(bounds)),
                 titlebar: Some(TitlebarOptions {
-                    title: Some("atw — A股智能投研终端".into()),
+                    title: Some("Vernier·微尔 — 量出零头看清市场".into()),
                     ..Default::default()
                 }),
                 window_min_size: Some(size(px(1000.0), px(620.0))),
                 ..Default::default()
             };
             cx.open_window(options, |window, cx| {
-                let app = cx.new(AtwApp::new);
+                let app = cx.new(VernierApp::new);
                 app.update(cx, |app, cx| {
                     app.observe_appearance(window, cx);
                     app.bootstrap(cx);

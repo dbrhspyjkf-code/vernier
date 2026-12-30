@@ -1,19 +1,21 @@
 <div align="center">
-<img src="docs/assets/hero.png" alt="atw — A-share research, natively" width="100%" />
+<img src="docs/assets/hero.png" alt="Vernier·微尔 — A-share research, natively" width="100%" />
 
-# atw
+# Vernier·微尔
 
-**A native A-share research terminal for Windows and Linux, built from scratch in Rust + GPUI.**
+**Vernier·微尔 (formerly ATW) is a native A-share research terminal for Windows and Linux, built from scratch in Rust + GPUI.**
 
-Live A-share data. One portable binary.<br>
+**量出零头看清市场 · Measure every tick. See the market clearly.**
+
+Formerly ATW (Astock Trading Workbench). Live A-share data. One portable binary.<br>
 Live quotes · K-line workspace · screening · 41 backtests · DeepSeek agents · local MCP.
 
-<a href="https://github.com/yaoyue123/atw/releases/latest/download/atw-portable-win64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-2563eb?style=for-the-badge&logo=windows&logoColor=white" alt="Download atw portable Windows x64" height="40"></a>
-<a href="https://github.com/yaoyue123/atw/releases/latest/download/atw-portable-linux-x64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-0e9db5?style=for-the-badge&logo=linux&logoColor=white" alt="Download atw portable Linux x64" height="40"></a>
-<a href="https://github.com/yaoyue123/atw"><img src="https://img.shields.io/github/stars/yaoyue123/atw?style=for-the-badge&logo=github&label=Star" alt="GitHub stars" height="40"></a>
-<a href="https://yaoyue123.github.io/atw/"><img src="https://img.shields.io/badge/Website-atw-111827?style=for-the-badge&logo=githubpages&logoColor=white" alt="atw website" height="40"></a>
+<a href="https://github.com/yaoyue123/vernier/releases/latest/download/vernier-portable-win64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-2563eb?style=for-the-badge&logo=windows&logoColor=white" alt="Download Vernier portable Windows x64" height="40"></a>
+<a href="https://github.com/yaoyue123/vernier/releases/latest/download/vernier-portable-linux-x64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-0e9db5?style=for-the-badge&logo=linux&logoColor=white" alt="Download Vernier portable Linux x64" height="40"></a>
+<a href="https://github.com/yaoyue123/vernier"><img src="https://img.shields.io/github/stars/yaoyue123/vernier?style=for-the-badge&logo=github&label=Star" alt="GitHub stars" height="40"></a>
+<a href="https://yaoyue123.github.io/vernier/"><img src="https://img.shields.io/badge/Website-Vernier-111827?style=for-the-badge&logo=githubpages&logoColor=white" alt="Vernier website" height="40"></a>
 
-[Website](https://yaoyue123.github.io/atw/) · [中文文档](README.zh-CN.md) · [Screenshots](#screenshots) · [Features](#features) · [Quick Start](#quick-start) · [Architecture](#architecture) · [API & MCP](#local-api--mcp)
+[Website](https://yaoyue123.github.io/vernier/) · [中文文档](README.zh-CN.md) · [Screenshots](#screenshots) · [Features](#features) · [Quick Start](#quick-start) · [Architecture](#architecture) · [API & MCP](#local-api--mcp)
 
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20%7C%20Linux%20x64-0078D4)
 ![Rust](https://img.shields.io/badge/Rust-2024%20edition-orange)
@@ -23,15 +25,15 @@ Live quotes · K-line workspace · screening · 41 backtests · DeepSeek agents 
 ![Fonts](https://img.shields.io/badge/fonts-Manrope%20%2B%20JetBrains%20Mono-3E7BFA)
 ![Storage](https://img.shields.io/badge/storage-SQLite-003B57)
 ![License](https://img.shields.io/badge/license-MIT-green)
-![Release](https://img.shields.io/github/v/release/yaoyue123/atw?color=6c5ce7)
-![Downloads](https://img.shields.io/github/downloads/yaoyue123/atw/total?label=downloads&color=22c55e)
-[![atw MCP server](https://glama.ai/mcp/servers/yaoyue123/atw/badges/score.svg)](https://glama.ai/mcp/servers/yaoyue123/atw)
+![Release](https://img.shields.io/github/v/release/yaoyue123/vernier?color=6c5ce7)
+![Downloads](https://img.shields.io/github/downloads/yaoyue123/vernier/total?label=downloads&color=22c55e)
+[![Vernier MCP server](https://glama.ai/mcp/servers/yaoyue123/vernier/badges/score.svg)](https://glama.ai/mcp/servers/yaoyue123/vernier)
 
 <sub>5,500+ symbols · 41 backtest strategies · 65 factors · 19 technical indicators · 43 MCP tools</sub>
 
 </div>
 
-> **The short version:** atw is what you get when a K-line terminal, a stock screener, a quant backtest lab and an AI research desk share one process, one SQLite database and one local API. No Python. No Node. No browser tab.
+> **The short version:** Vernier is what you get when a K-line terminal, a stock screener, a quant backtest lab and an AI research desk share one process, one SQLite database and one local API. No Python. No Node. No browser tab.
 
 ## What you get
 
@@ -42,9 +44,9 @@ Live quotes · K-line workspace · screening · 41 backtests · DeepSeek agents 
 - **Built for automation.** A read-only local REST API and a 43-tool MCP server expose the same workflows as the desktop UI.
 
 
-## How atw compares
+## How Vernier compares
 
-| | atw | Qlib | vn.py | 同花顺 / 通达信 |
+| | Vernier | Qlib | vn.py | 同花顺 / 通达信 |
 |---|---|---|---|---|
 | Form | Native desktop app for Windows/Linux, one portable binary | Python quant research framework | Python trading framework | Commercial desktop / mobile terminals |
 | Install | Download zip, extract, run — no Python | Python environment + data setup | Python environment + gateway setup | Installer / account registration |
@@ -55,17 +57,17 @@ Live quotes · K-line workspace · screening · 41 backtests · DeepSeek agents 
 | MCP for AI coding tools | 43-tool local MCP server | No | No | No |
 | License | MIT, open source | MIT, open source | MIT, open source | Proprietary |
 
-Qlib and vn.py are excellent if you want a Python quant stack; 同花顺/通达信 are mature commercial terminals. atw is for people who want screening, backtesting and AI research in one native app without setting up Python.
+Qlib and vn.py are excellent if you want a Python quant stack; 同花顺/通达信 are mature commercial terminals. Vernier is for people who want screening, backtesting and AI research in one native app without setting up Python.
 
 ## Screenshots
 
 | Stock workspace — K-line, MA, volume and crosshair OHLC | Quant lab — 41 backtests, 65 factors, RL |
 |---|---|
-| ![atw stock K-line workspace](docs/screenshots/02_stock_kline.png) | ![atw quant lab](docs/screenshots/04_quant.png) |
+| ![Vernier stock K-line workspace](docs/screenshots/02_stock_kline.png) | ![Vernier quant lab](docs/screenshots/04_quant.png) |
 | **Deep research** — evidence ledger, calculations and data gaps | **Smart screener** — full-market filters and factor scoring |
-| ![atw deep research report](docs/screenshots/08_research.png) | ![atw smart screener](docs/screenshots/05_screen.png) |
+| ![Vernier deep research report](docs/screenshots/08_research.png) | ![Vernier smart screener](docs/screenshots/05_screen.png) |
 
-More views: [technical indicators](docs/screenshots/03_technical_indicators.png) · [AI assistant](docs/screenshots/06_ai.png) · [multi-agent research](docs/screenshots/07_agents.png) · [review](docs/screenshots/09_review.png) · [portfolio](docs/screenshots/10_portfolio.png) · [news](docs/screenshots/13_news.png) · [settings](docs/screenshots/11_settings.png) · [light theme](docs/screenshots/12_dashboard_light.png).
+More views: [AI assistant](docs/screenshots/06_ai.png) · [multi-agent research](docs/screenshots/07_agents.png) · [review](docs/screenshots/09_review.png) · [portfolio](docs/screenshots/10_portfolio.png) · [news](docs/screenshots/13_news.png) · [settings](docs/screenshots/11_settings.png) · [light theme](docs/screenshots/12_dashboard_light.png).
 
 ## Features
 
@@ -90,19 +92,19 @@ More views: [technical indicators](docs/screenshots/03_technical_indicators.png)
 
 **Windows (x64)**
 
-1. Download `atw-portable-win64.zip` from **[Releases](https://github.com/yaoyue123/atw/releases/latest)**.
-2. Extract it and run `atw.exe`.
-3. Data is stored next to the executable in `data/` (`atw.db`, `settings.json`, `local-api.json`). Set `ATW_HOME` to use another data directory.
-4. No runtime installation is required. The bundled SQLite database already contains full-market daily K-line history; on first launch atw refreshes it in the background.
+1. Download `vernier-portable-win64.zip` from **[Releases](https://github.com/yaoyue123/vernier/releases/latest)**.
+2. Extract it and run `vernier.exe`.
+3. Data is stored next to the executable in `data/` (`vernier.db`, `settings.json`, `local-api.json`). Set `VERNIER_HOME` to use another data directory.
+4. No runtime installation is required. The bundled SQLite database already contains full-market daily K-line history; on first launch Vernier refreshes it in the background.
 
 **Linux (x64)**
 
-1. Download `atw-portable-linux-x64.tar.gz` from **[Releases](https://github.com/yaoyue123/atw/releases/latest)**.
+1. Download `vernier-portable-linux-x64.tar.gz` from **[Releases](https://github.com/yaoyue123/vernier/releases/latest)**.
 2. Extract and run:
 
    ```bash
-   tar -xzf atw-portable-linux-x64.tar.gz
-   ./atw-linux-x64/atw
+   tar -xzf vernier-portable-linux-x64.tar.gz
+   ./vernier-linux-x64/vernier
    ```
 
 3. Requires 64-bit desktop Linux (glibc 2.30+), an X11 or Wayland session, and a Vulkan-capable driver (OpenGL fallback supported). On minimal Debian/Ubuntu installs:
@@ -111,7 +113,7 @@ More views: [technical indicators](docs/screenshots/03_technical_indicators.png)
    sudo apt install libxcb1 libxcb-xkb1 libxkbcommon0 libxkbcommon-x11-0 libfontconfig1 libfreetype6 libvulkan1 mesa-vulkan-drivers
    ```
 
-4. The archive includes the same SQLite history snapshot (`data/atw.db`). Data is stored next to the binary in `data/`, or in `ATW_HOME` if set.
+4. The archive includes the same SQLite history snapshot (`data/vernier.db`). Data is stored next to the binary in `data/`, or in `VERNIER_HOME` if set.
 
 ### DeepSeek (optional)
 
@@ -120,7 +122,7 @@ Open **Settings → DeepSeek**, enter your API key (or set the `DEEPSEEK_API_KEY
 ## Architecture
 
 ```
-atw/
+vernier/
 ├── crates/core/          library: providers, SQLite, indicators, engines, AI, workflows, REST/MCP
 │   └── src/
 │       ├── providers/    capability chains: quotes, K-lines, market, news, fundamentals
@@ -144,7 +146,7 @@ The core crate is UI-independent. Pages only render state and dispatch actions; 
 
 ### SQLite history store
 
-- Database file: `data/atw.db` (bundled `rusqlite`, WAL mode).
+- Database file: `data/vernier.db` (bundled `rusqlite`, WAL mode).
 - `bars(symbol, period, trade_date)` stores open/high/low/close/volume/amount/turnover/change %, amplitude and volume ratio for daily, weekly and monthly bars.
 - Default retention: 365 calendar days for daily bars (configurable 30–3650 days); full available history is fetched on demand for weekly/monthly views.
 - Full-market sync covers ~5,500 A-share symbols. Backtests, RL, factors, charts and screeners read the same history database, so research is reproducible without re-downloading data.
@@ -163,7 +165,7 @@ The token is generated in `data/local-api.json` and shown in **Settings → Loca
 ```json
 {
   "mcpServers": {
-    "atw": {
+    "vernier": {
       "type": "http",
       "url": "http://127.0.0.1:32170/mcp",
       "headers": { "Authorization": "Bearer <token>" }
@@ -184,7 +186,7 @@ The token is generated in `data/local-api.json` and shown in **Settings → Loca
 | AI research | Multi-agent analysis, deep research reports, portfolio/review diagnosis |
 | Portfolio & alerts | Holdings, risk metrics, signal and price alerts |
 
-Works with Claude Code, Cursor, Cline and any MCP client that supports HTTP transport — see the configuration above. Also listed on [Glama](https://glama.ai/mcp/servers/yaoyue123/atw).
+Works with Claude Code, Cursor, Cline and any MCP client that supports HTTP transport — see the configuration above. Also listed on [Glama](https://glama.ai/mcp/servers/yaoyue123/vernier).
 
 ## Build from Source
 
@@ -201,13 +203,13 @@ sudo apt install build-essential pkg-config libwayland-dev libxkbcommon-dev libx
 The project uses GPUI 0.3, GPUI Component 1.2 and bundled SQLite.
 
 ```powershell
-git clone https://github.com/yaoyue123/atw.git
-cd atw
-cargo test -p atw-core
-cargo build --release -p atw
+git clone https://github.com/yaoyue123/vernier.git
+cd vernier
+cargo test -p vernier-core
+cargo build --release -p vernier
 ```
 
-The executable is written to `target/release/atw.exe` on Windows and `target/release/atw` on Linux. To package a Linux release directory and `atw-portable-linux-x64.tar.gz`:
+The executable is written to `target/release/vernier.exe` on Windows and `target/release/vernier` on Linux. To package a Linux release directory and `vernier-portable-linux-x64.tar.gz`:
 
 ```bash
 bash scripts/build_linux.sh
@@ -216,14 +218,14 @@ bash scripts/build_linux.sh
 If the repository path contains non-ASCII characters, point `CARGO_TARGET_DIR` to an ASCII path:
 
 ```powershell
-$env:CARGO_TARGET_DIR = "C:/temp/atw-target"
-cargo test -p atw-core
-cargo build --release -p atw
+$env:CARGO_TARGET_DIR = "C:/temp/vernier-target"
+cargo test -p vernier-core
+cargo build --release -p vernier
 ```
 
 Test fixtures are compiled only under `#[cfg(test)]`. Current test suite: **47 tests** covering indicators, signals, strategies, backtesting, RL, factors, agents, research, portfolio, storage, provider parsers and SQLite history operations.
 
-UI regression is repeatable on Windows: `powershell -ExecutionPolicy Bypass -File scripts/ui_audit.ps1` launches `atw`, captures all 12 pages by keyboard shortcut, writes a contact sheet and `ui-audit.md` density report to `%TEMP%\atw-ui-audit`, and stops the app. Pass `-Exe <path>` or `-LeaveOpen` when iterating locally.
+UI regression is repeatable on Windows: `powershell -ExecutionPolicy Bypass -File scripts/ui_audit.ps1` launches `vernier`, captures all 12 pages by keyboard shortcut, writes a contact sheet and `ui-audit.md` density report to `%TEMP%\vernier-ui-audit`, and stops the app. Pass `-Exe <path>` or `-LeaveOpen` when iterating locally.
 
 
 ## FAQ
@@ -235,10 +237,10 @@ Public Eastmoney and Tencent A-share interfaces, cached into local SQLite. If a 
 No. Quotes, K-lines, screening (12 strategies), backtesting (41 strategies, 65 factors) and portfolio tools work without one. A key enables AI chat, natural-language screening and multi-agent research.
 
 **Windows SmartScreen / antivirus warns about the exe. Why?**
-The portable build is not code-signed yet, so SmartScreen may warn on first run. Verify the download against `atw-SHA256SUMS.txt` in the release, or build from source.
+The portable build is not code-signed yet, so SmartScreen may warn on first run. Verify the download against `vernier-SHA256SUMS.txt` in the release, or build from source.
 
 **Where is my data stored?**
-Next to the executable in `data/` (`atw.db`, `settings.json`, `local-api.json`), or in `ATW_HOME` if set. Nothing is uploaded to an atw cloud — there isn't one.
+Next to the executable in `data/` (`vernier.db`, `settings.json`, `local-api.json`), or in `VERNIER_HOME` if set. Nothing is uploaded to an Vernier cloud — there isn't one.
 
 **What works offline?**
 Charts, screening and backtests can read the bundled/cached SQLite history for 5,500+ symbols. Live quotes and history refresh need network access.
@@ -247,7 +249,7 @@ Charts, screening and backtests can read the bundled/cached SQLite history for 5
 Windows 10/11 x64 and Linux x64 are supported. macOS is not supported yet. The Linux build requires an X11 or Wayland desktop session and Vulkan/OpenGL drivers.
 
 **Is this investment advice?**
-No. atw is a research and learning tool; it does not guarantee returns. Verify data independently.
+No. Vernier is a research and learning tool; it does not guarantee returns. Verify data independently.
 
 ## Data, Limitations & Disclaimer
 
@@ -255,10 +257,10 @@ No. atw is a research and learning tool; it does not guarantee returns. Verify d
 - K-line history in the bundled database is a snapshot; run the app or use the history sync action to refresh it.
 - AI outputs are generated by third-party models when configured and may be inaccurate. Verify all data independently.
 - This project is for research and learning only. It is **not investment advice** and does not guarantee returns.
-- atw is an independent project and is not affiliated with any exchange, broker or data vendor.
+- Vernier is an independent project and is not affiliated with any exchange, broker or data vendor.
 
 ## License
 
 [MIT](LICENSE) © 2026 yaoyue123
 
-<sub>If atw saves you time, consider giving the repo a star — it helps more A-share developers find it.</sub>
+<sub>If Vernier saves you time, consider giving the repo a star — it helps more A-share developers find it.</sub>

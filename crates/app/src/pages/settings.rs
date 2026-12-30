@@ -1,11 +1,11 @@
 //! 系统设置：左侧分类导航 + 右侧表单（通用/外观/行情/数据/AI/API-MCP/通知/快捷键/隐私/关于）。
 
 use crate::icons::{icon, Icon};
-use crate::state::{AtwApp, ConfirmAction, ConfirmDialog};
+use crate::state::{VernierApp, ConfirmAction, ConfirmDialog};
 use crate::widgets::*;
 use gpui::prelude::*;
 use gpui::{div, px, rgb, ClickEvent, Context, Div, FontWeight, IntoElement, SharedString, Stateful};
-use atw_core::signal::Sensitivity;
+use vernier_core::signal::Sensitivity;
 
 fn seg_row(t: crate::theme::Theme, label: &str, desc: impl Into<String>, control: impl IntoElement) -> Stateful<Div> {
     div().id(SharedString::from(format!("set-row-{label}"))).flex().flex_row().items_center().justify_between().gap(px(12.)).w_full().px(px(12.)).py(px(9.))
@@ -25,7 +25,7 @@ fn toggle_row(t: crate::theme::Theme, id: &str, label: &str, desc: impl Into<Str
     )
 }
 
-impl AtwApp {
+impl VernierApp {
     pub fn page_settings(&mut self, cx: &mut Context<Self>) -> Div {
         let t = self.theme();
         let mut root = div().flex().flex_col().gap(px(12.)).w_full();
@@ -384,7 +384,7 @@ impl AtwApp {
                 content = content.child(card(t).child(section_header(t, "数据说明", None)).child(div().flex().flex_col().gap(px(6.)).w_full()
                     .child(seg_row(t, "复权方式", "日 K 线使用前复权，回测与指标基于同一份 SQLite 历史数据。", tag(t, "前复权", t.muted)))
                     .child(seg_row(t, "回测数据范围", "回测读取最近 420 个交易日；股票池不足时自动扩充候选池，避免退化为单股买入持有。", tag(t, "真实历史", t.good)))
-                    .child(seg_row(t, "数据目录", atw_core::config::data_dir().to_string_lossy().to_string(), tag(t, "ATW_HOME", t.muted)))));
+                    .child(seg_row(t, "数据目录", vernier_core::config::data_dir().to_string_lossy().to_string(), tag(t, "VERNIER_HOME", t.muted)))));
             }
             4 => {
                 let llm = self.settings.llm_with_proxy();
@@ -420,7 +420,7 @@ impl AtwApp {
                 };
                 let auto_api = self.settings.auto_start_api;
                 let endpoints = "GET  /health\nGET  /api/v1/quote?codes=600519,000001\nGET  /api/v1/kline?code=600519&period=daily&limit=250\nGET  /api/v1/intraday?code=600519\nGET  /api/v1/f10?code=600519\nGET  /api/v1/market/snapshot?limit=100\nGET  /api/v1/limit_pools\nGET  /api/v1/boards?kind=industry\nGET  /api/v1/flow?code=600519\nGET  /api/v1/lhb\nGET  /api/v1/fast_news\nGET  /api/v1/reports?kind=industry\nGET  /api/v1/factor_lab?code=600519\nGET  /api/v1/screen?strategy=balanced_alpha\nPOST /api/v1/nl_screen?query=...\nPOST /api/v1/ai/test\nPOST /api/v1/ai/chat";
-                let mcp = format!("{{\n  \"mcpServers\": {{\n    \"atw\": {{\n      \"type\": \"http\",\n      \"url\": \"http://127.0.0.1:{port}/mcp\",\n      \"headers\": {{ \"Authorization\": \"Bearer {token}\" }}\n    }}\n  }}\n}}");
+                let mcp = format!("{{\n  \"mcpServers\": {{\n    \"vernier\": {{\n      \"type\": \"http\",\n      \"url\": \"http://127.0.0.1:{port}/mcp\",\n      \"headers\": {{ \"Authorization\": \"Bearer {token}\" }}\n    }}\n  }}\n}}");
                 let ep_copy = endpoints.to_string();
                 let mcp_copy = mcp.clone();
                 content = content.child(card(t)
@@ -560,11 +560,11 @@ impl AtwApp {
                     .child(card(t).child(section_header(t, "编辑与图表快捷键", None)).child(list));
             }
             8 => {
-                let data_path = atw_core::config::data_dir().to_string_lossy().to_string();
+                let data_path = vernier_core::config::data_dir().to_string_lossy().to_string();
                 let privacy_card = card(t)
                     .child(section_header(t, "隐私与本地数据", None).child(tag(t, "本地优先", t.good)))
                     .child(kv(t, "数据目录", data_path.clone(), None))
-                    .child(kv(t, "行情数据库", format!("{}{}", data_path, "\\atw.db"), None))
+                    .child(kv(t, "行情数据库", format!("{}{}", data_path, "\\vernier.db"), None))
                     .child(kv(t, "配置文件", format!("{}{}", data_path, "\\settings.json"), None))
                     .child(kv(t, "API Key 存储", "settings.json 明文保存（界面掩码显示），请勿分享 data 目录或导出文件".into(), Some(t.warn)))
                     .child(divider(t))
@@ -591,15 +591,15 @@ impl AtwApp {
                         .child(section_header(t, "关于与更新", None).child(tag(t, format!("v{version}"), t.accent)))
                         .child(div().flex().flex_row().gap(px(2.)).flex_wrap().w_full()
                             .child(metric(t, "当前版本", format!("v{version}"), None, None))
-                            .child(metric(t, "数据目录", atw_core::config::data_dir().to_string_lossy().to_string(), None, None))
+                            .child(metric(t, "数据目录", vernier_core::config::data_dir().to_string_lossy().to_string(), None, None))
                             .child(metric(t, "开源协议", "MIT", None, None)))
                         .child(div().flex().flex_row().items_center().gap(px(8.)).flex_wrap()
                             .child(btn_icon(t, "about-update", Icon::Refresh, if self.settings_state.update_checking { "检查中…" } else { "检查更新" }, false, self.settings_state.update_checking).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.check_update(cx))))
-                            .child(btn_icon(t, "about-release", Icon::External, "GitHub Releases", false, false).on_click(cx.listener(|_this, _: &ClickEvent, _, cx| cx.open_url("https://github.com/yaoyue123/atw/releases/latest"))))
-                            .child(btn(t, "about-design", "设计说明", false, false).on_click(cx.listener(|_this, _: &ClickEvent, _, cx| cx.open_url("https://github.com/yaoyue123/atw/blob/main/docs/DESIGN.zh-CN.md")))))
+                            .child(btn_icon(t, "about-release", Icon::External, "GitHub Releases", false, false).on_click(cx.listener(|_this, _: &ClickEvent, _, cx| cx.open_url("https://github.com/yaoyue123/vernier/releases/latest"))))
+                            .child(btn(t, "about-design", "设计说明", false, false).on_click(cx.listener(|_this, _: &ClickEvent, _, cx| cx.open_url("https://github.com/yaoyue123/vernier/blob/main/docs/DESIGN.zh-CN.md")))))
                         .when_some(self.settings_state.update_message.clone(), |d, m| d.child(banner(t, &m, if m.starts_with("发现") { t.accent } else { t.good })))
                         .child(divider(t))
-                        .child(div().text_size(px(11.)).text_color(rgb(t.muted)).child("atw — Astock Trading Workbench · A 股智能投研终端。本软件仅供研究学习，不构成投资建议。")),
+                        .child(div().text_size(px(11.)).text_color(rgb(t.muted)).child("Vernier·微尔 — 量出零头看清市场。A股智能投研终端，本软件仅供研究学习，不构成投资建议。")),
                 );
             }
         }

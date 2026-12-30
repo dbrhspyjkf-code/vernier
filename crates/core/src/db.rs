@@ -6,7 +6,7 @@
 //! - `cache_entries`：F10、全市场快照等行情附加数据的持久化缓存
 //! - `sync_meta`：全市场历史同步状态
 //!
-//! 所有 K 线读写均走参数化预编译语句与事务；数据目录为 `data/atw.db`。
+//! 所有 K 线读写均走参数化预编译语句与事务；数据目录为 `data/vernier.db`。
 
 use crate::domain::Bar;
 use rusqlite::{params, Connection, OptionalExtension};
@@ -522,7 +522,7 @@ mod tests {
 
     #[test]
     fn legacy_month_json_is_imported_and_removed() {
-        let dir = std::env::temp_dir().join(format!("atw_legacy_import_{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("vernier_legacy_import_{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         let legacy = serde_json::json!({

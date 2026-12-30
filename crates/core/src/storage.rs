@@ -384,7 +384,7 @@ mod tests {
 
     #[test]
     fn settings_and_journal_roundtrip() {
-        let dir = std::env::temp_dir().join(format!("atw_test_{}", crate::util::now_ts()));
+        let dir = std::env::temp_dir().join(format!("vernier_test_{}", crate::util::now_ts()));
         let store = Store::new(&dir);
         let mut s = store.settings();
         assert_eq!(s.theme, "light");

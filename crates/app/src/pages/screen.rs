@@ -1,14 +1,14 @@
 //! 智能选股：12 个真实策略（全市场快照 → K线技术 → F10 → 9因子 → 风险/集中度）+ DeepSeek AI 精选重排。
 
 use crate::icons::Icon;
-use crate::state::{AtwApp, Page};
+use crate::state::{VernierApp, Page};
 use crate::widgets::*;
 use gpui::prelude::*;
 use gpui::{div, px, rgb, ClickEvent, Context, Div, FontWeight};
-use atw_core::domain::ScreenPick;
-use atw_core::screener::{strategies, strategy_by_id};
+use vernier_core::domain::ScreenPick;
+use vernier_core::screener::{strategies, strategy_by_id};
 
-impl AtwApp {
+impl VernierApp {
     pub fn page_screen(&mut self, cx: &mut Context<Self>) -> Div {
         let t = self.theme();
         let mut root = div().flex().flex_col().gap(px(14.)).w_full();
@@ -99,7 +99,7 @@ impl AtwApp {
                             .child(tag(t, st.id, t.muted))
                             .child(tag(t, st.category, t.accent))
                             .child(tag(t, &self.screen.last_label, t.muted))
-                            .child(tag(t, atw_core::util::now_str().chars().skip(11).collect::<String>(), t.faint)),
+                            .child(tag(t, vernier_core::util::now_str().chars().skip(11).collect::<String>(), t.faint)),
                     ),
             )
             .child(div().text_size(px(11.5)).text_color(rgb(t.muted)).child(st.description))

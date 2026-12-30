@@ -1,14 +1,14 @@
 //! 信号预警：自选股 19 路真实信号矩阵 + 条件预警（价格/涨跌幅/量比/买点信号）规则与触发记录。
 
-use crate::state::AtwApp;
+use crate::state::VernierApp;
 use crate::widgets::*;
 use gpui::prelude::*;
 use gpui::{div, px, rgb, ClickEvent, Context, Div, FontWeight};
-use atw_core::alert::rule_description;
-use atw_core::signal::Sensitivity;
-use atw_core::util::pct;
+use vernier_core::alert::rule_description;
+use vernier_core::signal::Sensitivity;
+use vernier_core::util::pct;
 
-impl AtwApp {
+impl VernierApp {
     pub fn page_signal(&mut self, cx: &mut Context<Self>) -> Div {
         let t = self.theme();
         let mut root = div().flex().flex_col().gap(px(14.)).w_full();
@@ -154,8 +154,8 @@ impl AtwApp {
     }
 }
 
-fn selected_alert_desc(kind: &atw_core::alert::AlertKind) -> &'static str {
-    use atw_core::alert::AlertKind::*;
+fn selected_alert_desc(kind: &vernier_core::alert::AlertKind) -> &'static str {
+    use vernier_core::alert::AlertKind::*;
     match kind {
         PriceAbove | PriceBelow => "价格阈值（元）",
         PctAbove | PctBelow => "百分比阈值（%）",

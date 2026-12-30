@@ -2,13 +2,13 @@
 
 use crate::chart::{kline_chart, KlineGeom, KlineSub};
 use crate::icons::Icon;
-use crate::state::AtwApp;
+use crate::state::VernierApp;
 use crate::state::*;
 use crate::widgets::*;
 use gpui::prelude::*;
 use gpui::{div, px, rgb, ClickEvent, Context, Div, FontWeight};
-use atw_core::domain::{Board, Period};
-use atw_core::util::{money, num, pct};
+use vernier_core::domain::{Board, Period};
+use vernier_core::util::{money, num, pct};
 
 fn fmt(x: f64, digits: usize) -> String {
     if x.is_finite() { num(x, digits) } else { "--".into() }
@@ -97,7 +97,7 @@ fn hit_drawing(d: &ChartDrawing, g: &KlineGeom, x: f32, y: f32) -> bool {
     }
 }
 
-impl AtwApp {
+impl VernierApp {
     pub fn page_stock(&mut self, cx: &mut Context<Self>) -> Div {
         let t = self.theme();
         if self.stock.chart_fullscreen && !self.stock.is_index && self.stock.ctx.is_some() {
@@ -575,7 +575,7 @@ impl AtwApp {
             }
             StockTab::Signals => {
                 let legend_row = legend(t, &[("G0 超卖反转", t.up), ("G1 趋势动量", t.accent), ("G2 量能资金", t.ma10), ("G3 突破多周期", t.ma20), ("G4 SMI", t.ma60)]);
-                let route_table = |routes: &[atw_core::domain::SignalRoute], side_up: bool| -> Div {
+                let route_table = |routes: &[vernier_core::domain::SignalRoute], side_up: bool| -> Div {
                     let mut rows = div().flex().flex_col().gap(px(1.)).w_full();
                     rows = rows.child(table_header(t, &[("组", 34.0, false), ("路线", 150.0, false), ("状态", 64.0, false), ("当前值", 0.0, true)]));
                     for r in routes {

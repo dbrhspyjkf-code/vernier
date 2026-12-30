@@ -120,7 +120,7 @@ fn merge_quote_into_fundamentals(f: &mut Fundamentals, q: &Quote) {
 impl MarketService {
     pub fn new(proxy: Option<&str>, data_dir: &Path) -> Self {
         let cache_dir = data_dir.join("cache");
-        let db_path = data_dir.join("atw.db");
+        let db_path = data_dir.join("vernier.db");
         let db = MarketDb::open(&db_path).unwrap_or_else(|e| {
             eprintln!("打开历史行情数据库失败({}): {e}，回退内存数据库", db_path.display());
             MarketDb::open_in_memory().expect("初始化内存 SQLite 失败")

@@ -8,20 +8,20 @@ use gpui::prelude::*;
 use gpui_component::avatar::Avatar;
 use gpui_component::button::{Button, ButtonVariants as _};
 use gpui::{div, img, linear_color_stop, linear_gradient, px, rgb, Animation, AnimationExt, AppContext, ClickEvent, Context, Div, FontWeight, Image, ImageFormat, PathPromptOptions, SharedString, Window, WindowAppearance};
-use atw_core::ai::{self, ChatTurn};
-use atw_core::alert::{self, AlertKind, AlertRule};
-use atw_core::config::{data_dir, Settings};
-use atw_core::domain::*;
-use atw_core::factor_lab::{self, FactorRow};
-use atw_core::indicators::sma;
-use atw_core::journal::create_entry;
-use atw_core::providers::cache;
-use atw_core::providers::service::MarketService;
-use atw_core::review::{create_verification, ReviewSnapshot};
-use atw_core::signal::{evaluate, Sensitivity};
-use atw_core::storage::{import_trades_file, Store};
-use atw_core::util::{normalize_symbol, now_str, now_ts, today_str};
-use atw_core::workflows::{self, PortfolioCheck};
+use vernier_core::ai::{self, ChatTurn};
+use vernier_core::alert::{self, AlertKind, AlertRule};
+use vernier_core::config::{data_dir, Settings};
+use vernier_core::domain::*;
+use vernier_core::factor_lab::{self, FactorRow};
+use vernier_core::indicators::sma;
+use vernier_core::journal::create_entry;
+use vernier_core::providers::cache;
+use vernier_core::providers::service::MarketService;
+use vernier_core::review::{create_verification, ReviewSnapshot};
+use vernier_core::signal::{evaluate, Sensitivity};
+use vernier_core::storage::{import_trades_file, Store};
+use vernier_core::util::{normalize_symbol, now_str, now_ts, today_str};
+use vernier_core::workflows::{self, PortfolioCheck};
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, LazyLock};
@@ -31,7 +31,7 @@ fn app_icon() -> Arc<Image> {
     static ICON: LazyLock<Arc<Image>> = LazyLock::new(|| {
         Arc::new(Image::from_bytes(
             ImageFormat::Png,
-            include_bytes!("../assets/atw-icon.png").to_vec(),
+            include_bytes!("../assets/vernier-icon.png").to_vec(),
         ))
     });
     ICON.clone()
@@ -72,7 +72,7 @@ fn make_service(settings: &Settings) -> Arc<MarketService> {
     Arc::new(MarketService::new(proxy_opt, &data_dir()))
 }
 
-impl AtwApp {
+impl VernierApp {
     pub fn new(cx: &mut Context<Self>) -> Self {
         let root = data_dir();
         let store = Arc::new(Store::new(&root));
@@ -403,7 +403,7 @@ impl AtwApp {
         if self.service_started {
             return;
         }
-        match atw_core::api::start_api(self.svc.clone(), self.store.clone()) {
+        match vernier_core::api::start_api(self.svc.clone(), self.store.clone()) {
             Ok(info) => {
                 self.api_info = Some(info);
                 self.service_started = true;
@@ -516,7 +516,7 @@ impl AtwApp {
             let flat_count = universe.iter().filter(|s| s.change_pct == 0.0).count() as u32;
             let total_amount = universe.iter().map(|s| s.amount).sum();
             let index_pct = indices.first().map(|q| q.change_pct).unwrap_or(0.0);
-            let emotion = atw_core::review::emotion_snapshot(&pools, index_pct, up_count, down_count);
+            let emotion = vernier_core::review::emotion_snapshot(&pools, index_pct, up_count, down_count);
             let mut movers_up = universe.clone();
             movers_up.sort_by(|a, b| b.change_pct.partial_cmp(&a.change_pct).unwrap_or(std::cmp::Ordering::Equal));
             movers_up.truncate(10);
@@ -1356,8 +1356,8 @@ impl AtwApp {
             let snap: Result<ReviewSnapshot, String> = workflows::review_live(&svc);
             let _ = workflows::refresh_journal_excursions(&svc, &store);
             let data = store.journal();
-            let pb = atw_core::journal::playbook_stats(&data.entries);
-            let ss = atw_core::journal::sentiment_stats(&data.entries);
+            let pb = vernier_core::journal::playbook_stats(&data.entries);
+            let ss = vernier_core::journal::sentiment_stats(&data.entries);
             (snap, data, pb, ss)
         });
         cx.spawn(async move |this, cx| {
@@ -1664,10 +1664,10 @@ impl AtwApp {
         }
         let dir = self.store.root().join("exports");
         let _ = std::fs::create_dir_all(&dir);
-        let file = dir.join(format!("atw-chat-{}.md", now_ts()));
-        let mut md = String::from("# atw AI 投研对话导出\n\n");
+        let file = dir.join(format!("vernier-chat-{}.md", now_ts()));
+        let mut md = String::from("# Vernier·微尔 AI 投研对话导出\n\n");
         for m in &self.ai.messages {
-            let who = if m.role == "user" { "用户" } else { "atw / DeepSeek" };
+            let who = if m.role == "user" { "用户" } else { "Vernier / DeepSeek" };
             md.push_str(&format!("## {} · {}\n\n{}\n\n", who, m.time, m.content));
         }
         match std::fs::write(&file, md) {
@@ -1809,7 +1809,7 @@ impl AtwApp {
         let dir = self.store.root().join("exports");
         let _ = std::fs::create_dir_all(&dir);
         let stamp = chrono::Local::now().format("%Y%m%d_%H%M%S");
-        let path = dir.join(format!("atw-settings-{stamp}.json"));
+        let path = dir.join(format!("vernier-settings-{stamp}.json"));
         match serde_json::to_string_pretty(&self.settings) {
             Ok(json) => match std::fs::write(&path, json) {
                 Ok(_) => self.set_toast(format!("设置已导出：{}", path.display()), cx),
@@ -1852,7 +1852,7 @@ impl AtwApp {
             files: true,
             directories: false,
             multiple: false,
-            prompt: Some("选择 atw 设置 JSON".into()),
+            prompt: Some("选择 Vernier 设置 JSON".into()),
         });
         cx.spawn(async move |this, cx| {
             let res = rx.await;
@@ -1866,7 +1866,7 @@ impl AtwApp {
                             this.apply_settings_snapshot(settings, cx);
                             this.set_toast(format!("已导入设置：{}", path.display()), cx);
                         }
-                        None => this.set_toast("导入失败：不是有效的 atw settings.json", cx),
+                        None => this.set_toast("导入失败：不是有效的 Vernier settings.json", cx),
                     }
                 }
                 Ok(Ok(None)) => {}
@@ -1890,7 +1890,7 @@ impl AtwApp {
         self.settings_state.update_message = None;
         cx.notify();
         let proxy = self.settings.proxy.clone();
-        let task = cx.background_spawn(async move { atw_core::latest_release(&proxy) });
+        let task = cx.background_spawn(async move { vernier_core::latest_release(&proxy) });
         cx.spawn(async move |this, cx| {
             let res = task.await;
             let _ = this.update(cx, |this, cx| {
@@ -1901,7 +1901,7 @@ impl AtwApp {
                         if latest == current {
                             format!("已是最新版本 v{current}")
                         } else {
-                            format!("发现新版本 {tag}（当前 v{current}）：https://github.com/yaoyue123/atw/releases/latest")
+                            format!("发现新版本 {tag}（当前 v{current}）：https://github.com/yaoyue123/vernier/releases/latest")
                         }
                     }
                     Err(e) => format!("检查更新失败：{e}"),
@@ -2183,20 +2183,20 @@ impl AtwApp {
             return;
         }
         let plan = self.journal_plan_input.read(cx).text();
-        let playbook = atw_core::journal::PLAYBOOKS[self.review.playbook_idx % atw_core::journal::PLAYBOOKS.len()].to_string();
+        let playbook = vernier_core::journal::PLAYBOOKS[self.review.playbook_idx % vernier_core::journal::PLAYBOOKS.len()].to_string();
         let side = if self.review.side_buy { "做多" } else { "做空/回避" };
         let name = self.stock.ctx.as_ref().filter(|c| c.quote.symbol == sym).map(|c| c.quote.name.clone());
         let emotion_score = self.review.snapshot.as_ref().map(|s| s.emotion.score).unwrap_or(50.0);
         let streak = self.review.snapshot.as_ref().and_then(|s| s.ladder.iter().flat_map(|(_, v)| v.iter()).find(|x| x.symbol == sym).map(|x| x.streak));
-        let (sent_tag, board_pos) = atw_core::journal::auto_tag(emotion_score, streak);
+        let (sent_tag, board_pos) = vernier_core::journal::auto_tag(emotion_score, streak);
         let id = format!("j_{}", now_ts());
         let e = create_entry(&id, &today_str(), &sym, name.as_deref().unwrap_or(&sym), side, &playbook, &plan, 0.0, 0.0, &sent_tag, &board_pos);
         let mut data = self.store.journal();
         data.entries.insert(0, e);
         self.store.save_journal(&data);
         self.review.journal = data;
-        self.review.playbook_stats = atw_core::journal::playbook_stats(&self.review.journal.entries);
-        self.review.sentiment_stats = atw_core::journal::sentiment_stats(&self.review.journal.entries);
+        self.review.playbook_stats = vernier_core::journal::playbook_stats(&self.review.journal.entries);
+        self.review.sentiment_stats = vernier_core::journal::sentiment_stats(&self.review.journal.entries);
         self.journal_plan_input.update(cx, |i, cx| i.set_text("", cx));
         self.set_toast("交易日志已保存（最大浮盈/回撤将在复盘刷新时用真实K线计算）", cx);
     }
@@ -2215,7 +2215,7 @@ impl AtwApp {
         let price_text = self.trade_price_input.read(cx).text();
         let input_price: f64 = price_text.parse().unwrap_or(0.0);
         let side = if self.portfolio.side_buy { TradeSide::Buy } else { TradeSide::Sell };
-        let playbook = atw_core::journal::PLAYBOOKS[self.portfolio.playbook_idx % atw_core::journal::PLAYBOOKS.len()].to_string();
+        let playbook = vernier_core::journal::PLAYBOOKS[self.portfolio.playbook_idx % vernier_core::journal::PLAYBOOKS.len()].to_string();
         let svc = self.svc.clone();
         let id = format!("t_{}", now_ts());
         let task = cx.background_spawn(async move { svc.quote(&sym) });
@@ -2315,7 +2315,7 @@ impl AtwApp {
                 Self::csv_cell(&tr.date),
                 Self::csv_cell(&tr.symbol),
                 Self::csv_cell(&tr.name),
-                if tr.side == atw_core::domain::TradeSide::Buy { "买入" } else { "卖出" },
+                if tr.side == vernier_core::domain::TradeSide::Buy { "买入" } else { "卖出" },
                 tr.price,
                 tr.qty,
                 tr.fee,
@@ -2472,8 +2472,8 @@ impl AtwApp {
             .when(!collapsed, |d| {
                 d.child(
                     div().flex().flex_col().gap(px(0.)).flex_1().min_w(px(0.))
-                        .child(div().text_size(px(18.)).font_weight(FontWeight::BOLD).text_color(rgb(t.text)).child("atw"))
-                        .child(div().text_size(px(9.5)).text_color(rgb(t.faint)).whitespace_nowrap().child("A股智能投研终端")),
+                        .child(div().text_size(px(15.5)).font_weight(FontWeight::BOLD).text_color(rgb(t.text)).whitespace_nowrap().child("Vernier·微尔"))
+                        .child(div().text_size(px(9.5)).text_color(rgb(t.faint)).whitespace_nowrap().child("量出零头看清市场")),
                 )
                 .child(
                     div().id("nav-collapse").flex().items_center().justify_center().w(px(26.)).h(px(26.)).rounded(px(7.)).cursor_pointer()
@@ -2860,7 +2860,7 @@ impl AtwApp {
                         div().flex().flex_row().items_center().justify_between().px(px(9.)).py(px(6.)).rounded(px(6.)).bg(rgb(t.surface2))
                             .child(div().flex().flex_col().gap(px(1.))
                                 .child(div().text_size(px(11.5)).text_color(rgb(t.text)).child(format!("{} {}", r.symbol, r.name)))
-                                .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child(atw_core::alert::rule_description(r))))
+                                .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child(vernier_core::alert::rule_description(r))))
                             .child(tag(t, if r.triggered { "已触发" } else if r.enabled { "监控中" } else { "暂停" }, if r.triggered { t.warn } else if r.enabled { t.good } else { t.faint })),
                     );
                 }
@@ -2949,7 +2949,7 @@ impl AtwApp {
     }
 }
 
-impl gpui::Render for AtwApp {
+impl gpui::Render for VernierApp {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = self.theme();
         cx.set_global(ThemeGlobal(t));
@@ -2974,12 +2974,12 @@ impl gpui::Render for AtwApp {
             .flex_row()
             .size_full()
             .track_focus(&self.root_focus)
-            .key_context("AtwRoot")
+            .key_context("VernierRoot")
             .bg(linear_gradient(135., linear_color_stop(rgb(bg_top), 0.), linear_color_stop(rgb(bg_bottom), 1.)))
             .text_color(rgb(t.text))
             .font_family("Manrope")
             .text_size(px(13.))
-            .on_action(cx.listener(|this, _: &atw_app::FocusSearch, window, cx| this.focus_search(window, cx)))
+            .on_action(cx.listener(|this, _: &vernier_app::FocusSearch, window, cx| this.focus_search(window, cx)))
             .on_key_down(cx.listener(|this, ev: &gpui::KeyDownEvent, window, cx| {
                 if !this.root_focus.is_focused(window) || ev.keystroke.modifiers.modified() {
                     return;

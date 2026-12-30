@@ -1,13 +1,13 @@
 //! 短线复盘：真实涨停/炸板/跌停/昨日涨停池 + 情绪周期 + 连板天梯 + 板块轮动 + 龙虎榜 + 快讯 + DeepSeek 复盘 + 交易日志/明日验证。
 
-use crate::state::AtwApp;
+use crate::state::VernierApp;
 use crate::widgets::*;
 use gpui::prelude::*;
 use gpui::{div, px, rgb, ClickEvent, Context, Div, FontWeight};
-use atw_core::journal::PLAYBOOKS;
-use atw_core::util::{money, pct};
+use vernier_core::journal::PLAYBOOKS;
+use vernier_core::util::{money, pct};
 
-impl AtwApp {
+impl VernierApp {
     pub fn page_review(&mut self, cx: &mut Context<Self>) -> Div {
         let t = self.theme();
         let mut root = div().flex().flex_col().gap(px(14.)).w_full();
@@ -92,7 +92,7 @@ impl AtwApp {
 
                     // 炸板/跌停/昨日涨停池
                     let pool_cols = [("股票", 0.0, true), ("涨跌%", 58.0, false), ("行业/原因", 120.0, false), ("开板", 44.0, false), ("封单", 64.0, false)];
-                    let pool_table = |title: &'static str, items: &[atw_core::domain::LimitUpStock], cx: &mut Context<Self>| -> Div {
+                    let pool_table = |title: &'static str, items: &[vernier_core::domain::LimitUpStock], cx: &mut Context<Self>| -> Div {
                         let mut rows = div().flex().flex_col().gap(px(1.)).w_full();
                         if items.is_empty() { rows = rows.child(empty_state(t, "空")); }
                         for (i, s) in items.iter().take(12).enumerate() {

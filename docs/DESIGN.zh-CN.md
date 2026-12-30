@@ -1,8 +1,8 @@
-# atw 设计说明
+# Vernier·微尔 设计说明
 
 ## 1. 产品定位
 
-atw（Astock Trading Workbench）是面向中国 A 股市场的原生桌面投研终端（Rust + GPUI），整合行情、专业 K 线、选股、信号预警、量化研究、智能体、深度研究、复盘、持仓风险与 AI 分析。
+Vernier·微尔（曾用名 atw）是面向中国 A 股市场的原生桌面投研终端（Rust + GPUI），整合行情、专业 K 线、选股、信号预警、量化研究、智能体、深度研究、复盘、持仓风险与 AI 分析。
 
 设计原则：
 
@@ -15,7 +15,7 @@ atw（Astock Trading Workbench）是面向中国 A 股市场的原生桌面投�
 
 ```
 GPUI 界面（12 页 / 统一 Theme / 图表组件）
-        │  只调用 atw 应用状态与后台任务
+        │  只调用 Vernier 应用状态与后台任务
 workflows.rs  ← UI / 本地 REST / MCP 共用编排
         │
 screener · backtest · factor_lab · rl · agents · research · ai · review · portfolio · signal · decision · alert
@@ -57,12 +57,12 @@ DataHub（providers/mod.rs）8 条能力链
 ## 4. 分层存储与 SQLite 历史行情数据库
 
 1. **内存 TTL**：行情盘中 2 秒 / 盘后 30 秒；分时 10 秒 / 300 秒；K 线 45 秒 / 6 小时；全市场快照 120 秒；板块 60 秒；新闻 90 秒；F10 6 小时；研报 30 分钟；龙虎榜 5 分钟。
-2. **持久化架构**：`data/atw.db`（SQLite，WAL、`synchronous=NORMAL`、10 秒 busy timeout）。所有 K 线写入走事务与预编译 UPSERT，按 `(symbol, period, trade_date)` 幂等覆盖；读走主键或 `(period, trade_date)` 索引，无 JSON 文件缓存。
+2. **持久化架构**：`data/vernier.db`（SQLite，WAL、`synchronous=NORMAL`、10 秒 busy timeout）。所有 K 线写入走事务与预编译 UPSERT，按 `(symbol, period, trade_date)` 幂等覆盖；读走主键或 `(period, trade_date)` 索引，无 JSON 文件缓存。
 3. **`bars` 字段**：`open/high/low/close`、`volume`、`amount`、`turnover`、`change_pct`、`amplitude`、`volume_ratio`、`source`、`updated_at`。日量比 = 当日成交量 / 前 5 日均量；振幅 = (最高-最低)/昨收 × 100；腾讯 K 线解析补上换手率与成交额。
 4. **全市场历史同步**：`sync_history(days, force)` 默认保留 365 个自然日（可在设置中改 30–3650 天），12 线程拉取全市场约 5500 只股票的日线，按截止日过滤后逐只 upsert，完成后按保留窗口清理日线旧数据并记录同步元信息；周/月线数据量小，保留全部可得历史；同日同天数自动跳过。
 5. **单只 K 线读取**：先内存 TTL，再检查 `bar_series` 更新时间与根数，TTL 内直接读库；过期或缺失时从主备源拉 640 根，与库内旧历史按日期合并后 upsert；网络失败时读取 SQLite 历史。图表、指标、信号、因子、回测、RL 共用此路径。
 6. **数据库回测/离线**：数据集 `MarketService::dataset` 通过 `kline` 读取 SQLite 历史日 K，F10 持久缓存也存入 `cache_entries`；F10/全市场快照优先使用数据库中的最近快照。
-7. **旧数据迁移**：首次启动/同步时读取旧版 `cache/all_a_month_*.json` 导入 `bars`，成功后删除旧 JSON 缓存；发布包预置 `data/atw.db`。
+7. **旧数据迁移**：首次启动/同步时读取旧版 `cache/all_a_month_*.json` 导入 `bars`，成功后删除旧 JSON 缓存；发布包预置 `data/vernier.db`。
 8. **盘中刷新**：行情与个股页按 `refresh_secs` 自动刷新；个股页只做行情/日K/分时/指标/信号轻量刷新，不打断当前标签和 AI 结果。
 
 ## 5. K 线图表
@@ -93,7 +93,7 @@ DataHub（providers/mod.rs）8 条能力链
 
 ## 8. 存储与接口
 
-- `data/`：`settings.json`、`ledger.json`、`journal.json`、`decisions.json`、`alerts.json`、`alert_events.json`、`chat.json`、`research/`、`reports/`、`atw.db`、`local-api.json`；旧版 `cache/*.json` 自动迁移后清理。
+- `data/`：`settings.json`、`ledger.json`、`journal.json`、`decisions.json`、`alerts.json`、`alert_events.json`、`chat.json`、`research/`、`reports/`、`vernier.db`、`local-api.json`；旧版 `cache/*.json` 自动迁移后清理。
 - SQLite 主表：`bars`、`bar_series`、`cache_entries`、`sync_meta`；依赖 `rusqlite = 0.32 (bundled)`，无需外部 SQLite 安装。
 - 本地 REST/MCP 只监听 `127.0.0.1`，Bearer / X-API-Key 鉴权，只读 43 工具；与 UI 共用 `workflows`。
 - 单元测试：46 项，覆盖指标、19 路信号、策略、回测、RL、因子、智能体、研究、组合、存储、接口解析、SQLite K 线读写/缓存/清理等。
@@ -102,7 +102,7 @@ DataHub（providers/mod.rs）8 条能力链
 
 - 色彩令牌集中在 `crates/app/src/theme.rs`：深色底 `#0B0E14`、面板 `#121722`、边框 `#1E2635`、主色 `#3E7BFA`、涨 `#E5484D`、跌 `#30A46C`、警告 `#F5A524`；浅色为其高对比对应色。切换主题只改 `Theme`，所有页面即时跟随。
 - 字体与层级：正文 `Microsoft YaHei UI` 12/13/14/16/20 五档；价格、涨跌幅、指标值统一 `Consolas` 等宽右对齐，便于纵向比较。
-- 图标：`crates/app/src/icons.rs` 用 Canvas 绘制的 Lucide 风格线性图标（24 网格、1.5px 描边），无 emoji、无位图资产，任意 DPI 清晰。
+- 图标：`crates/app/src/icons.rs` 通过 GPUI Component `Icon` 与内置 `gpui-kit-assets` Lucide SVG 目录渲染（24 网格、1.5px 描边），随主题着色，任意 DPI 清晰。
 - 外壳：48px 顶栏（品牌/版本、市场状态+时钟、搜索+Ctrl K、铃铛/刷新/AI/主题/设置）；208px 可折叠侧栏（56px 纯图标），按 行情/研究/量化/资产 分组，底部固定设置与本地服务状态；28px 状态栏（数据源/延迟、历史库最新日、API 状态、免责声明入口）。
 - 通用组件在 `crates/app/src/widgets.rs`：卡片/指标/表格/徽标/下划线页签/开关/键盘键帽/骨架屏；Canvas 图表包括迷你走势、半圆情绪仪表盘（分档色带+指针）、环形评分、因子雷达、资金流柱状图、回撤面积图、资产环形占比。
 - 页面要点：行情总览支持自选列排序与迷你走势、异步加载指数/自选 Sparkline（不阻塞首屏）；个股页 6 格报价条、下划线页签、指标按多/空/中性标记；选股卡片含雷达图、评分环、加自选、CSV 导出；量化工坊回撤面积图、策略库分类筛选网格、因子分位条；持仓支持资产配置环与 CSV 导出；设置页为左侧 10 分类导航 + 右侧表单；多智能体/深度研究运行时显示节点/步骤脉冲动画。

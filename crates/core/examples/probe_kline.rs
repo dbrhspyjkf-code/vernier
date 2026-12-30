@@ -1,6 +1,6 @@
-use atw_core::config::data_dir;
-use atw_core::domain::Period;
-use atw_core::providers::service::MarketService;
+use vernier_core::config::data_dir;
+use vernier_core::domain::Period;
+use vernier_core::providers::service::MarketService;
 use std::time::Instant;
 fn main() {
     let svc = MarketService::new(None, &data_dir());

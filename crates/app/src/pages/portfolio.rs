@@ -1,15 +1,15 @@
 //! 持仓与交易日志：流水回放、组合风险体检、VaR/ES、风险贡献、相关性、压力情景。
 
 use crate::icons::{icon, Icon};
-use crate::state::AtwApp;
+use crate::state::VernierApp;
 use crate::widgets::*;
 use gpui::prelude::*;
 use gpui::{div, px, rgb, ClickEvent, Context, Div, FontWeight};
-use atw_core::domain::TradeSide;
-use atw_core::journal::PLAYBOOKS;
-use atw_core::util::{money, pct};
+use vernier_core::domain::TradeSide;
+use vernier_core::journal::PLAYBOOKS;
+use vernier_core::util::{money, pct};
 
-impl AtwApp {
+impl VernierApp {
     pub fn page_portfolio(&mut self, cx: &mut Context<Self>) -> Div {
         let t = self.theme();
         let mut root = div().flex().flex_col().gap(px(14.)).w_full();

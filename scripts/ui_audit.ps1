@@ -1,10 +1,10 @@
-# UI regression capture for atw.
+# UI regression capture for Vernier.
 # Launches the app in an isolated data root, walks all 12 pages by keyboard shortcuts,
 # captures each window off-screen with PrintWindow, and runs scripts/ui_audit.py to build
 # a contact sheet + layout metrics report.
 param(
     [string]$Exe = "",
-    [string]$AtwHome = "",
+    [string]$VernierHome = "",
     [string]$OutDir = "",
     [int]$StartupWaitMs = 11000,
     [int]$PageWaitMs = 1800,
@@ -15,17 +15,17 @@ param(
 $ErrorActionPreference = "Stop"
 if (-not $Exe) {
     $candidates = @(
-        (Join-Path $PSScriptRoot "..\target\release\atw.exe"),
-        (Join-Path $PSScriptRoot "..\..\release\atw\atw.exe")
+        (Join-Path $PSScriptRoot "..\target\release\vernier.exe"),
+        (Join-Path $PSScriptRoot "..\..\release\vernier\vernier.exe")
     )
     $Exe = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
     if (-not $Exe) { $Exe = $candidates[1] }
 }
 $Exe = [System.IO.Path]::GetFullPath($Exe)
-if (-not (Test-Path $Exe)) { throw "atw.exe not found: $Exe" }
-if (-not $AtwHome) { $AtwHome = Join-Path (Split-Path $Exe) "data" }
-$AtwHome = [System.IO.Path]::GetFullPath($AtwHome)
-if (-not $OutDir) { $OutDir = Join-Path $env:TEMP "atw-ui-audit" }
+if (-not (Test-Path $Exe)) { throw "vernier.exe not found: $Exe" }
+if (-not $VernierHome) { $VernierHome = Join-Path (Split-Path $Exe) "data" }
+$VernierHome = [System.IO.Path]::GetFullPath($VernierHome)
+if (-not $OutDir) { $OutDir = Join-Path $env:TEMP "vernier-ui-audit" }
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 Get-ChildItem $OutDir -Filter "*.png" -ErrorAction SilentlyContinue | Remove-Item -Force
 
@@ -34,7 +34,7 @@ Add-Type -AssemblyName System.Drawing
 Add-Type @"
 using System;
 using System.Runtime.InteropServices;
-public class AtwAuditWin {
+public class VernierAuditWin {
     [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
     [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
@@ -44,16 +44,16 @@ public class AtwAuditWin {
     [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
 }
 "@
-[AtwAuditWin]::SetProcessDPIAware() | Out-Null
+[VernierAuditWin]::SetProcessDPIAware() | Out-Null
 
-Get-Process atw -ErrorAction SilentlyContinue | Stop-Process -Force
+Get-Process vernier -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep -Milliseconds 600
 
 $psi = New-Object System.Diagnostics.ProcessStartInfo
 $psi.FileName = $Exe
 $psi.WorkingDirectory = Split-Path $Exe
 $psi.UseShellExecute = $false
-$psi.EnvironmentVariables["ATW_HOME"] = $AtwHome
+$psi.EnvironmentVariables["VERNIER_HOME"] = $VernierHome
 $proc = [System.Diagnostics.Process]::Start($psi)
 
 $hwnd = [IntPtr]::Zero
@@ -61,27 +61,27 @@ $deadline = (Get-Date).AddMilliseconds($StartupWaitMs + 12000)
 while ((Get-Date) -lt $deadline) {
     Start-Sleep -Milliseconds 400
     $p = Get-Process -Id $proc.Id -ErrorAction SilentlyContinue
-    if (-not $p) { throw "atw exited during startup" }
+    if (-not $p) { throw "vernier exited during startup" }
     if ($p.MainWindowHandle -ne [IntPtr]::Zero) { $hwnd = $p.MainWindowHandle; break }
 }
 if ($hwnd -eq [IntPtr]::Zero) {
-    Get-Process atw -ErrorAction SilentlyContinue | Stop-Process -Force
-    throw "atw main window did not appear"
+    Get-Process vernier -ErrorAction SilentlyContinue | Stop-Process -Force
+    throw "vernier main window did not appear"
 }
 Start-Sleep -Milliseconds $StartupWaitMs
 
 function Save-WindowShot([string]$Name) {
-    if ([AtwAuditWin]::IsIconic($hwnd)) { [AtwAuditWin]::ShowWindow($hwnd, 9) | Out-Null }
-    [AtwAuditWin]::SetForegroundWindow($hwnd) | Out-Null
+    if ([VernierAuditWin]::IsIconic($hwnd)) { [VernierAuditWin]::ShowWindow($hwnd, 9) | Out-Null }
+    [VernierAuditWin]::SetForegroundWindow($hwnd) | Out-Null
     Start-Sleep -Milliseconds 180
-    $r = New-Object AtwAuditWin+RECT
-    [AtwAuditWin]::GetWindowRect($hwnd, [ref]$r) | Out-Null
+    $r = New-Object VernierAuditWin+RECT
+    [VernierAuditWin]::GetWindowRect($hwnd, [ref]$r) | Out-Null
     $w = [Math]::Max(1, $r.R - $r.L)
     $h = [Math]::Max(1, $r.B - $r.T)
     $bmp = New-Object System.Drawing.Bitmap $w, $h
     $g = [System.Drawing.Graphics]::FromImage($bmp)
     $hdc = $g.GetHdc()
-    [AtwAuditWin]::PrintWindow($hwnd, $hdc, 2) | Out-Null
+    [VernierAuditWin]::PrintWindow($hwnd, $hdc, 2) | Out-Null
     $g.ReleaseHdc($hdc)
     $g.Dispose()
     $path = Join-Path $OutDir ("$Name.png")
@@ -110,7 +110,7 @@ foreach ($item in $pages) {
     $name = $item[0]
     $key = $item[1]
     $extra = $item[2]
-    [AtwAuditWin]::SetForegroundWindow($hwnd) | Out-Null
+    [VernierAuditWin]::SetForegroundWindow($hwnd) | Out-Null
     Start-Sleep -Milliseconds 120
     [System.Windows.Forms.SendKeys]::SendWait($key)
     Start-Sleep -Milliseconds $PageWaitMs
@@ -119,7 +119,7 @@ foreach ($item in $pages) {
 }
 
 if (-not $LeaveOpen) {
-    Get-Process atw -ErrorAction SilentlyContinue | Stop-Process -Force
+    Get-Process vernier -ErrorAction SilentlyContinue | Stop-Process -Force
 }
 
 if (-not $NoPython) {

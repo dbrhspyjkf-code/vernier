@@ -1,10 +1,10 @@
 //! 资讯中心：7x24 快讯、公告、券商研报（行业/宏观）、龙虎榜，以及右侧板块热力/热议个股/龙虎榜速览。
 
-use crate::state::{AtwApp, NewsTab};
+use crate::state::{VernierApp, NewsTab};
 use crate::widgets::*;
 use gpui::prelude::*;
 use gpui::{div, px, rgb, ClickEvent, Context, Div, FontWeight};
-use atw_core::util::money;
+use vernier_core::util::money;
 
 const NEWS_CATS: [(&str, &str); 8] = [
     ("all", "全部"),
@@ -17,7 +17,7 @@ const NEWS_CATS: [(&str, &str); 8] = [
     ("finance", "金融"),
 ];
 
-fn news_matches(n: &atw_core::domain::NewsItem, cat: &str, watchlist: &[String]) -> bool {
+fn news_matches(n: &vernier_core::domain::NewsItem, cat: &str, watchlist: &[String]) -> bool {
     match cat {
         "all" => true,
         "watch" => n.symbol.as_ref().map(|s| watchlist.contains(s)).unwrap_or(false),
@@ -49,7 +49,7 @@ fn news_matches(n: &atw_core::domain::NewsItem, cat: &str, watchlist: &[String])
     }
 }
 
-fn announcement_time(n: &atw_core::domain::NewsItem) -> String {
+fn announcement_time(n: &vernier_core::domain::NewsItem) -> String {
     let raw = n.time.chars().take(16).collect::<String>();
     let date_part = raw.chars().take(10).collect::<String>();
     let today = chrono::Local::now().format("%Y-%m-%d").to_string();
@@ -60,7 +60,7 @@ fn announcement_time(n: &atw_core::domain::NewsItem) -> String {
     }
 }
 
-impl AtwApp {
+impl VernierApp {
     pub fn page_news(&mut self, cx: &mut Context<Self>) -> Div {
         let t = self.theme();
         let tab = self.news.tab.unwrap_or(NewsTab::Fast);

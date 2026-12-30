@@ -1,6 +1,6 @@
 //! 多智能体：7 位 A 股分析师 → 质量门禁 → 多空辩论 → 研究经理 → 交易员 → 三方风控 → 组合经理；真实决策绩效。
 
-use crate::state::AtwApp;
+use crate::state::VernierApp;
 use crate::widgets::*;
 use gpui::prelude::*;
 use crate::icons::{icon, Icon};
@@ -40,14 +40,14 @@ fn workflow_strip(t: crate::theme::Theme, running: bool) -> Div {
     row
 }
 
-fn stance_counts(a: &atw_core::domain::AgentAnalysis) -> (usize, usize, usize) {
+fn stance_counts(a: &vernier_core::domain::AgentAnalysis) -> (usize, usize, usize) {
     let mut bull = 0;
     let mut bear = 0;
     let mut neutral = 0;
     for ar in &a.analysts {
         match ar.stance {
-            atw_core::domain::Stance::Bullish => bull += 1,
-            atw_core::domain::Stance::Bearish => bear += 1,
+            vernier_core::domain::Stance::Bullish => bull += 1,
+            vernier_core::domain::Stance::Bearish => bear += 1,
             _ => neutral += 1,
         }
     }
@@ -65,7 +65,7 @@ fn quality_score(q: &str) -> f64 {
     }
 }
 
-fn agent_metrics(t: crate::theme::Theme, a: Option<&atw_core::domain::AgentAnalysis>, elapsed_ms: Option<u64>) -> Div {
+fn agent_metrics(t: crate::theme::Theme, a: Option<&vernier_core::domain::AgentAnalysis>, elapsed_ms: Option<u64>) -> Div {
     let (consensus, confidence, split, elapsed, votes) = match a {
         Some(a) => {
             let (bull, bear, neutral) = stance_counts(a);
@@ -84,7 +84,7 @@ fn agent_metrics(t: crate::theme::Theme, a: Option<&atw_core::domain::AgentAnaly
         .child(stat(t, "耗时", elapsed, Some("本次协作".into()), None))
 }
 
-fn agent_side_panel(t: crate::theme::Theme, a: Option<&atw_core::domain::AgentAnalysis>, elapsed_ms: Option<u64>) -> Div {
+fn agent_side_panel(t: crate::theme::Theme, a: Option<&vernier_core::domain::AgentAnalysis>, elapsed_ms: Option<u64>) -> Div {
     let metrics_card = card(t).w(px(300.)).flex_none()
         .child(section_header(t, "协作面板", None).child(tag(t, if a.is_some() { "已完成" } else { "待运行" }, if a.is_some() { t.good } else { t.muted })))
         .child(agent_metrics(t, a, elapsed_ms));
@@ -96,7 +96,7 @@ fn agent_side_panel(t: crate::theme::Theme, a: Option<&atw_core::domain::AgentAn
             roles = roles.child(div().flex().flex_col().gap(px(3.)).w(px(186.)).p(px(7.)).rounded(px(6.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border_soft))
                 .child(div().flex().flex_row().items_center().justify_between().gap(px(6.))
                     .child(div().text_size(px(11.5)).font_weight(FontWeight::MEDIUM).text_color(rgb(t.text)).child(ar.title.clone()))
-                    .child(tag(t, ar.stance.label(), match ar.stance { atw_core::domain::Stance::Bullish => t.up, atw_core::domain::Stance::Bearish => t.down, _ => t.muted })))
+                    .child(tag(t, ar.stance.label(), match ar.stance { vernier_core::domain::Stance::Bullish => t.up, vernier_core::domain::Stance::Bearish => t.down, _ => t.muted })))
                 .child(div().flex().flex_row().items_center().gap(px(6.))
                     .child(div().flex_1().h(px(4.)).rounded(px(99.)).bg(rgb(t.surface3)).child(div().h_full().w(gpui::relative((q / 100.0) as f32)).rounded(px(99.)).bg(rgb(if q >= 80.0 { t.good } else if q >= 60.0 { t.warn } else { t.up }))))
                     .child(div().text_size(px(10.)).text_color(rgb(t.muted)).child(format!("{:.0}", q)))));
@@ -133,7 +133,7 @@ fn agent_side_panel(t: crate::theme::Theme, a: Option<&atw_core::domain::AgentAn
 
     let mut cross = div().flex().flex_col().gap(px(4.)).w_full();
     if let Some(a) = a {
-        let turns: Vec<&atw_core::domain::DebateTurn> = a.debate.iter().chain(a.risk_debate.iter()).collect();
+        let turns: Vec<&vernier_core::domain::DebateTurn> = a.debate.iter().chain(a.risk_debate.iter()).collect();
         if turns.is_empty() {
             cross = cross.child(empty_state(t, "本次未产生质询记录"));
         } else {
@@ -156,7 +156,7 @@ fn agent_side_panel(t: crate::theme::Theme, a: Option<&atw_core::domain::AgentAn
         .child(div().flex().flex_col().gap(px(14.)).w(px(330.)).flex_none().child(vote_card).child(cross_card))
 }
 
-impl AtwApp {
+impl VernierApp {
     pub fn page_agents(&mut self, cx: &mut Context<Self>) -> Div {
         let t = self.theme();
         let mut root = div().flex().flex_col().gap(px(14.)).w_full();
@@ -260,7 +260,7 @@ impl AtwApp {
             // 7 分析师
             let mut grid = div().flex().flex_row().gap(px(10.)).flex_wrap().w_full();
             for ar in &a.analysts {
-                let stance_color = match ar.stance { atw_core::domain::Stance::Bullish => t.up, atw_core::domain::Stance::Bearish => t.down, _ => t.muted };
+                let stance_color = match ar.stance { vernier_core::domain::Stance::Bullish => t.up, vernier_core::domain::Stance::Bearish => t.down, _ => t.muted };
                 let mut pts = div().flex().flex_col().gap(px(3.)).w_full();
                 for p in &ar.points {
                     pts = pts.child(div().flex().flex_row().items_start().gap(px(5.)).w_full()
@@ -285,12 +285,12 @@ impl AtwApp {
             // 辩论
             let mut debate = div().flex().flex_col().gap(px(6.)).w_full();
             for d in &a.debate {
-                let c = match d.stance { atw_core::domain::Stance::Bullish => t.up, atw_core::domain::Stance::Bearish => t.down, _ => t.muted };
+                let c = match d.stance { vernier_core::domain::Stance::Bullish => t.up, vernier_core::domain::Stance::Bearish => t.down, _ => t.muted };
                 debate = debate.child(div().flex().flex_row().gap(px(8.)).items_start().w_full().child(tag(t, format!("R{} · {}", d.round, d.speaker), c)).child(div().flex_1().min_w(px(0.)).text_size(px(11.5)).line_height(px(18.)).text_color(rgb(t.text)).child(d.content.clone())));
             }
             let mut risk = div().flex().flex_col().gap(px(6.)).w_full();
             for d in &a.risk_debate {
-                let c = match d.stance { atw_core::domain::Stance::Bullish => t.up, atw_core::domain::Stance::Bearish => t.down, _ => t.muted };
+                let c = match d.stance { vernier_core::domain::Stance::Bullish => t.up, vernier_core::domain::Stance::Bearish => t.down, _ => t.muted };
                 risk = risk.child(div().flex().flex_row().gap(px(8.)).items_start().w_full().child(tag(t, &d.speaker, c)).child(div().flex_1().min_w(px(0.)).text_size(px(11.5)).line_height(px(18.)).text_color(rgb(t.text)).child(d.content.clone())));
             }
             root = root.child(div().flex().flex_row().flex_wrap().gap(px(14.)).items_start().w_full()
@@ -298,7 +298,7 @@ impl AtwApp {
                 .child(card(t).flex_1().min_w(px(380.)).child(section_header(t, "三方风控", None)).child(risk)));
 
             // 经理 / 交易员
-            let ver = |title: &str, v: &Option<atw_core::domain::Verdict>| -> Div {
+            let ver = |title: &str, v: &Option<vernier_core::domain::Verdict>| -> Div {
                 let mut c = card(t).flex_1().min_w(px(340.)).child(section_header(t, title, None));
                 if let Some(v) = v {
                     c = c.child(div().flex().flex_row().items_center().gap(px(6.)).child(tag(t, &v.rating, t.accent)).child(tag(t, &v.confidence, t.muted)))

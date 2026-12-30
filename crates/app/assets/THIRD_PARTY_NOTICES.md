@@ -1,6 +1,6 @@
 # Third-party assets and UI components
 
-atw is built on the open-source GPUI ecosystem:
+Vernier (微尔) is built on the open-source GPUI ecosystem:
 
 | Dependency / asset | Project | License | Source |
 |---|---|---|---|

@@ -1,13 +1,13 @@
 //! 深度研究：六阶段真实证据链（F10/研报一致预期/资金流/龙虎榜/新闻）+ DeepSeek 分阶段摘要；证据台账/计算校验。
 
-use crate::state::AtwApp;
+use crate::state::VernierApp;
 use crate::widgets::*;
 use gpui::prelude::*;
 use crate::icons::Icon;
 use gpui::{div, px, rgb, Animation, AnimationExt, ClickEvent, Context, Div, FontWeight};
 use std::time::Duration;
 
-impl AtwApp {
+impl VernierApp {
     pub fn page_research(&mut self, cx: &mut Context<Self>) -> Div {
         let t = self.theme();
         let mut root = div().flex().flex_col().gap(px(14.)).w_full();

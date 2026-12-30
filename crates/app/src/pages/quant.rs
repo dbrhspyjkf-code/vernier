@@ -1,14 +1,14 @@
 //! 量化工坊：真实历史回测（41 策略）、65 因子真实计算实验室、分析技能目录、真实数据 RL 实验。
 
-use crate::state::{AtwApp, Page, QuantTab};
+use crate::state::{VernierApp, Page, QuantTab};
 use crate::widgets::*;
 use gpui::prelude::*;
 use gpui::{div, px, rgb, ClickEvent, Context, Div, FontWeight};
-use atw_core::backtest::{strategy_by_id, strategy_catalog};
-use atw_core::catalog::factor_catalog;
-use atw_core::util::{money, pct};
+use vernier_core::backtest::{strategy_by_id, strategy_catalog};
+use vernier_core::catalog::factor_catalog;
+use vernier_core::util::{money, pct};
 
-impl AtwApp {
+impl VernierApp {
     pub fn page_quant(&mut self, cx: &mut Context<Self>) -> Div {
         let t = self.theme();
         let tab = self.quant.tab.unwrap_or(QuantTab::Backtest);

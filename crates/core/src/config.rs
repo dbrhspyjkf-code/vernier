@@ -1,4 +1,4 @@
-//! 应用配置与数据目录（便携优先：默认放在 exe 同目录 data/，可用 ATW_HOME 覆盖）。
+//! 应用配置与数据目录（便携优先：默认放在 exe 同目录 data/，可用 VERNIER_HOME 覆盖）。
 
 use crate::llm::LlmConfig;
 use serde::{Deserialize, Serialize};
@@ -160,9 +160,9 @@ impl Settings {
     }
 }
 
-/// 数据根目录：ATW_HOME > exe 同目录/data > 项目 data/。
+/// 数据根目录：VERNIER_HOME > exe 同目录/data > 项目 data/。
 pub fn data_dir() -> PathBuf {
-    if let Ok(v) = std::env::var("ATW_HOME") {
+    if let Ok(v) = std::env::var("VERNIER_HOME") {
         if !v.trim().is_empty() {
             return PathBuf::from(v);
         }

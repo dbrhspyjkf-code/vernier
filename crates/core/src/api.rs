@@ -163,7 +163,7 @@ fn route(req: &Request, svc: &Arc<MarketService>, store: &Arc<Store>) -> (u16, V
         return (
             200,
             json!({
-                "app": "atw",
+                "app": "vernier",
                 "status": "ok",
                 "version": VERSION,
                 "real_data_only": true,
@@ -278,7 +278,7 @@ fn handle_mcp(body: &[u8], svc: &Arc<MarketService>, store: &Arc<Store>) -> (u16
         "initialize" => ok(json!({
             "protocolVersion": "2025-06-18",
             "capabilities": {"tools": {"listChanged": false}},
-            "serverInfo": {"name": "atw", "version": VERSION},
+            "serverInfo": {"name": "vernier", "version": VERSION},
             "instructions": "A股投研统一工具：行情/指标/信号/选股/回测/RL/多智能体/深度研究/组合/复盘"
         })),
         "ping" => ok(json!({})),
@@ -397,7 +397,7 @@ pub fn dispatch_tool(name: &str, args: &Value, svc: &Arc<MarketService>, store: 
     };
     match name {
         "health" => Ok(json!({
-            "app": "atw", "status": "ok", "version": VERSION,
+            "app": "vernier", "status": "ok", "version": VERSION,
             "real_data_only": true, "providers": svc.provider_names(),
             "time": crate::util::now_str()
         })),

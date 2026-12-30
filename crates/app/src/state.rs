@@ -11,9 +11,9 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::sync::atomic::AtomicBool;
 
-pub mod atw_input {
+pub mod vernier_input {
     gpui::actions!(
-        atw_input,
+        vernier_input,
         [
             InputBackspace,
             InputDelete,
@@ -30,19 +30,19 @@ pub mod atw_input {
     );
 }
 
-pub mod atw_app {
-    gpui::actions!(atw_app, [FocusSearch]);
+pub mod vernier_app {
+    gpui::actions!(vernier_app, [FocusSearch]);
 }
-use atw_core::ai::{ChatTurn, NlScreenPlan};
-use atw_core::alert::{AlertEvent, AlertRule};
-use atw_core::config::Settings;
-use atw_core::domain::*;
-use atw_core::factor_lab::FactorRow;
-use atw_core::providers::service::{MarketService, StockContext};
-use atw_core::review::ReviewSnapshot;
-use atw_core::screener::ScreenSummary;
-use atw_core::storage::{JournalData, LedgerData, LocalApiInfo, Store};
-use atw_core::workflows::PortfolioCheck;
+use vernier_core::ai::{ChatTurn, NlScreenPlan};
+use vernier_core::alert::{AlertEvent, AlertRule};
+use vernier_core::config::Settings;
+use vernier_core::domain::*;
+use vernier_core::factor_lab::FactorRow;
+use vernier_core::providers::service::{MarketService, StockContext};
+use vernier_core::review::ReviewSnapshot;
+use vernier_core::screener::ScreenSummary;
+use vernier_core::storage::{JournalData, LedgerData, LocalApiInfo, Store};
+use vernier_core::workflows::PortfolioCheck;
 use std::sync::{Arc, Mutex};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -685,7 +685,7 @@ impl TextInput {
         self.marked_range = None;
     }
 
-    fn on_backspace(&mut self, _: &atw_input::InputBackspace, _: &mut Window, cx: &mut Context<Self>) {
+    fn on_backspace(&mut self, _: &vernier_input::InputBackspace, _: &mut Window, cx: &mut Context<Self>) {
         if !self.delete_selection_if_any() {
             let pos = self.cursor_pos();
             if pos > 0 {
@@ -699,7 +699,7 @@ impl TextInput {
         cx.emit(InputEvent::Changed);
     }
 
-    fn on_delete(&mut self, _: &atw_input::InputDelete, _: &mut Window, cx: &mut Context<Self>) {
+    fn on_delete(&mut self, _: &vernier_input::InputDelete, _: &mut Window, cx: &mut Context<Self>) {
         if !self.delete_selection_if_any() {
             let pos = self.cursor_pos();
             if pos < self.value.len() {
@@ -713,37 +713,37 @@ impl TextInput {
         cx.emit(InputEvent::Changed);
     }
 
-    fn on_left(&mut self, _: &atw_input::InputLeft, _: &mut Window, cx: &mut Context<Self>) {
+    fn on_left(&mut self, _: &vernier_input::InputLeft, _: &mut Window, cx: &mut Context<Self>) {
         self.cursor = self.prev_boundary(self.cursor_pos());
         self.select_all = false;
         cx.notify();
     }
 
-    fn on_right(&mut self, _: &atw_input::InputRight, _: &mut Window, cx: &mut Context<Self>) {
+    fn on_right(&mut self, _: &vernier_input::InputRight, _: &mut Window, cx: &mut Context<Self>) {
         self.cursor = self.next_boundary(self.cursor_pos());
         self.select_all = false;
         cx.notify();
     }
 
-    fn on_home(&mut self, _: &atw_input::InputHome, _: &mut Window, cx: &mut Context<Self>) {
+    fn on_home(&mut self, _: &vernier_input::InputHome, _: &mut Window, cx: &mut Context<Self>) {
         self.cursor = 0;
         self.select_all = false;
         cx.notify();
     }
 
-    fn on_end(&mut self, _: &atw_input::InputEnd, _: &mut Window, cx: &mut Context<Self>) {
+    fn on_end(&mut self, _: &vernier_input::InputEnd, _: &mut Window, cx: &mut Context<Self>) {
         self.cursor = self.value.len();
         self.select_all = false;
         cx.notify();
     }
 
-    fn on_select_all(&mut self, _: &atw_input::InputSelectAll, _: &mut Window, cx: &mut Context<Self>) {
+    fn on_select_all(&mut self, _: &vernier_input::InputSelectAll, _: &mut Window, cx: &mut Context<Self>) {
         self.select_all = !self.value.is_empty();
         self.cursor = self.value.len();
         cx.notify();
     }
 
-    fn on_paste(&mut self, _: &atw_input::InputPaste, _: &mut Window, cx: &mut Context<Self>) {
+    fn on_paste(&mut self, _: &vernier_input::InputPaste, _: &mut Window, cx: &mut Context<Self>) {
         if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
             self.insert_clipboard_text(&text);
             cx.notify();
@@ -751,13 +751,13 @@ impl TextInput {
         }
     }
 
-    fn on_copy(&mut self, _: &atw_input::InputCopy, _: &mut Window, cx: &mut Context<Self>) {
+    fn on_copy(&mut self, _: &vernier_input::InputCopy, _: &mut Window, cx: &mut Context<Self>) {
         if self.select_all && !self.value.is_empty() {
             cx.write_to_clipboard(ClipboardItem::new_string(self.value.clone()));
         }
     }
 
-    fn on_cut(&mut self, _: &atw_input::InputCut, _: &mut Window, cx: &mut Context<Self>) {
+    fn on_cut(&mut self, _: &vernier_input::InputCut, _: &mut Window, cx: &mut Context<Self>) {
         if self.select_all && !self.value.is_empty() {
             cx.write_to_clipboard(ClipboardItem::new_string(self.value.clone()));
             self.value.clear();
@@ -769,7 +769,7 @@ impl TextInput {
         }
     }
 
-    fn on_submit(&mut self, _: &atw_input::InputSubmit, window: &mut Window, cx: &mut Context<Self>) {
+    fn on_submit(&mut self, _: &vernier_input::InputSubmit, window: &mut Window, cx: &mut Context<Self>) {
         cx.emit(InputEvent::Submit);
         if let Some(handle) = self.restore_focus.clone() {
             handle.focus(window, cx);
@@ -1068,7 +1068,7 @@ impl gpui::Render for TextInput {
 }
 
 
-pub struct AtwApp {
+pub struct VernierApp {
     pub store: Arc<Store>,
     pub svc: Arc<MarketService>,
     pub settings: Settings,
@@ -1092,7 +1092,7 @@ pub struct AtwApp {
     pub settings_state: SettingsState,
     pub tick_seconds: i64,
     pub source_statuses: Vec<SourceStatus>,
-    pub history_status: atw_core::db::HistorySyncStatus,
+    pub history_status: vernier_core::db::HistorySyncStatus,
     pub sync_poll_ticks: u32,
     // 输入框
     pub root_focus: FocusHandle,
@@ -1126,7 +1126,7 @@ pub struct AtwApp {
     pub system_dark: bool,
     pub search_suggest: Vec<StockSnapshot>,
     pub search_seq: u64,
-    pub sensitivity: atw_core::signal::Sensitivity,
+    pub sensitivity: vernier_core::signal::Sensitivity,
     pub sidebar_collapsed: bool,
     pub confirm: Option<ConfirmDialog>,
     pub drawer: Option<DrawerKind>,
@@ -1134,7 +1134,7 @@ pub struct AtwApp {
     pub scroll_handle: gpui::ScrollHandle,
 }
 
-pub fn make_input(cx: &mut Context<AtwApp>, placeholder: &str, initial: &str, password: bool) -> Entity<TextInput> {
+pub fn make_input(cx: &mut Context<VernierApp>, placeholder: &str, initial: &str, password: bool) -> Entity<TextInput> {
     let placeholder = placeholder.to_string();
     let initial = initial.to_string();
     cx.new(move |cx| TextInput::new(placeholder, initial, password, cx))

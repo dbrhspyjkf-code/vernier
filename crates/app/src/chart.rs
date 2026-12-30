@@ -5,8 +5,8 @@ use crate::state::{ChartDrawing, ChartDrawingKind};
 use crate::theme::Theme;
 use gpui::prelude::*;
 use gpui::{canvas, div, font, point, px, rgb, size, App, BorderStyle, Bounds, Div, PathBuilder, SharedString, TextRun, Window};
-use atw_core::domain::Bar;
-use atw_core::indicators::{kdj, macd, rsi};
+use vernier_core::domain::Bar;
+use vernier_core::indicators::{kdj, macd, rsi};
 use std::sync::{Arc, Mutex};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

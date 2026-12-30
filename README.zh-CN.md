@@ -1,19 +1,21 @@
 <div align="center">
-<img src="docs/assets/hero.png" alt="atw — A 股研究,天生原生" width="100%" />
+<img src="docs/assets/hero.png" alt="Vernier·微尔 — 量出零头看清市场" width="100%" />
 
-# atw
+# Vernier·微尔
 
-**Windows / Linux 原生 A 股投研终端,纯 Rust + GPUI 从零构建。**
+**Vernier·微尔（曾用名 atw）— Windows / Linux 原生 A 股投研终端，纯 Rust + GPUI 从零构建。**
+
+**量出零头看清市场。**
 
 真实 A 股行情,一个便携二进制文件。<br>
 实时行情 · 专业 K 线 · 智能选股 · 41 策略回测 · DeepSeek 多智能体 · 本地 MCP。
 
-<a href="https://github.com/yaoyue123/atw/releases/latest/download/atw-portable-win64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-2563eb?style=for-the-badge&logo=windows&logoColor=white" alt="下载 atw portable Windows x64" height="40"></a>
-<a href="https://github.com/yaoyue123/atw/releases/latest/download/atw-portable-linux-x64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-0e9db5?style=for-the-badge&logo=linux&logoColor=white" alt="下载 atw portable Linux x64" height="40"></a>
-<a href="https://github.com/yaoyue123/atw"><img src="https://img.shields.io/github/stars/yaoyue123/atw?style=for-the-badge&logo=github&label=Star" alt="GitHub stars" height="40"></a>
-<a href="https://yaoyue123.github.io/atw/"><img src="https://img.shields.io/badge/Website-atw-111827?style=for-the-badge&logo=githubpages&logoColor=white" alt="atw 官网" height="40"></a>
+<a href="https://github.com/yaoyue123/vernier/releases/latest/download/vernier-portable-win64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-2563eb?style=for-the-badge&logo=windows&logoColor=white" alt="下载 Vernier portable Windows x64" height="40"></a>
+<a href="https://github.com/yaoyue123/vernier/releases/latest/download/vernier-portable-linux-x64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-0e9db5?style=for-the-badge&logo=linux&logoColor=white" alt="下载 Vernier portable Linux x64" height="40"></a>
+<a href="https://github.com/yaoyue123/vernier"><img src="https://img.shields.io/github/stars/yaoyue123/vernier?style=for-the-badge&logo=github&label=Star" alt="GitHub stars" height="40"></a>
+<a href="https://yaoyue123.github.io/vernier/"><img src="https://img.shields.io/badge/Website-Vernier-111827?style=for-the-badge&logo=githubpages&logoColor=white" alt="Vernier 官网" height="40"></a>
 
-[官网](https://yaoyue123.github.io/atw/) · [English](README.md) · [界面](#界面) · [核心功能](#核心功能) · [快速开始](#快速开始) · [架构](#架构) · [本地-API--MCP](#本地-api--mcp)
+[官网](https://yaoyue123.github.io/vernier/) · [English](README.md) · [界面](#界面) · [核心功能](#核心功能) · [快速开始](#快速开始) · [架构](#架构) · [本地-API--MCP](#本地-api--mcp)
 
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20%7C%20Linux%20x64-0078D4)
 ![Rust](https://img.shields.io/badge/Rust-2024%20edition-orange)
@@ -23,15 +25,15 @@
 ![Fonts](https://img.shields.io/badge/fonts-Manrope%20%2B%20JetBrains%20Mono-3E7BFA)
 ![Storage](https://img.shields.io/badge/storage-SQLite-003B57)
 ![License](https://img.shields.io/badge/license-MIT-green)
-![Release](https://img.shields.io/github/v/release/yaoyue123/atw?color=6c5ce7)
-![Downloads](https://img.shields.io/github/downloads/yaoyue123/atw/total?label=downloads&color=22c55e)
-[![atw MCP server](https://glama.ai/mcp/servers/yaoyue123/atw/badges/score.svg)](https://glama.ai/mcp/servers/yaoyue123/atw)
+![Release](https://img.shields.io/github/v/release/yaoyue123/vernier?color=6c5ce7)
+![Downloads](https://img.shields.io/github/downloads/yaoyue123/vernier/total?label=downloads&color=22c55e)
+[![Vernier MCP server](https://glama.ai/mcp/servers/yaoyue123/vernier/badges/score.svg)](https://glama.ai/mcp/servers/yaoyue123/vernier)
 
 <sub>5,500+ 只 A 股 · 41 个回测策略 · 65 个因子 · 19 个技术指标 · 43 个 MCP 工具</sub>
 
 </div>
 
-> **一句话:** 当 K 线终端、选股器、量化回测实验室和 AI 研究台共用同一个进程、同一个 SQLite 历史库和同一套本地 API,你得到的就是 atw。不用 Python,不用 Node,不用浏览器标签页。
+> **一句话:** 当 K 线终端、选股器、量化回测实验室和 AI 研究台共用同一个进程、同一个 SQLite 历史库和同一套本地 API,你得到的就是 Vernier·微尔。不用 Python,不用 Node,不用浏览器标签页。
 
 ## 你能得到什么
 
@@ -44,7 +46,7 @@
 
 ## 和同类工具的区别
 
-| | atw | Qlib | vn.py | 同花顺 / 通达信 |
+| | Vernier | Qlib | vn.py | 同花顺 / 通达信 |
 |---|---|---|---|---|
 | 形态 | Windows/Linux 原生桌面应用,单文件便携二进制 | Python 量化研究框架 | Python 交易框架 | 商业桌面 / 移动终端 |
 | 安装 | 下载 zip 解压即用,不用装 Python | 配 Python 环境与数据 | 配 Python 环境与交易接口 | 安装器 / 注册账号 |
@@ -55,17 +57,17 @@
 | MCP(给 AI 编程工具) | 43 个工具的本地 MCP 服务 | 无 | 无 | 无 |
 | 协议 | MIT 开源 | MIT 开源 | MIT 开源 | 闭源商业 |
 
-想用 Python 量化栈,Qlib 和 vn.py 都很强;同花顺/通达信是成熟的商业终端。atw 适合不想配 Python 环境、想在一个原生应用里完成看盘、选股、回测和 AI 研究的人。
+想用 Python 量化栈,Qlib 和 vn.py 都很强;同花顺/通达信是成熟的商业终端。Vernier 适合不想配 Python 环境、想在一个原生应用里完成看盘、选股、回测和 AI 研究的人。
 
 ## 界面
 
 | 个股工作区 — K 线、均线、成交量、十字光标 | 量化工坊 — 41 个回测策略、65 个因子、强化学习 |
 |---|---|
-| ![atw 个股 K 线工作区](docs/screenshots/02_stock_kline.png) | ![atw 量化工坊](docs/screenshots/04_quant.png) |
+| ![Vernier 个股 K 线工作区](docs/screenshots/02_stock_kline.png) | ![Vernier 量化工坊](docs/screenshots/04_quant.png) |
 | **深度研究** — 证据台账、计算记录与数据缺口 | **智能选股** — 全市场过滤与因子评分 |
-| ![atw 深度研究报告](docs/screenshots/08_research.png) | ![atw 智能选股](docs/screenshots/05_screen.png) |
+| ![Vernier 深度研究报告](docs/screenshots/08_research.png) | ![Vernier 智能选股](docs/screenshots/05_screen.png) |
 
-更多界面:[技术指标](docs/screenshots/03_technical_indicators.png) · [AI 助手](docs/screenshots/06_ai.png) · [多智能体研究](docs/screenshots/07_agents.png) · [短线复盘](docs/screenshots/09_review.png) · [持仓](docs/screenshots/10_portfolio.png) · [资讯](docs/screenshots/13_news.png) · [设置](docs/screenshots/11_settings.png) · [浅色主题](docs/screenshots/12_dashboard_light.png)。
+更多界面:[AI 助手](docs/screenshots/06_ai.png) · [多智能体研究](docs/screenshots/07_agents.png) · [短线复盘](docs/screenshots/09_review.png) · [持仓](docs/screenshots/10_portfolio.png) · [资讯](docs/screenshots/13_news.png) · [设置](docs/screenshots/11_settings.png) · [浅色主题](docs/screenshots/12_dashboard_light.png)。
 
 ## 核心功能
 
@@ -90,19 +92,19 @@
 
 **Windows (x64)**
 
-1. 从 **[Releases](https://github.com/yaoyue123/atw/releases/latest)** 下载 `atw-portable-win64.zip`。
-2. 解压后直接运行 `atw.exe`。
-3. 数据保存在 exe 同目录的 `data/`(`atw.db`、`settings.json`、`local-api.json`);设置 `ATW_HOME` 可更换数据目录。
+1. 从 **[Releases](https://github.com/yaoyue123/vernier/releases/latest)** 下载 `vernier-portable-win64.zip`。
+2. 解压后直接运行 `vernier.exe`。
+3. 数据保存在 exe 同目录的 `data/`(`vernier.db`、`settings.json`、`local-api.json`);设置 `VERNIER_HOME` 可更换数据目录。
 4. 无需安装任何运行环境。内置 SQLite 历史库已包含全市场日 K 历史,首次启动会在后台刷新。
 
 **Linux (x64)**
 
-1. 从 **[Releases](https://github.com/yaoyue123/atw/releases/latest)** 下载 `atw-portable-linux-x64.tar.gz`。
+1. 从 **[Releases](https://github.com/yaoyue123/vernier/releases/latest)** 下载 `vernier-portable-linux-x64.tar.gz`。
 2. 解压并运行:
 
    ```bash
-   tar -xzf atw-portable-linux-x64.tar.gz
-   ./atw-linux-x64/atw
+   tar -xzf vernier-portable-linux-x64.tar.gz
+   ./vernier-linux-x64/vernier
    ```
 
 3. 需要 64 位桌面 Linux(glibc 2.30+)、X11 或 Wayland 会话,以及支持 Vulkan 的显卡驱动(支持 OpenGL 回退)。最小化 Debian/Ubuntu 系统可安装:
@@ -111,7 +113,7 @@
    sudo apt install libxcb1 libxcb-xkb1 libxkbcommon0 libxkbcommon-x11-0 libfontconfig1 libfreetype6 libvulkan1 mesa-vulkan-drivers
    ```
 
-4. 压缩包内置同一份 SQLite 历史库快照(`data/atw.db`);数据保存在二进制同目录 `data/`,或由 `ATW_HOME` 指定。
+4. 压缩包内置同一份 SQLite 历史库快照(`data/vernier.db`);数据保存在二进制同目录 `data/`,或由 `VERNIER_HOME` 指定。
 
 ### DeepSeek(可选)
 
@@ -120,7 +122,7 @@
 ## 架构
 
 ```
-atw/
+vernier/
 ├── crates/core/          与 UI 无关的核心库:数据源、SQLite、指标、引擎、AI、工作流、REST/MCP
 │   └── src/
 │       ├── providers/    行情 / K 线 / 全市场 / 资讯 / 基本面能力链
@@ -144,7 +146,7 @@ atw/
 
 ### SQLite 历史库
 
-- 数据库文件:`data/atw.db`(内置 `rusqlite`,WAL 模式)。
+- 数据库文件:`data/vernier.db`(内置 `rusqlite`,WAL 模式)。
 - `bars(symbol, period, trade_date)` 保存日/周/月 K 的开盘、最高、最低、收盘、成交量、成交额、换手、涨跌幅、振幅与量比。
 - 默认保留 365 个自然日的日 K(可配置 30–3650 天);周/月 K 按需拉取完整可得历史。
 - 全市场同步覆盖约 5,500 只 A 股。回测、强化学习、因子、图表与选股共享同一份历史库,研究可复现,无需重复下载。
@@ -163,7 +165,7 @@ Token 生成在 `data/local-api.json`,可在 **设置 → 本地 API / MCP** 查
 ```json
 {
   "mcpServers": {
-    "atw": {
+    "vernier": {
       "type": "http",
       "url": "http://127.0.0.1:32170/mcp",
       "headers": { "Authorization": "Bearer <token>" }
@@ -184,7 +186,7 @@ Token 生成在 `data/local-api.json`,可在 **设置 → 本地 API / MCP** 查
 | AI 研究 | 多智能体分析、深度研究报告、持仓/复盘诊断 |
 | 持仓与预警 | 持仓、风险指标、信号与价格预警 |
 
-支持 Claude Code、Cursor、Cline 等支持 HTTP 传输的 MCP 客户端,配置见上文。已收录于 [Glama](https://glama.ai/mcp/servers/yaoyue123/atw)。
+支持 Claude Code、Cursor、Cline 等支持 HTTP 传输的 MCP 客户端,配置见上文。已收录于 [Glama](https://glama.ai/mcp/servers/yaoyue123/vernier)。
 
 ## 从源码构建
 
@@ -201,13 +203,13 @@ sudo apt install build-essential pkg-config libwayland-dev libxkbcommon-dev libx
 项目使用 GPUI 0.3、GPUI Component 1.2 与内置 SQLite。
 
 ```powershell
-git clone https://github.com/yaoyue123/atw.git
-cd atw
-cargo test -p atw-core
-cargo build --release -p atw
+git clone https://github.com/yaoyue123/vernier.git
+cd vernier
+cargo test -p vernier-core
+cargo build --release -p vernier
 ```
 
-可执行文件在 Windows 上位于 `target/release/atw.exe`,Linux 上位于 `target/release/atw`。Linux 上可用脚本生成发布目录和 `atw-portable-linux-x64.tar.gz`:
+可执行文件在 Windows 上位于 `target/release/vernier.exe`,Linux 上位于 `target/release/vernier`。Linux 上可用脚本生成发布目录和 `vernier-portable-linux-x64.tar.gz`:
 
 ```bash
 bash scripts/build_linux.sh
@@ -216,14 +218,14 @@ bash scripts/build_linux.sh
 如果仓库路径包含非 ASCII 字符,请把 `CARGO_TARGET_DIR` 指向 ASCII 路径:
 
 ```powershell
-$env:CARGO_TARGET_DIR = "C:/temp/atw-target"
-cargo test -p atw-core
-cargo build --release -p atw
+$env:CARGO_TARGET_DIR = "C:/temp/vernier-target"
+cargo test -p vernier-core
+cargo build --release -p vernier
 ```
 
 测试夹具只在 `#[cfg(test)]` 下编译。当前测试套件共 **47 个测试**,覆盖指标、信号、策略、回测、强化学习、因子、智能体、研究、组合、存储、数据源解析与 SQLite 历史操作。
 
-界面回归可在 Windows 上重复执行:`powershell -ExecutionPolicy Bypass -File scripts/ui_audit.ps1` 会启动 `atw`,按快捷键逐页截图全部 12 个页面,在 `%TEMP%\atw-ui-audit` 生成拼版图和 `ui-audit.md` 密度报告后关闭应用。调试时可传 `-Exe <路径>` 或 `-LeaveOpen`。
+界面回归可在 Windows 上重复执行:`powershell -ExecutionPolicy Bypass -File scripts/ui_audit.ps1` 会启动 `vernier`,按快捷键逐页截图全部 12 个页面,在 `%TEMP%\vernier-ui-audit` 生成拼版图和 `ui-audit.md` 密度报告后关闭应用。调试时可传 `-Exe <路径>` 或 `-LeaveOpen`。
 
 
 ## 常见问题
@@ -235,10 +237,10 @@ cargo build --release -p atw
 不需要。行情、K 线、选股(12 个策略)、回测(41 个策略、65 个因子)、持仓工具都不依赖 Key;配置后可启用 AI 问答、问财选股和多智能体研究。
 
 **Windows SmartScreen / 杀软报警怎么办?**
-便携版暂未做代码签名,首次运行可能被 SmartScreen 拦截。可用 Release 里的 `atw-SHA256SUMS.txt` 校验下载文件,或从源码自行构建。
+便携版暂未做代码签名,首次运行可能被 SmartScreen 拦截。可用 Release 里的 `vernier-SHA256SUMS.txt` 校验下载文件,或从源码自行构建。
 
 **数据存在哪里?**
-存在 exe 同目录的 `data/`(`atw.db`、`settings.json`、`local-api.json`),或 `ATW_HOME` 指定目录。不会上传到任何 atw 云端——没有云端。
+存在 exe 同目录的 `data/`(`vernier.db`、`settings.json`、`local-api.json`),或 `VERNIER_HOME` 指定目录。不会上传到任何 Vernier 云端——没有云端。
 
 **离线能用什么?**
 图表、选股、回测可读取内置/缓存的 SQLite 历史(5,500+ 只 A 股);实时行情和历史刷新需要联网。
@@ -247,7 +249,7 @@ cargo build --release -p atw
 支持 Windows 10/11 x64 与 Linux x64,macOS 暂不支持。Linux 版本需要 X11 或 Wayland 桌面会话以及 Vulkan/OpenGL 驱动。
 
 **这是投资建议吗?**
-不是。atw 是研究与学习工具,不承诺收益,请独立核实数据。
+不是。Vernier 是研究与学习工具,不承诺收益,请独立核实数据。
 
 ## 数据、限制与免责声明
 
@@ -255,10 +257,10 @@ cargo build --release -p atw
 - 内置历史库是发布时快照;运行应用或执行历史同步即可更新。
 - 配置第三方模型后,AI 输出由模型生成,可能不准确,请独立核验全部数据。
 - 本项目仅用于研究和学习,不构成投资建议,也不保证收益。
-- atw 是独立项目,与任何交易所、券商或数据供应商无关。
+- Vernier 是独立项目,与任何交易所、券商或数据供应商无关。
 
 ## 许可证
 
 [MIT](LICENSE) © 2026 yaoyue123
 
-<sub>如果 atw 对你有帮助,欢迎点一个 Star,让更多 A 股开发者看到它。</sub>
+<sub>如果 Vernier 对你有帮助,欢迎点一个 Star,让更多 A 股开发者看到它。</sub>

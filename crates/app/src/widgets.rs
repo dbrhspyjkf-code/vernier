@@ -5,7 +5,7 @@ use gpui::prelude::*;
 use gpui::{
     canvas, div, font, point, px, quad, rgba, rgb, transparent_black, App, BorderStyle, BoxShadow, Div, FontWeight, PathBuilder, SharedString, Stateful, TextRun, Window,
 };
-use atw_core::domain::Bar;
+use vernier_core::domain::Bar;
 use gpui_component::kbd::Kbd;
 use gpui_component::skeleton::Skeleton as GcSkeleton;
 use gpui_component::tag::Tag;

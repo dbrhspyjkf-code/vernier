@@ -155,7 +155,7 @@ pub fn chat_stream(
     let last_user = history.iter().rev().find(|m| m.role == "user").map(|m| m.content.clone()).ok_or_else(|| "缺少用户问题".to_string())?;
     let context = build_context(svc, &last_user).unwrap_or_else(|e| format!("（实时数据获取失败：{e}）"));
     let system = format!(
-        "你是 atw 的 A 股智能投研助手。回答规则：1) 只能基于给定真实数据与事实，禁止编造数字、价格或事件；2) 数据缺失时明确写“数据缺失”；3) 标注数据时间与来源；4) 结论要给出关键观察位、风险与失效条件；5) 不构成投资建议，不承诺收益；6) 用中文回答，条理清晰，先结论后要点。\n\n实时上下文：\n{context}"
+        "你是 Vernier（微尔）的 A 股智能投研助手。回答规则：1) 只能基于给定真实数据与事实，禁止编造数字、价格或事件；2) 数据缺失时明确写“数据缺失”；3) 标注数据时间与来源；4) 结论要给出关键观察位、风险与失效条件；5) 不构成投资建议，不承诺收益；6) 用中文回答，条理清晰，先结论后要点。\n\n实时上下文：\n{context}"
     );
     let mut msgs = vec![ChatMessage { role: "system".into(), content: system }];
     for m in history.iter().rev().take(8).collect::<Vec<_>>().into_iter().rev() {
@@ -175,7 +175,7 @@ pub fn chat(svc: &MarketService, settings: &Settings, history: &[ChatTurn]) -> R
     let last_user = history.iter().rev().find(|m| m.role == "user").map(|m| m.content.clone()).ok_or_else(|| "缺少用户问题".to_string())?;
     let context = build_context(svc, &last_user).unwrap_or_else(|e| format!("（实时数据获取失败：{e}）"));
     let system = format!(
-        "你是 atw 的 A 股智能投研助手。回答规则：1) 只能基于给定真实数据与事实，禁止编造数字、价格或事件；2) 数据缺失时明确写“数据缺失”；3) 标注数据时间与来源；4) 结论要给出关键观察位、风险与失效条件；5) 不构成投资建议，不承诺收益；6) 用中文回答，条理清晰，先结论后要点。\n\n实时上下文：\n{context}"
+        "你是 Vernier（微尔）的 A 股智能投研助手。回答规则：1) 只能基于给定真实数据与事实，禁止编造数字、价格或事件；2) 数据缺失时明确写“数据缺失”；3) 标注数据时间与来源；4) 结论要给出关键观察位、风险与失效条件；5) 不构成投资建议，不承诺收益；6) 用中文回答，条理清晰，先结论后要点。\n\n实时上下文：\n{context}"
     );
     let mut msgs = vec![ChatMessage { role: "system".into(), content: system }];
     for m in history.iter().rev().take(8).collect::<Vec<_>>().into_iter().rev() {
@@ -239,7 +239,7 @@ pub fn parse_nl_screen(settings: &Settings, query: &str) -> Result<NlScreenPlan,
         .map(|s| format!("- {}：{}（{}）：{}", s.id, s.name, s.category, s.description))
         .collect::<Vec<_>>()
         .join("\n");
-    let system = "你是 atw 的自然语言选股解析器。将用户自然语言转化为严格 JSON 选股条件，只输出 JSON 对象，不要解释。可用字段：strategy_id（从策略目录选一个最匹配的，或 null）、min_price、max_price、min_pe、max_pe、min_pb、max_pb、min_market_cap_yi（总市值亿元）、max_market_cap_yi、min_amount_yi（成交额亿元）、min_turnover（换手率%）、min_volume_ratio、min_change_pct、max_change_pct、min_roe（%）、min_div_yield（%）、min_profit_yoy（%）、max_output（1-20，默认 8）、keywords（行业/概念/名称关键词数组，如[\"半导体\"]）、explanation（中文复述条件）。未提及的字段填 null 或省略；不能编造用户没提的数值。";
+    let system = "你是 Vernier（微尔）的自然语言选股解析器。将用户自然语言转化为严格 JSON 选股条件，只输出 JSON 对象，不要解释。可用字段：strategy_id（从策略目录选一个最匹配的，或 null）、min_price、max_price、min_pe、max_pe、min_pb、max_pb、min_market_cap_yi（总市值亿元）、max_market_cap_yi、min_amount_yi（成交额亿元）、min_turnover（换手率%）、min_volume_ratio、min_change_pct、max_change_pct、min_roe（%）、min_div_yield（%）、min_profit_yoy（%）、max_output（1-20，默认 8）、keywords（行业/概念/名称关键词数组，如[\"半导体\"]）、explanation（中文复述条件）。未提及的字段填 null 或省略；不能编造用户没提的数值。";
     let user = format!("策略目录：\n{catalog}\n\n用户需求：{query}\n请输出 JSON。");
     cfg.complete_json::<NlScreenPlan>(system, &user)
 }

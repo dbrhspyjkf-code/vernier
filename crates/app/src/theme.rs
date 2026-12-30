@@ -1,5 +1,5 @@
 //! 浅色 / 深色双主题。所有界面颜色仅从 Theme 取值，切换主题即时生效。
-//! 设计令牌对齐 atw UI 原型：默认浅色（#EDF0F5 底 / #FFFFFF 卡 / #1B66E8 主色 / 涨 #D92D3A / 跌 #07856F），深色为可选主题。
+//! 设计令牌对齐 Vernier UI 原型：默认浅色（#EDF0F5 底 / #FFFFFF 卡 / #1B66E8 主色 / 涨 #D92D3A / 跌 #07856F），深色为可选主题。
 
 #[derive(Clone, Copy, Debug)]
 pub struct Theme {

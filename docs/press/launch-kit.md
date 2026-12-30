@@ -1,17 +1,17 @@
-# atw launch kit
+# Vernier·微尔 launch kit
 
-Canonical link: https://github.com/yaoyue123/atw
-Website: https://yaoyue123.github.io/atw/
-Release: https://github.com/yaoyue123/atw/releases/latest
+Canonical link: https://github.com/yaoyue123/vernier
+Website: https://yaoyue123.github.io/vernier/
+Release: https://github.com/yaoyue123/vernier/releases/latest
 
 ## One-liner
-atw — A-share research, natively. Real-time A-share data, SQLite history, K-line workspace, screening, 41 backtest strategies, DeepSeek agents and a 43-tool MCP server in one native Rust + GPUI binary for Windows.
+Vernier·微尔 (formerly ATW) — A-share research, natively. 量出零头看清市场 · Measure every tick. See the market clearly. Real-time A-share data, SQLite history, K-line workspace, screening, 41 backtest strategies, DeepSeek agents and a 43-tool MCP server in one native Rust + GPUI binary for Windows.
 
 ## Short description (150 chars)
-Open-source A-share research terminal for Windows: real data, SQLite history, backtests, DeepSeek agents and local MCP. Rust + GPUI, MIT.
+Open-source A-share research terminal for Windows: real data, SQLite history, backtests, DeepSeek agents and local MCP. Vernier·微尔, formerly ATW. Rust + GPUI, MIT.
 
 ## X / Twitter
-I built atw — a native A-share research terminal in Rust + GPUI.
+I built Vernier·微尔 (formerly ATW) — a native A-share research terminal in Rust + GPUI. 量出零头看清市场.
 
 - Real-time quotes, K-lines, intraday and order book
 - Full-market screener + 41 backtest strategies + 65 factors on local SQLite history
@@ -19,15 +19,15 @@ I built atw — a native A-share research terminal in Rust + GPUI.
 - Local REST + 43 MCP tools
 - Windows portable, single exe, MIT
 
-https://github.com/yaoyue123/atw
+https://github.com/yaoyue123/vernier
 
 #rust #gpui #ashare #quant #opensource
 
 ## Hacker News (Show HN)
-Title: Show HN: atw – Native A-share research terminal in Rust and GPUI
+Title: Show HN: Vernier – Native A-share research terminal in Rust and GPUI
 
 Body:
-atw is a Windows desktop workbench for China A-share research. It combines real-time market data, a K-line workspace, a full-market screener, backtesting, factor research, optional DeepSeek multi-agent analysis, portfolio risk analytics, and a local REST/MCP API in a single Rust binary.
+Vernier is a Windows desktop workbench for China A-share research. It combines real-time market data, a K-line workspace, a full-market screener, backtesting, factor research, optional DeepSeek multi-agent analysis, portfolio risk analytics, and a local REST/MCP API in a single Rust binary.
 
 A few implementation notes:
 - GPUI 0.3 + GPUI Component 1.2 for the native UI; charts and dense tables render on the GPU.
@@ -36,21 +36,21 @@ A few implementation notes:
 - Optional DeepSeek key enables AI chat, natural-language screening, multi-agent analysis and deep research.
 - Local read-only REST API + 43 MCP tools share the same workflows as the UI.
 
-Repo: https://github.com/yaoyue123/atw
-Portable Windows build: https://github.com/yaoyue123/atw/releases/latest
+Repo: https://github.com/yaoyue123/vernier
+Portable Windows build: https://github.com/yaoyue123/vernier/releases/latest
 
 It is an independent research project, not investment advice. Feedback welcome.
 
 ## Reddit (r/SideProject or similar)
 Title: I built a native A-share research terminal in Rust + GPUI
 
-I wanted a desktop research workspace for China A-shares that didn't depend on a browser stack or Python runtime, so I built atw.
+I wanted a desktop research workspace for China A-shares that didn't depend on a browser stack or Python runtime, so I built Vernier.
 
 It has real-time quotes and K-lines, a full-market screener, 41 backtest strategies, 65 factors, a local SQLite history database, optional DeepSeek multi-agent research, portfolio risk analytics and a local MCP API.
 
 It's a single portable Windows exe (MIT), with local SQLite history and a local MCP server.
 
-Repo + download: https://github.com/yaoyue123/atw
+Repo + download: https://github.com/yaoyue123/vernier
 
 ## Product Hunt
 Tagline: A-share research, natively.
@@ -58,10 +58,10 @@ Description: Open-source Windows terminal for China A-share research. Real marke
 Links: GitHub + website + latest release.
 
 ## V2EX (分享创造)
-标题：开源了一个 Rust + GPUI 的原生 A 股投研终端 atw
+标题：开源了一个 Rust + GPUI 的原生 A 股投研终端 Vernier·微尔（曾用名 ATW）
 
 正文：
-做了一个 Windows 原生 A 股投研工作台 atw（Astock Trading Workbench），想解决浏览器套壳 + Python 环境依赖的问题。
+做了一个 Windows 原生 A 股投研工作台 Vernier·微尔（曾用名 ATW），口号是「量出零头看清市场」，想解决浏览器套壳 + Python 环境依赖的问题。
 
 - 真实行情/K线/分时/五档/涨停池/板块/资金流/龙虎榜/F10/公告研报/资讯
 - 全市场选股、41 个回测策略、65 个因子、SQLite 历史库（图表/选股/因子/回测共用）
@@ -69,14 +69,14 @@ Links: GitHub + website + latest release.
 - 本地只读 REST API + 43 个 MCP 工具
 - 单 exe 便携版，MIT 开源
 
-项目：https://github.com/yaoyue123/atw
-主页：https://yaoyue123.github.io/atw/
-下载：https://github.com/yaoyue123/atw/releases/latest
+项目：https://github.com/yaoyue123/vernier
+主页：https://yaoyue123.github.io/vernier/
+下载：https://github.com/yaoyue123/vernier/releases/latest
 
 单 exe 便携运行，内置 SQLite 历史库与本地 MCP 服务。不是投资建议，欢迎反馈。
 
 ## 掘金 / Linux.do
-标题：用 Rust + GPUI 写了一个原生 A 股投研终端 atw（开源 / 单 exe / SQLite / MCP）
+标题：用 Rust + GPUI 写了一个原生 A 股投研终端 Vernier·微尔（开源 / 单 exe / SQLite / MCP）
 
 正文：介绍真实数据源能力链、SQLite 历史库、41 策略回测、65 因子、GPUI 图表与 MCP 接口；附 GitHub、主页和 release 链接。避免重复贴宣传语，按社区规则放在「分享创造 / 开发调优」等合适节点，每个社区只发一次。
 

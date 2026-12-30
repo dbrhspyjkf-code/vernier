@@ -1,4 +1,4 @@
-//! atw 核心库：领域模型、数据源、指标、选股、回测、RL、多智能体、深度研究、组合与复盘。
+//! Vernier 核心库：领域模型、数据源、指标、选股、回测、RL、多智能体、深度研究、组合与复盘。
 //!
 //! 与 UI 完全解耦，可独立测试，也可被本地 REST/MCP 服务复用。
 
@@ -29,7 +29,7 @@ pub mod workflows;
 /// 查询 GitHub 最新 Release 标签（用于设置页检查更新）。
 pub fn latest_release(proxy: &str) -> Result<String, String> {
     let client = providers::http::HttpClient::new(if proxy.trim().is_empty() { None } else { Some(proxy) });
-    let v = client.get_json("https://api.github.com/repos/yaoyue123/atw/releases/latest", None)?;
+    let v = client.get_json("https://api.github.com/repos/yaoyue123/vernier/releases/latest", None)?;
     v.get("tag_name")
         .and_then(|t| t.as_str())
         .map(|s| s.to_string())

@@ -46,7 +46,10 @@ impl AtwApp {
             factor_tags = factor_tags.child(tag(t, format!("{}{}", f.label(), if *asc { " ↑" } else { " ↓" }), t.accent));
         }
         let controls = card(t)
-            .child(section_header(t, "回测参数", None).child(tag(t, current.id.to_uppercase(), t.accent)))
+            .child(section_header(t, "回测参数", None).child(div().flex().flex_row().items_center().gap(px(5.))
+                .child(tag(t, current.id.to_uppercase(), t.accent))
+                .child(tag(t, "前复权", t.muted))
+                .child(tag(t, "含手续费", t.muted))))
             .child(div().flex().flex_row().items_end().gap(px(8.)).flex_wrap().w_full()
                 .child(div().w(px(150.)).child(field(t, "策略 ID", self.strategy_input.clone())))
                 .child(div().flex().flex_col().gap(px(4.)).child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child("股票池")).child(data_seg))
@@ -65,10 +68,27 @@ impl AtwApp {
             return out.child(banner(t, &format!("回测失败：{e}"), t.up));
         }
         if self.quant.running && self.quant.report.is_none() {
-            return out.child(card(t).child(empty_state(t, "正在并行抓取真实K线/F10并运行回测（首次需要数秒）…")));
+            return out.child(
+                card(t)
+                    .child(section_header(t, "回测运行中", None).child(tag(t, "真实行情 · 真实财报", t.accent)))
+                    .child(div().flex().flex_row().gap(px(6.)).flex_wrap().w_full()
+                        .child(stat(t, "数据源", "SQLite 日线".to_string(), Some("前复权".into()), None))
+                        .child(stat(t, "策略", format!("{}", current.name), Some(format!("调仓 {} 日", current.rebalance_days)), None))
+                        .child(stat(t, "候选池", if self.quant.use_watchlist { "仅自选".into() } else { format!("流动性前 {} 只", self.quant.liquid_count) }, None, None))
+                        .child(stat(t, "状态", "计算中".to_string(), Some("K线 / F10 / 因子".into()), Some(t.accent))))
+                    .child(div().flex().flex_row().gap(px(10.)).w_full()
+                        .child(div().flex().flex_col().gap(px(8.)).flex_1().min_w(px(0.)).child(skeleton_lines(t, 4)))
+                        .child(div().flex().flex_col().gap(px(8.)).w(px(260.)).flex_none().child(skeleton_lines(t, 4))))
+                    .child(div().w_full().h(px(150.)).rounded(px(10.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border_soft)).flex().items_center().justify_center()
+                        .child(div().text_size(px(11.5)).text_color(rgb(t.faint)).child("正在并行读取历史日线与财务快照…"))),
+            );
         }
         let Some(rep) = self.quant.report.clone() else {
-            return out.child(card(t).child(empty_state(t, "点击“运行回测”，将使用真实行情与真实财报")));
+            return out.child(card(t)
+                .child(section_header(t, "回测结果", None).child(tag(t, "待运行", t.muted)))
+                .child(empty_state(t, "选择策略与股票池后运行回测；结果包含净值曲线、回撤、交易明细与期末持仓。"))
+                .child(div().flex().flex_row().gap(px(6.)).w_full().justify_center()
+                    .child(btn(t, "q-run-empty", "运行回测", true, self.quant.running).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.run_backtest(cx))))));
         };
         let m = &rep.metrics;
         let buy_count = rep.trades.iter().filter(|t| t.side == "买入").count();
@@ -90,9 +110,8 @@ impl AtwApp {
                 .child(stat(t, "基准收益", pct(m.benchmark_return * 100.0), Some("股票池等权持有".into()), Some(t.change_color(m.benchmark_return))))
                 .child(stat(t, "超额收益", pct(excess * 100.0), Some("策略 − 基准".into()), Some(t.change_color(excess))))
                 .child(stat(t, "已实现盈亏", format!("{:+.0}", realized), Some(format!("已平仓 {} 笔", closed_count)), Some(t.change_color(realized))))
-                .child(stat(t, "胜率", guard(format!("{:.1}%", m.win_rate)), if insufficient { Some("样本不足".into()) } else { Some(format!("盈亏比 {:.2}", m.profit_factor)) }, None))
-                .child(stat(t, "费用", format!("{:.0}", m.fees), Some(format!("单日 {:+.2}% / {:+.2}%", m.best_day * 100.0, m.worst_day * 100.0)), None)))
-            .child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child("口径：收盘价逐日估值（持仓市值 + 现金），总收益包含未平仓浮动盈亏；买入/卖出各计一笔记录，两只同时买入显示为两笔。"));
+                .child(stat(t, "胜率", guard(format!("{:.1}%", m.win_rate)), if insufficient { Some("样本不足".into()) } else { Some(format!("盈亏比 {:.2}", m.profit_factor)) }, None)))
+            .child(div().text_size(px(11.)).text_color(rgb(t.faint)).child(format!("口径：收盘价逐日估值（持仓市值 + 现金），总收益包含未平仓浮动盈亏；买入/卖出各计一笔记录。累计费用 {:.0}，最佳单日 {:+.2}% / 最差单日 {:+.2}%。", m.fees, m.best_day * 100.0, m.worst_day * 100.0)));
         if insufficient {
             stats = stats.child(banner(
                 t,

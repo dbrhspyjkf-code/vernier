@@ -143,6 +143,11 @@ impl AtwApp {
             let time = n.time.chars().skip(11).take(5).collect::<String>();
             let key_star = key.clone();
             let key_read = key.clone();
+            let summary_clean = {
+                let title = n.title.trim();
+                let rest = n.summary.trim().strip_prefix(title).unwrap_or(n.summary.trim());
+                rest.trim_start_matches(|c: char| c.is_whitespace() || "：:，,|—-".contains(c)).trim().to_string()
+            };
             let mut row = div().id(eid(format!("fast-{}-{i}", n.time))).flex().flex_row().items_start().gap(px(10.)).px(px(8.)).py(px(7.)).rounded(px(8.))
                 .when(shown % 2 == 0, |d| d.bg(rgb(t.row_alt)))
                 .when(read, |d| d.opacity(0.72))
@@ -157,9 +162,9 @@ impl AtwApp {
                                 this.open_stock(sym.clone(), cx);
                             }))))
                             .child(div().flex_1().min_w(px(0.)).text_size(px(12.)).font_weight(FontWeight::MEDIUM).text_color(rgb(t.text)).child(n.title.clone())))
-                        .when(!n.summary.is_empty() && n.summary != n.title, |d| {
-                            let sum = if n.summary.chars().count() > 140 { format!("{}…", n.summary.chars().take(140).collect::<String>()) } else { n.summary.clone() };
-                            d.child(div().w_full().text_size(px(11.)).line_height(px(17.)).text_color(rgb(t.muted)).child(sum))
+                        .when(!summary_clean.is_empty(), |d| {
+                            let sum = if summary_clean.chars().count() > 140 { format!("{}…", summary_clean.chars().take(140).collect::<String>()) } else { summary_clean.clone() };
+                            d.child(div().w_full().text_size(px(11.5)).line_height(px(17.)).text_color(rgb(t.muted)).child(sum))
                         }),
                 )
                 .child(chip_btn(t, eid(format!("fast-star-{i}")), if starred { "★" } else { "☆" }, starred).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.toggle_news_star(&key_star, cx))));

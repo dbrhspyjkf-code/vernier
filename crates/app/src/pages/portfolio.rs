@@ -1,6 +1,6 @@
 //! 持仓与交易日志：流水回放、组合风险体检、VaR/ES、风险贡献、相关性、压力情景。
 
-use crate::icons::Icon;
+use crate::icons::{icon, Icon};
 use crate::state::AtwApp;
 use crate::widgets::*;
 use gpui::prelude::*;
@@ -49,40 +49,80 @@ impl AtwApp {
                         .child(metric(t, "最大回撤", format!("{:.2}%", m.max_drawdown * 100.0), None, Some(t.down)))
                         .child(metric(t, "集中度 HHI", format!("{:.2}", m.hhi), Some(format!("前3权重 {:.1}%", m.top3_weight)), None)))
                     .when(!s.bad_rows.is_empty(), |d| d.child(banner(t, &format!("已忽略坏行：{}", s.bad_rows.join("；")), t.warn))));
-                if !s.holdings.is_empty() {
-                    let mut items: Vec<(String, f64, u32)> = s.holdings.iter().take(6).map(|h| (format!("{} {}", h.symbol, h.name), h.weight, t.palette()[0])).collect();
-                    for (i, item) in items.iter_mut().enumerate() {
-                        item.2 = t.palette()[i % 6];
-                    }
-                    let cash_pct = if s.total_asset > 0.0 { (s.cash / s.total_asset * 100.0).max(0.0) } else { 0.0 };
-                    if cash_pct > 0.5 {
-                        items.push(("现金".into(), cash_pct, t.muted));
-                    }
-                    root = root.child(card(t).child(section_header(t, "资产配置", None).child(tag(t, format!("{} 只持仓", s.holdings.len()), t.muted))).child(donut_chart(t, items, 128.0)));
-                } else {
-                    root = root.child(card(t)
-                        .child(section_header(t, "资产配置", None).child(tag(t, "空仓 · 100% 现金", t.muted)))
-                        .child(donut_chart(t, vec![("现金".into(), 100.0, t.muted)], 128.0))
-                        .child(div().text_size(px(11.)).text_color(rgb(t.muted)).child("当前无持仓：录入交易流水或导入券商 CSV 后，即按真实行情计算持仓权重与风险指标。")));
+                let cash_pct = if s.total_asset > 0.0 { (s.cash / s.total_asset * 100.0).max(0.0) } else { 100.0 };
+                let mut items: Vec<(String, f64, u32)> = s.holdings.iter().take(6).map(|h| (format!("{} {}", h.symbol, h.name), h.weight, t.palette()[0])).collect();
+                for (i, item) in items.iter_mut().enumerate() {
+                    item.2 = t.palette()[i % 6];
                 }
+                if s.holdings.is_empty() {
+                    items = vec![("现金".into(), 100.0, t.muted)];
+                } else if cash_pct > 0.5 {
+                    items.push(("现金".into(), cash_pct, t.muted));
+                }
+                let alloc_card = card(t).flex_1().min_w(px(480.)).justify_between()
+                    .child(section_header(t, "资产配置", None).child(tag(t, if s.holdings.is_empty() { "空仓 · 100% 现金".into() } else { format!("{} 只持仓 · 现金 {:.1}%", s.holdings.len(), cash_pct) }, t.muted)))
+                    .child(donut_chart(t, items, 144.0))
+                    .child(div().text_size(px(11.5)).text_color(rgb(t.muted)).child(if s.holdings.is_empty() { "尚未建立持仓。录入交易流水或导入券商 CSV 后，将按真实行情计算权重、收益与风险。" } else { "按最新收盘价计算持仓权重；现金占比 = 可用现金 / 总资产。" }))
+                    .child(div().flex().flex_row().gap(px(2.)).w_full()
+                        .child(metric(t, "持仓数量", format!("{} 只", s.holdings.len()), None, None))
+                        .child(metric(t, "现金占比", format!("{:.1}%", cash_pct), None, None))
+                        .child(metric(t, "累计收益 TWR", pct(m.total_return * 100.0), None, Some(t.change_color(m.total_return)))));
+
+                let risk_card = card(t).w(px(360.)).flex_none().justify_between()
+                    .child(section_header(t, "风险摘要", None).child(tag(t, if s.holdings.is_empty() { "待建仓" } else { "实时测算" }, if s.holdings.is_empty() { t.muted } else { t.accent })))
+                    .child(div().flex().flex_row().gap(px(6.)).flex_wrap().w_full()
+                        .child(stat(t, "VaR 95%", if s.holdings.is_empty() { "--".into() } else { format!("{:.2}%", m.var95 * 100.0) }, Some("单日损失分位".into()), Some(if s.holdings.is_empty() { t.muted } else { t.warn })))
+                        .child(stat(t, "ES 95%", if s.holdings.is_empty() { "--".into() } else { format!("{:.2}%", m.es95 * 100.0) }, Some("尾部平均损失".into()), Some(if s.holdings.is_empty() { t.muted } else { t.warn })))
+                        .child(stat(t, "年化波动", if s.holdings.is_empty() { "--".into() } else { format!("{:.1}%", m.annual_vol * 100.0) }, Some("近 180 日".into()), None))
+                        .child(stat(t, "最大回撤", if s.holdings.is_empty() { "--".into() } else { format!("{:.2}%", m.max_drawdown * 100.0) }, Some("历史曲线".into()), Some(if s.holdings.is_empty() { t.muted } else { t.down }))))
+                    .child(divider(t))
+                    .child(if s.holdings.is_empty() {
+                        let mut steps = div().flex().flex_col().gap(px(6.)).w_full();
+                        for (idx, title, desc) in [
+                            ("01", "录入交易流水", "填写代码、方向、价格与数量"),
+                            ("02", "导入券商 CSV", "自动识别同花顺 / 券商成交记录"),
+                            ("03", "生成风险体检", "VaR / 波动 / 相关性 / 压力测试"),
+                        ] {
+                            steps = steps.child(div().flex().flex_row().items_center().gap(px(8.)).w_full()
+                                .child(div().w(px(22.)).h(px(22.)).flex_none().flex().items_center().justify_center().rounded(px(6.)).bg(rgb(t.accent_soft)).text_size(px(10.)).font_family("JetBrains Mono").font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.accent_text)).child(idx))
+                                .child(div().flex().flex_col().gap(px(0.))
+                                    .child(div().text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(title))
+                                    .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child(desc))));
+                        }
+                        steps
+                    } else {
+                        div().flex().flex_col().gap(px(5.)).w_full()
+                            .child(div().text_size(px(11.5)).text_color(rgb(t.text)).child(format!("前 3 大权重 {:.1}% · 集中度 HHI {:.2}", m.top3_weight, m.hhi)))
+                            .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child("相关性矩阵、行业暴露与压力情景可在「风险体检」查看。"))
+                    })
+                    .child(btn(t, "pf-risk-shortcut", "查看风险体检", false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.portfolio.tab = 1; cx.notify(); })));
+
+                root = root.child(div().flex().flex_row().flex_wrap().gap(px(14.)).items_stretch().w_full()
+                    .child(alloc_card)
+                    .child(risk_card));
 
                 let mut ai_box = div().flex().flex_col().gap(px(6.)).w_full();
-                if self.portfolio.ai_running { ai_box = ai_box.child(empty_state(t, "正在生成组合诊断…")); }
-                else if let Some(c) = &self.portfolio.ai_comment { ai_box = ai_box.child(div().text_size(px(12.)).line_height(px(19.)).text_color(rgb(t.text)).child(c.clone())); }
-                else if let Some(e) = &self.portfolio.ai_error { ai_box = ai_box.child(banner(t, &format!("AI 诊断失败：{e}"), t.warn)); }
-                else { ai_box = ai_box.child(div().flex().flex_row().items_center().gap(px(8.)).py(px(6.)).child(btn(t, "pf-ai-empty", "生成持仓诊断", false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.run_portfolio_ai(cx))))); }
-                root = root.child(card(t).child(section_header(t, "AI 持仓诊断", None)).child(ai_box));
+                if self.portfolio.ai_running {
+                    ai_box = ai_box.child(div().flex().flex_row().items_center().gap(px(7.)).py(px(6.))
+                        .child(icon(t, Icon::Sparkles, 14.0, t.accent))
+                        .child(div().text_size(px(11.5)).text_color(rgb(t.muted)).child("正在读取持仓、风险指标与最新行情，生成组合诊断…")));
+                } else if let Some(c) = &self.portfolio.ai_comment {
+                    ai_box = ai_box.child(div().text_size(px(12.)).line_height(px(19.)).text_color(rgb(t.text)).child(c.clone()));
+                } else if let Some(e) = &self.portfolio.ai_error {
+                    ai_box = ai_box.child(banner(t, &format!("AI 诊断失败：{e}"), t.warn));
+                } else {
+                    ai_box = ai_box.child(div().flex().flex_row().items_center().justify_between().gap(px(8.)).w_full().py(px(4.))
+                        .child(div().flex().flex_row().items_center().gap(px(7.))
+                            .child(icon(t, Icon::Sparkles, 14.0, t.accent))
+                            .child(div().text_size(px(11.5)).text_color(rgb(t.muted)).child(if s.holdings.is_empty() { "建立持仓后，可生成组合风险、集中度与操作建议诊断。" } else { "基于当前持仓、风险指标与最新行情生成组合诊断。" })))
+                        .child(btn(t, "pf-ai-empty", "生成持仓诊断", false, s.holdings.is_empty()).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.run_portfolio_ai(cx)))));
+                }
+                root = root.child(card(t).child(section_header(t, "AI 持仓诊断", None).child(tag(t, "DeepSeek", if self.portfolio.ai_comment.is_some() { t.good } else { t.muted }))).child(ai_box));
 
                 let mut hrows = div().flex().flex_col().gap(px(1.)).w_full();
                 hrows = hrows.child(table_header(t, &[("股票", 0.0, true), ("数量", 56.0, false), ("成本价", 62.0, false), ("现价", 62.0, false), ("市值", 80.0, false), ("浮动盈亏", 76.0, false), ("盈亏%", 62.0, false), ("权重", 54.0, false)]));
                 if s.holdings.is_empty() {
-                    let mut empty = div().flex().flex_col().items_center().gap(px(8.)).py(px(24.))
-                        .child(div().flex().items_center().justify_center().w(px(30.)).h(px(30.)).rounded(px(99.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border_soft)).text_color(rgb(t.muted)).child("◇"))
-                        .child(div().text_size(px(12.)).text_color(rgb(t.muted)).child("当前无持仓。录入交易流水，或从同花顺/券商导出成交 CSV 导入，即可生成持仓与风险分析。"))
-                        .child(div().flex().flex_row().gap(px(6.))
-                            .child(btn(t, "pf-empty-add", "录入交易流水", true, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.portfolio.tab = 3; cx.notify(); })))
-                            .child(btn(t, "pf-empty-import", "导入 CSV", false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.portfolio.tab = 3; cx.notify(); }))));
-                    hrows = hrows.child(empty);
+                    hrows = hrows.child(div().w_full().py(px(6.)).child(empty_state(t, "暂无持仓记录，录入交易流水后在此显示持仓明细。")));
                 }
                 for (i, h) in s.holdings.iter().enumerate() {
                     let sym = h.symbol.clone();

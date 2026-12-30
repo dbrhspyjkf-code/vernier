@@ -1,10 +1,19 @@
 //! AI 助手（DeepSeek 投研问答）+ 问财（自然语言选股 → 真实数据筛选 + AI 精选）。
 
+use crate::icons::{icon, Icon};
 use crate::state::{AtwApp, ConfirmAction, ConfirmDialog, Page};
 use crate::widgets::*;
 use gpui::prelude::*;
 use gpui::{div, linear_color_stop, linear_gradient, px, rgb, ClickEvent, Context, Div, FontWeight};
 use atw_core::util::pct;
+
+fn flow_step(t: crate::theme::Theme, idx: &str, title: &str, desc: &str) -> Div {
+    div().flex().flex_row().items_center().gap(px(8.)).w_full()
+        .child(div().w(px(24.)).h(px(24.)).flex_none().flex().items_center().justify_center().rounded(px(6.)).bg(rgb(t.accent_soft)).border_1().border_color(rgb(t.border)).text_size(px(10.)).font_family("JetBrains Mono").font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.accent_text)).child(idx.to_string()))
+        .child(div().flex().flex_col().gap(px(0.)).flex_1().min_w(px(0.))
+            .child(div().text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(title.to_string()))
+            .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child(desc.to_string())))
+}
 
 impl AtwApp {
     pub fn page_ai(&mut self, cx: &mut Context<Self>) -> Div {
@@ -93,9 +102,13 @@ impl AtwApp {
                 this.ai_input.update(cx, |i, cx| i.set_text("今天大盘指数、市场情绪、热门板块和快讯要点是什么？", cx));
                 this.send_ai(cx);
             })));
-        let chat_card = card(t).flex_1().min_w(px(460.))
-            .child(section_header(t, "投研对话", None).child(tag(t, if llm.is_ready() { llm.model.clone() } else { "未配置 Key".into() }, if llm.is_ready() { t.accent } else { t.warn })))
-            .child(div().flex().flex_col().gap(px(8.)).min_h(px(250.)).child(chat_box))
+        let chat_card = card(t).flex_1().min_w(px(560.)).min_h(px(560.))
+            .child(section_header(t, "投研对话", None).child(div().flex().flex_row().items_center().gap(px(5.))
+                .child(tag(t, if llm.is_ready() { llm.model.clone() } else { "未配置 Key".into() }, if llm.is_ready() { t.accent } else { t.warn }))
+                .child(tag(t, format!("{} 条消息", self.ai.messages.len()), t.muted))))
+            .child(div().flex().flex_col().gap(px(8.)).flex_1().min_h(px(230.))
+                .when(self.ai.messages.is_empty(), |d| d.justify_center())
+                .child(chat_box))
             .child(divider(t))
             .child(quick)
             .child(div().flex().flex_row().items_center().gap(px(6.)).w_full()
@@ -178,66 +191,75 @@ impl AtwApp {
             ];
             nl_box = nl_box.child(table_row_clickable(t, eid(format!("nl-{}", p.symbol)), &cells, false).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.open_stock(sym.clone(), cx))));
         }
-        let nl_card = card(t).flex_1().min_w(px(460.)).min_h(px(400.))
+        let nl_idle = self.ai.nl_plan.is_none() && self.ai.nl_picks.is_empty() && !self.ai.nl_running;
+        let nl_card = card(t).flex_1().min_w(px(420.))
             .child(section_header(t, "问财选股", None)
-                .child(chip_btn(t, "nl-ai-toggle", if self.ai.nl_ai_rerank { "AI 精选 · 开" } else { "AI 精选 · 关" }, self.ai.nl_ai_rerank).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.ai.nl_ai_rerank = !this.ai.nl_ai_rerank; cx.notify(); }))))
-            .child(nl_box);
+                .child(div().flex().flex_row().items_center().gap(px(5.))
+                    .child(tag(t, "自然语言选股", t.muted))
+                    .child(chip_btn(t, "nl-ai-toggle", if self.ai.nl_ai_rerank { "AI 精选 · 开" } else { "AI 精选 · 关" }, self.ai.nl_ai_rerank).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.ai.nl_ai_rerank = !this.ai.nl_ai_rerank; cx.notify(); }))))
+            )
+            .child(nl_box)
+            .when(nl_idle, |d| {
+                d.child(divider(t)).child(
+                    div().flex().flex_col().gap(px(6.)).w_full()
+                        .child(div().text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.muted)).child("执行链路"))
+                        .child(flow_step(t, "01", "解析条件", "DeepSeek 把自然语言转换为策略、行业与阈值"))
+                        .child(flow_step(t, "02", "真实数据硬过滤", "全市场快照 → 9 因子评分 → 风险与集中度扣分"))
+                        .child(flow_step(t, "03", "输出与复核", "最多 12 只候选，可点击进入个股 K 线与决策页")),
+                )
+            });
 
         // 右栏：可引用数据 / 最近提问 / 模型用量
-        let mut source_rows = div().flex().flex_col().gap(px(4.)).w_full();
-        for (name, detail) in [
-            ("实时行情", "指数 / 个股 / 五档"),
-            ("历史 K 线", "SQLite 前复权日线"),
-            ("财务 F10", "估值 / 盈利 / 成长"),
-            ("资金流向", "主力净流 / 行业"),
-            ("龙虎榜", "席位 / 净买入"),
-            ("7x24 快讯", "公告 / 研报"),
-            ("复盘情绪", "涨停 / 炸板 / 晋级"),
-        ] {
-            source_rows = source_rows.child(div().flex().flex_row().items_center().justify_between().gap(px(6.)).px(px(7.)).py(px(5.)).rounded(px(6.)).bg(rgb(t.surface2))
-                .child(div().flex().flex_col().gap(px(1.))
-                    .child(div().text_size(px(11.5)).font_weight(FontWeight::MEDIUM).text_color(rgb(t.text)).child(name))
-                    .child(div().text_size(px(9.5)).text_color(rgb(t.muted)).child(detail)))
-                .child(tag(t, "已接入", t.good)));
+        let mut source_pills = div().flex().flex_row().gap(px(5.)).flex_wrap().w_full();
+        for name in ["实时行情", "历史 K 线", "财务 F10", "资金流向", "龙虎榜", "7x24 快讯", "复盘情绪"] {
+            source_pills = source_pills.child(
+                div().flex().flex_row().items_center().gap(px(4.)).px(px(7.)).py(px(3.5)).rounded(px(6.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border_soft))
+                    .child(div().w(px(5.)).h(px(5.)).rounded(px(99.)).bg(rgb(t.good)).flex_none())
+                    .child(div().text_size(px(11.)).text_color(rgb(t.text)).whitespace_nowrap().child(name)),
+            );
         }
-        let recent_questions: Vec<String> = self.ai.messages.iter().filter(|m| m.role == "user").rev().take(5).map(|m| m.content.clone()).collect();
+        let recent_questions: Vec<String> = self.ai.messages.iter().filter(|m| m.role == "user").rev().take(3).map(|m| m.content.clone()).collect();
         let mut q_rows = div().flex().flex_col().gap(px(4.)).w_full();
         if recent_questions.is_empty() {
-            q_rows = q_rows.child(div().text_size(px(11.)).text_color(rgb(t.faint)).child("暂无提问；从左侧示例或输入框开始。"));
+            q_rows = q_rows.child(div().text_size(px(11.)).text_color(rgb(t.faint)).child("暂无提问，从左侧示例开始。"));
         }
         for (i, q) in recent_questions.iter().enumerate() {
             let text = q.clone();
             q_rows = q_rows.child(
-                div().id(eid(format!("ai-recent-{i}"))).flex().flex_col().gap(px(2.)).p(px(7.)).rounded(px(6.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border_soft))
+                div().id(eid(format!("ai-recent-{i}"))).flex().flex_row().items_center().gap(px(6.)).w_full().px(px(8.)).py(px(5.5)).rounded(px(6.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border_soft))
                     .cursor_pointer().hover(move |st| st.bg(rgb(t.surface3)))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         this.ai_input.update(cx, |inp, inp_cx| inp.set_text(text.clone(), inp_cx));
                         cx.notify();
                     }))
-                    .child(div().text_size(px(11.)).text_color(rgb(t.text)).child(q.chars().take(60).collect::<String>())),
+                    .child(icon(t, Icon::Search, 12.0, t.faint))
+                    .child(div().flex_1().min_w(px(0.)).text_size(px(11.)).text_color(rgb(t.text)).whitespace_nowrap().overflow_hidden().child(q.chars().take(34).collect::<String>())),
             );
         }
         let msg_count = self.ai.messages.len();
         let char_count: usize = self.ai.messages.iter().map(|m| m.content.chars().count()).sum();
-        let info_card = card(t).w(px(270.)).flex_none()
-            .child(section_header(t, "投研上下文", None).child(tag(t, &llm.model, if llm.is_ready() { t.accent } else { t.warn })))
-            .child(div().flex().flex_col().gap(px(6.)).w_full()
-                .child(div().text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.muted)).child("可引用数据"))
-                .child(source_rows)
-                .child(divider(t))
-                .child(div().text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.muted)).child("最近提问"))
-                .child(q_rows)
-                .child(divider(t))
-                .child(div().text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.muted)).child("模型用量"))
-                .child(div().flex().flex_row().gap(px(2.)).w_full()
-                    .child(metric(t, "消息", format!("{}", msg_count), None, None))
-                    .child(metric(t, "字符", format!("{}", char_count), None, None))
-                    .child(metric(t, "状态", if self.ai.sending { "生成中".to_string() } else if llm.is_ready() { "就绪".to_string() } else { "未配置".to_string() }, None, Some(if llm.is_ready() { t.good } else { t.warn }))))
-                .child(div().text_size(px(10.)).text_color(rgb(t.faint)).child("仅统计当前本地对话的字符数，不估算或虚构 token 账单。"))
-                .child(btn(t, "ai-info-settings", "打开模型设置", false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+        let info_card = card(t)
+            .child(section_header(t, "投研上下文", None).child(div().flex().flex_row().items_center().gap(px(5.))
+                .child(tag(t, &llm.model, if llm.is_ready() { t.accent } else { t.warn }))
+                .child(chip_btn(t, "ai-info-settings", "模型设置", false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                     this.settings_state.tab = 4;
                     this.navigate(Page::Settings, cx);
-                }))));
-        root.child(div().flex().flex_row().flex_wrap().gap(px(14.)).items_start().w_full().child(chat_card).child(nl_card).child(info_card))
+                })))))
+            .child(div().flex().flex_col().gap(px(8.)).w_full()
+                .child(div().flex().flex_col().gap(px(5.)).w_full()
+                    .child(div().flex().flex_row().items_center().gap(px(5.)).child(icon(t, Icon::Database, 12.0, t.muted)).child(div().text_size(px(11.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.muted)).child("可引用数据")))
+                    .child(source_pills))
+                .child(divider(t))
+                .child(div().flex().flex_col().gap(px(5.)).w_full()
+                    .child(div().flex().flex_row().items_center().gap(px(5.)).child(icon(t, Icon::Clock, 12.0, t.muted)).child(div().text_size(px(11.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.muted)).child("最近提问")))
+                    .child(q_rows))
+                .child(divider(t))
+                .child(div().flex().flex_row().items_end().gap(px(2.)).w_full()
+                    .child(metric(t, "消息", format!("{}", msg_count), None, None))
+                    .child(metric(t, "字符", format!("{}", char_count), None, None))
+                    .child(metric(t, "状态", if self.ai.sending { "生成中".to_string() } else if llm.is_ready() { "就绪".to_string() } else { "未配置".to_string() }, None, Some(if llm.is_ready() { t.good } else { t.warn })))));
+
+        let right_col = div().flex().flex_col().gap(px(14.)).w(px(448.)).flex_none().child(nl_card).child(info_card);
+        root.child(div().flex().flex_row().flex_wrap().gap(px(14.)).items_start().w_full().child(chat_card).child(right_col))
     }
 }

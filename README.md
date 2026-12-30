@@ -184,7 +184,9 @@ cargo test -p atw-core
 cargo build --release -p atw
 ```
 
-Test fixtures are compiled only under `#[cfg(test)]`. Current test suite: **45 tests** covering indicators, signals, strategies, backtesting, RL, factors, agents, research, portfolio, storage, provider parsers and SQLite history operations.
+Test fixtures are compiled only under `#[cfg(test)]`. Current test suite: **47 tests** covering indicators, signals, strategies, backtesting, RL, factors, agents, research, portfolio, storage, provider parsers and SQLite history operations.
+
+UI regression is repeatable on Windows: `powershell -ExecutionPolicy Bypass -File scripts/ui_audit.ps1` launches `atw`, captures all 12 pages by keyboard shortcut, writes a contact sheet and `ui-audit.md` density report to `%TEMP%\atw-ui-audit`, and stops the app. Pass `-Exe <path>` or `-LeaveOpen` when iterating locally.
 
 
 ## FAQ

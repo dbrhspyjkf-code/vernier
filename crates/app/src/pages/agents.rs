@@ -85,16 +85,15 @@ fn agent_metrics(t: crate::theme::Theme, a: Option<&atw_core::domain::AgentAnaly
 }
 
 fn agent_side_panel(t: crate::theme::Theme, a: Option<&atw_core::domain::AgentAnalysis>, elapsed_ms: Option<u64>) -> Div {
-    let mut panel = div().flex().flex_col().gap(px(8.)).w(px(300.)).flex_none()
-        .child(card(t)
-            .child(section_header(t, "协作面板", None).child(tag(t, if a.is_some() { "已完成" } else { "待运行" }, if a.is_some() { t.good } else { t.muted })))
-            .child(agent_metrics(t, a, elapsed_ms)));
+    let metrics_card = card(t).w(px(300.)).flex_none()
+        .child(section_header(t, "协作面板", None).child(tag(t, if a.is_some() { "已完成" } else { "待运行" }, if a.is_some() { t.good } else { t.muted })))
+        .child(agent_metrics(t, a, elapsed_ms));
     let default_roles = [("技术面分析师", "均线 / 量价 / 指标"), ("基本面分析师", "估值 / 盈利 / 成长"), ("资金流分析师", "主力净流 / 换手"), ("情绪面分析师", "涨停 / 炸板 / 晋级"), ("新闻事件分析师", "公告 / 研报 / 快讯"), ("政策监管分析师", "行业政策 / 风险"), ("风控经理", "仓位 / 止损 / 回撤")];
-    let mut roles = div().flex().flex_col().gap(px(5.)).w_full();
+    let mut roles = div().flex().flex_row().gap(px(6.)).flex_wrap().w_full();
     if let Some(a) = a {
         for ar in &a.analysts {
             let q = quality_score(&ar.quality);
-            roles = roles.child(div().flex().flex_col().gap(px(3.)).w_full().p(px(7.)).rounded(px(6.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border_soft))
+            roles = roles.child(div().flex().flex_col().gap(px(3.)).w(px(186.)).p(px(7.)).rounded(px(6.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border_soft))
                 .child(div().flex().flex_row().items_center().justify_between().gap(px(6.))
                     .child(div().text_size(px(11.5)).font_weight(FontWeight::MEDIUM).text_color(rgb(t.text)).child(ar.title.clone()))
                     .child(tag(t, ar.stance.label(), match ar.stance { atw_core::domain::Stance::Bullish => t.up, atw_core::domain::Stance::Bearish => t.down, _ => t.muted })))
@@ -104,15 +103,16 @@ fn agent_side_panel(t: crate::theme::Theme, a: Option<&atw_core::domain::AgentAn
         }
     } else {
         for (name, detail) in default_roles {
-            roles = roles.child(div().flex().flex_col().gap(px(3.)).w_full().p(px(7.)).rounded(px(6.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border_soft))
+            roles = roles.child(div().flex().flex_col().gap(px(3.)).w(px(186.)).p(px(8.)).rounded(px(7.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border_soft))
                 .child(div().flex().flex_row().items_center().justify_between().gap(px(6.))
-                    .child(div().text_size(px(11.5)).font_weight(FontWeight::MEDIUM).text_color(rgb(t.text)).child(name))
-                    .child(tag(t, "待运行", t.muted)))
-                .child(div().text_size(px(9.5)).text_color(rgb(t.muted)).child(detail))
-                .child(div().h(px(4.)).w_full().rounded(px(99.)).bg(rgb(t.surface3))));
+                    .child(div().text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(name))
+                    .child(div().w(px(5.)).h(px(5.)).rounded(px(99.)).bg(rgb(t.faint))))
+                .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child(detail)));
         }
     }
-    panel = panel.child(card(t).child(section_header(t, "智能体分工", None).child(tag(t, if a.is_some() { format!("{} 位", a.map(|x| x.analysts.len()).unwrap_or(0)) } else { "7 位".into() }, t.accent))).child(roles));
+    let roles_card = card(t).flex_1().min_w(px(400.))
+        .child(section_header(t, "智能体分工", None).child(tag(t, if a.is_some() { format!("{} 位", a.map(|x| x.analysts.len()).unwrap_or(0)) } else { "7 位".into() }, t.accent)))
+        .child(roles);
 
     let mut vote = div().flex().flex_row().items_center().gap(px(6.)).w_full();
     if let Some(a) = a {
@@ -125,9 +125,11 @@ fn agent_side_panel(t: crate::theme::Theme, a: Option<&atw_core::domain::AgentAn
                 .when(bear > 0, |d| d.child(div().h_full().w(gpui::relative(bear as f32 / total)).bg(rgb(t.down)))))
             .child(tag(t, format!("多 {} / 空 {} / 中 {}", bull, bear, neutral), t.accent));
     } else {
-        vote = vote.child(empty_state(t, "运行后显示多空投票分布"));
+        vote = vote.child(div().flex().flex_row().items_center().gap(px(6.)).py(px(6.)).w_full()
+            .child(icon(t, Icon::Info, 14.0, t.faint))
+            .child(div().text_size(px(11.)).text_color(rgb(t.muted)).child("运行后显示多空投票分布")));
     }
-    panel = panel.child(card(t).child(section_header(t, "投票分布", None).child(tag(t, "7 位分析师", t.muted))).child(vote));
+    let vote_card = card(t).child(section_header(t, "投票分布", None).child(tag(t, "7 位分析师", t.muted))).child(vote);
 
     let mut cross = div().flex().flex_col().gap(px(4.)).w_full();
     if let Some(a) = a {
@@ -143,9 +145,15 @@ fn agent_side_panel(t: crate::theme::Theme, a: Option<&atw_core::domain::AgentAn
             }
         }
     } else {
-        cross = cross.child(empty_state(t, "运行后记录多空辩论与三方风控发言"));
+        cross = cross.child(div().flex().flex_row().items_center().gap(px(6.)).py(px(6.)).w_full()
+            .child(icon(t, Icon::Info, 14.0, t.faint))
+            .child(div().text_size(px(11.)).text_color(rgb(t.muted)).child("运行后记录多空辩论与三方风控发言")));
     }
-    panel.child(card(t).child(section_header(t, "交叉质询记录", None).child(tag(t, "阶段 2–5", t.muted))).child(cross))
+    let cross_card = card(t).child(section_header(t, "交叉质询记录", None).child(tag(t, "阶段 2–5", t.muted))).child(cross);
+    div().flex().flex_row().flex_wrap().gap(px(14.)).items_start().w_full()
+        .child(metrics_card)
+        .child(roles_card)
+        .child(div().flex().flex_col().gap(px(14.)).w(px(330.)).flex_none().child(vote_card).child(cross_card))
 }
 
 impl AtwApp {
@@ -188,25 +196,37 @@ impl AtwApp {
                     .child(workflow_strip(t, true)),
             );
         } else if self.agents.analysis.is_none() {
-            let onboard = card(t).flex_1().min_w(px(440.)).child(
-                div().flex().flex_col().items_center().gap(px(10.)).py(px(24.)).w_full()
-                    .child(
-                        div().flex().items_center().justify_center().w(px(42.)).h(px(42.)).rounded(px(12.))
-                            .bg(linear_gradient(135., linear_color_stop(rgb(t.accent), 0.), linear_color_stop(rgb(t.accent2), 1.)))
-                            .text_color(rgb(0xFFFFFF)).text_size(px(19.)).child("❖"),
-                    )
-                    .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child("多智能体投研流程"))
-                    .child(workflow_strip(t, false))
-                    .child(div().text_size(px(11.5)).text_color(rgb(t.muted)).child("输入股票代码运行，或直接一键分析示例标的；结果会自动保存到历史分析。"))
-                    .child(div().flex().flex_row().gap(px(6.))
-                        .child(btn(t, "ag-example", "一键分析示例：600519 贵州茅台", true, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                            this.agents_input.update(cx, |i, cx| i.set_text("600519", cx));
-                            this.run_agents(cx);
-                        })))),
-            );
-            root = root.child(div().flex().flex_row().flex_wrap().gap(px(14.)).items_start().w_full()
-                .child(onboard)
-                .child(agent_side_panel(t, None, self.agents.elapsed_ms)));
+            let onboard = card(t).w_full()
+                .child(section_header(t, "投研协作流程", None).child(div().flex().flex_row().items_center().gap(px(5.))
+                    .child(tag(t, "7 位分析师", t.accent))
+                    .child(tag(t, "6 个阶段", t.muted))
+                    .child(tag(t, if llm_ready { "DeepSeek 可用" } else { "规则引擎" }, if llm_ready { t.good } else { t.muted }))))
+                .child(
+                    div().flex().flex_col().items_center().gap(px(8.)).py(px(8.)).w_full()
+                        .child(
+                            div().flex().items_center().justify_center().w(px(42.)).h(px(42.)).rounded(px(12.))
+                                .bg(linear_gradient(135., linear_color_stop(rgb(t.accent), 0.), linear_color_stop(rgb(t.accent2), 1.)))
+                                .text_color(rgb(0xFFFFFF)).child(icon(t, Icon::Users, 20.0, 0xFFFFFF)),
+                        )
+                        .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child("选择一只标的，启动多智能体协作研判"))
+                        .child(workflow_strip(t, false))
+                        .child(div().text_size(px(11.5)).text_color(rgb(t.muted)).child("结果自动保存到历史分析；配置 DeepSeek 后可启用大模型推理。"))
+                        .child(div().flex().flex_row().items_center().justify_center().gap(px(6.)).flex_wrap()
+                            .child(btn(t, "ag-example-600519", "分析 600519 贵州茅台", true, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.agents_input.update(cx, |i, cx| i.set_text("600519", cx));
+                                this.run_agents(cx);
+                            })))
+                            .child(btn(t, "ag-example-300750", "分析 300750 宁德时代", false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.agents_input.update(cx, |i, cx| i.set_text("300750", cx));
+                                this.run_agents(cx);
+                            })))
+                            .child(btn(t, "ag-example-002594", "分析 002594 比亚迪", false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.agents_input.update(cx, |i, cx| i.set_text("002594", cx));
+                                this.run_agents(cx);
+                            })))),
+                );
+            root = root.child(onboard);
+            root = root.child(agent_side_panel(t, None, self.agents.elapsed_ms));
         }
         if !llm_ready && !self.agents.running {
             root = root.child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child("提示：当前未配置 DeepSeek API Key，多智能体与深度研究会使用规则引擎完成分析。"));

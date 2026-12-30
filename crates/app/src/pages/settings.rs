@@ -8,11 +8,11 @@ use gpui::{div, px, rgb, ClickEvent, Context, Div, FontWeight, IntoElement, Shar
 use atw_core::signal::Sensitivity;
 
 fn seg_row(t: crate::theme::Theme, label: &str, desc: impl Into<String>, control: impl IntoElement) -> Stateful<Div> {
-    div().id(SharedString::from(format!("set-row-{label}"))).flex().flex_row().items_center().justify_between().gap(px(10.)).w_full().px(px(10.)).py(px(8.))
-        .rounded(px(7.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border_soft))
+    div().id(SharedString::from(format!("set-row-{label}"))).flex().flex_row().items_center().justify_between().gap(px(12.)).w_full().px(px(12.)).py(px(9.))
+        .rounded(px(8.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border_soft))
         .child(div().flex().flex_col().gap(px(2.)).flex_1().min_w(px(0.))
-            .child(div().text_size(px(12.)).font_weight(FontWeight::MEDIUM).text_color(rgb(t.text)).child(label.to_string()))
-            .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child(desc.into())))
+            .child(div().text_size(px(12.5)).font_weight(FontWeight::MEDIUM).text_color(rgb(t.text)).child(label.to_string()))
+            .child(div().text_size(px(11.)).line_height(px(16.)).text_color(rgb(t.muted)).child(desc.into())))
         .child(control)
 }
 
@@ -62,6 +62,7 @@ impl AtwApp {
                     .h(px(32.))
                     .px(px(10.))
                     .rounded(px(6.))
+                    .relative()
                     .cursor_pointer()
                     .bg(rgb(if active { t.accent_soft } else { t.surface }))
                     .hover(move |s| s.bg(rgb(if active { t.accent_soft } else { t.surface2 })))
@@ -69,6 +70,7 @@ impl AtwApp {
                         this.settings_state.tab = id;
                         cx.notify();
                     }))
+                    .when(active, |d| d.child(div().absolute().left(px(0.)).top(px(7.)).w(px(3.)).h(px(18.)).rounded(px(99.)).bg(rgb(t.accent))))
                     .child(icon(t, ic, 15.0, if active { t.accent_text } else { t.muted }))
                     .child(div().text_size(px(12.5)).font_weight(if active { FontWeight::SEMIBOLD } else { FontWeight::NORMAL }).text_color(rgb(if active { t.accent_text } else { t.muted })).child(label)),
             );
@@ -77,9 +79,13 @@ impl AtwApp {
             .bg(rgb(t.surface2)).border_1().border_color(rgb(t.border))
             .child(icon(t, Icon::Search, 14.0, t.muted))
             .child(div().flex_1().min_w(px(0.)).child(self.settings_search_input.clone()));
-        let nav_card = div().flex().flex_col().gap(px(6.)).w(px(168.)).flex_none().p(px(8.)).rounded(px(8.)).bg(rgb(t.surface)).border_1().border_color(rgb(t.border))
+        let nav_card = div().flex().flex_col().gap(px(6.)).w(px(176.)).flex_none().p(px(8.)).rounded(px(10.)).bg(rgb(t.surface)).border_1().border_color(rgb(t.border))
             .child(search_box)
-            .child(nav);
+            .child(nav)
+            .child(divider(t))
+            .child(div().flex().flex_row().items_center().gap(px(5.)).px(px(4.)).pb(px(2.))
+                .child(div().w(px(5.)).h(px(5.)).rounded(px(99.)).bg(rgb(t.good)))
+                .child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child("改动自动保存到本地")));
 
         let search_items: &[(&str, &str, usize)] = &[
             ("通用", "自动刷新间隔", 0),
@@ -160,7 +166,6 @@ impl AtwApp {
 
         match tab {
             0 => {
-                let drag = div().flex().flex_row().items_center().gap(px(8.)).flex_wrap();
                 let mut seg = seg_group(t);
                 seg = seg
                     .child(seg_btn(t, "set-sens-sensitive", "敏感 5路", self.sensitivity == Sensitivity::Sensitive).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.set_sensitivity(Sensitivity::Sensitive, cx))))
@@ -186,8 +191,33 @@ impl AtwApp {
                         .child(seg_row(t, "时区与时间格式", "交易日历、行情时间与报告时间均按本机时区显示，时钟使用 24 小时制。", tag(t, "本地时区 · 24h", t.muted)))
                         .child(seg_row(t, "交易单位", "回测与交易流水按 A 股规则计算：主板 / 创业板 / 北交所 100 股一手，科创板 200 股起。", tag(t, "100 股/手 · 科创板 200", t.muted)))
                         .child(seg_row(t, "后台刷新范围", "自动刷新时更新当前页面数据源与自选股信号，不阻塞前台交互。", tag(t, "前台优先", t.good))));
+                let statuses = if self.source_statuses.is_empty() { self.svc.data_status() } else { self.source_statuses.clone() };
+                let ok_src = statuses.iter().any(|s| s.ok);
+                let latency = statuses.iter().filter(|s| s.ok).map(|s| s.latency_ms).min().unwrap_or(0);
+                let hist = self.history_status.clone();
+                let api_port = self.api_info.as_ref().map(|i| i.port).unwrap_or(self.settings.api_port);
+                let theme_now = match self.settings.theme.as_str() { "system" => "跟随系统", "dark" => "深色", _ => "浅色" };
+                let summary_row = div().flex().flex_row().gap(px(10.)).flex_wrap().w_full()
+                    .child(card(t).flex_1().min_w(px(230.))
+                        .child(section_header(t, "运行状态", None))
+                        .child(kv(t, "行情数据源", if ok_src { if latency > 0 { format!("正常 · {}ms", latency) } else { "正常".into() } } else if statuses.is_empty() { "待检测".into() } else { "异常".into() }, Some(if ok_src { t.good } else { t.warn })))
+                        .child(kv(t, "本地 API", format!("127.0.0.1:{} · {}", api_port, if self.service_started { "运行中" } else { "未启动" }), Some(if self.service_started { t.good } else { t.muted })))
+                        .child(kv(t, "历史行情库", format!("{} 只 · 最新 {}", hist.stock_count, if hist.latest.is_empty() { "--" } else { &hist.latest }), None))
+                        .child(kv(t, "当前主题", theme_now.to_string(), None)))
+                    .child(card(t).flex_1().min_w(px(230.))
+                        .child(section_header(t, "当前配置", None))
+                        .child(kv(t, "DeepSeek", if self.settings.llm_with_proxy().is_ready() { format!("{} · 已配置", self.settings.llm.model) } else { "未配置".into() }, Some(if self.settings.llm_with_proxy().is_ready() { t.good } else { t.warn })))
+                        .child(kv(t, "通知提醒", if self.settings.notifications_enabled { "已开启".into() } else { "已关闭".into() }, Some(if self.settings.notifications_enabled { t.good } else { t.muted })))
+                        .child(kv(t, "自动刷新", if self.settings.refresh_secs == 0 { "手动刷新".into() } else { format!("每 {} 秒", self.settings.refresh_secs) }, None))
+                        .child(kv(t, "模拟盘初始资金", format!("{:.0} 元", self.settings.initial_cash), None)))
+                    .child(card(t).flex_1().min_w(px(230.))
+                        .child(section_header(t, "内容统计", None))
+                        .child(kv(t, "自选股", format!("{} 只", self.settings.watchlist.len()), None))
+                        .child(kv(t, "预警规则", format!("{} 条", self.signal.rules.len()), None))
+                        .child(kv(t, "交易流水", format!("{} 笔", self.portfolio.ledger.trades.len()), None))
+                        .child(kv(t, "历史分析", format!("{} 份 · AI {} 条", self.agents.history.len(), self.ai.messages.len()), None)));
                 content = content.child(div().flex().flex_col().gap(px(10.)).w_full().child(general_card));
-                content = content.child(div().flex().flex_row().gap(px(8.)).child(drag));
+                content = content.child(summary_row);
             }
             1 => {
                 let dark = self.effective_dark();

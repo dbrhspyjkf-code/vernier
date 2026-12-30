@@ -54,8 +54,8 @@ pub fn section_header(t: Theme, title: &str, sub: Option<&str>) -> Div {
                 .flex_row()
                 .items_baseline()
                 .gap(px(9.))
-                .child(div().text_size(px(14.5)).font_weight(FontWeight::BOLD).text_color(rgb(t.text)).child(title.to_string()))
-                .when_some(sub, |d, s| d.child(div().text_size(px(11.5)).text_color(rgb(t.faint)).child(s.to_string()))),
+                .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).text_color(rgb(t.text)).child(title.to_string()))
+                .when_some(sub, |d, s| d.child(div().text_size(px(12.)).text_color(rgb(t.faint)).child(s.to_string()))),
         )
 }
 
@@ -74,8 +74,8 @@ pub fn page_title(t: Theme, title: &str, sub: &str, right: Option<Div>) -> Div {
                 .flex_row()
                 .items_baseline()
                 .gap(px(12.))
-                .child(div().text_size(px(20.)).font_weight(FontWeight::BOLD).text_color(rgb(t.text)).child(title.to_string()))
-                .when(!sub.is_empty(), |d| d.child(div().text_size(px(12.5)).text_color(rgb(t.muted)).child(sub.to_string()))),
+        .child(div().text_size(px(21.)).font_weight(FontWeight::BOLD).text_color(rgb(t.text)).child(title.to_string()))
+        .when(!sub.is_empty(), |d| d.child(div().text_size(px(12.5)).text_color(rgb(t.muted)).child(sub.to_string()))),
         )
         .when_some(right, |d, r| d.child(r))
 }
@@ -241,10 +241,10 @@ pub fn tag(t: Theme, text: impl AsRef<str>, color: u32) -> impl IntoElement {
     let mut border = rgb(color);
     border.a = if t.is_dark() { 0.36 } else { 0.24 };
     Tag::custom(bg.into(), rgb(color).into(), border.into())
-        .px(px(6.5))
-        .py(px(2.))
+        .px(px(7.))
+        .py(px(2.5))
         .rounded(px(6.))
-        .text_size(px(10.5))
+        .text_size(px(11.))
         .font_weight(FontWeight::MEDIUM)
         .whitespace_nowrap()
         .child(text.as_ref().to_string())
@@ -255,16 +255,16 @@ pub fn stat(t: Theme, label: &str, value: impl Into<String>, sub: Option<String>
         .flex()
         .flex_col()
         .gap(px(2.))
-        .p(px(10.))
+        .p(px(11.))
         .flex_1()
-        .min_w(px(112.))
+        .min_w(px(116.))
         .rounded(px(10.))
         .bg(rgb(t.surface2))
         .border_1()
         .border_color(rgb(t.border_soft))
-        .child(div().text_size(px(11.)).text_color(rgb(t.muted)).child(label.to_string()))
-        .child(div().text_size(px(18.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(color.unwrap_or(t.text))).child(value.into()))
-        .when_some(sub, |d, s| d.child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child(s)))
+        .child(div().text_size(px(11.5)).text_color(rgb(t.muted)).child(label.to_string()))
+        .child(div().text_size(px(19.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(color.unwrap_or(t.text))).child(value.into()))
+        .when_some(sub, |d, s| d.child(div().text_size(px(11.)).text_color(rgb(t.muted)).child(s)))
 }
 
 /// 扁平指标：放在卡片内，无嵌套卡片边框。
@@ -277,9 +277,9 @@ pub fn metric(t: Theme, label: &str, value: impl Into<String>, sub: Option<Strin
         .min_w(px(96.))
         .px(px(10.))
         .py(px(4.))
-        .child(div().text_size(px(11.)).text_color(rgb(t.muted)).child(label.to_string()))
-        .child(div().text_size(px(19.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(color.unwrap_or(t.text))).child(value.into()))
-        .when_some(sub, |d, s| d.child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child(s)))
+        .child(div().text_size(px(11.5)).text_color(rgb(t.muted)).child(label.to_string()))
+        .child(div().text_size(px(20.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(color.unwrap_or(t.text))).child(value.into()))
+        .when_some(sub, |d, s| d.child(div().text_size(px(11.)).text_color(rgb(t.muted)).child(s)))
 }
 
 pub fn kv(t: Theme, k: &str, v: String, color: Option<u32>) -> Div {
@@ -349,12 +349,12 @@ pub fn table_header(t: Theme, cols: &[(&str, f32, bool)]) -> Div {
         .flex_row()
         .items_center()
         .w_full()
-        .px(px(10.))
-        .py(px(6.))
+        .px(px(11.))
+        .py(px(7.))
         .rounded(px(7.))
         .bg(rgb(t.surface2));
     for (name, width, flex) in cols {
-        let mut c = div().text_size(px(10.5)).text_color(rgb(t.muted)).font_weight(FontWeight::SEMIBOLD).whitespace_nowrap().child(name.to_string());
+        let mut c = div().text_size(px(11.)).text_color(rgb(t.muted)).font_weight(FontWeight::SEMIBOLD).whitespace_nowrap().child(name.to_string());
         c = if *flex { c.flex_1() } else { c.w(px(*width)).flex_none() };
         row = row.child(c);
     }
@@ -367,13 +367,13 @@ fn cells_row(t: Theme, cells: &[Cell], zebra: bool) -> Div {
         .flex_row()
         .items_center()
         .w_full()
-        .px(px(10.))
-        .py(px(5.5))
+        .px(px(11.))
+        .py(px(6.))
         .rounded(px(6.))
         .when(zebra, |d| d.bg(rgb(t.row_alt)));
     for c in cells {
         let mut el = div()
-            .text_size(px(12.))
+            .text_size(px(12.5))
             .text_color(rgb(c.color.unwrap_or(t.text)))
             .when(c.bold, |d| d.font_weight(FontWeight::SEMIBOLD))
             .when(!c.flex, |d| d.whitespace_nowrap())
@@ -407,7 +407,7 @@ pub fn field(t: Theme, label: &str, input: gpui::Entity<crate::state::TextInput>
         .gap(px(4.))
         .flex_1()
         .min_w(px(140.))
-        .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child(label.to_string()))
+        .child(div().text_size(px(11.)).text_color(rgb(t.muted)).child(label.to_string()))
         .child(input)
 }
 
@@ -449,7 +449,7 @@ pub fn empty_state(t: Theme, msg: &str) -> Div {
                 .text_color(rgb(t.muted))
                 .child("◇"),
         )
-        .child(div().text_size(px(12.)).text_color(rgb(t.muted)).child(msg.to_string()))
+        .child(div().text_size(px(12.5)).text_color(rgb(t.muted)).child(msg.to_string()))
 }
 
 // ---------------------------------------------------------------------------
@@ -1327,6 +1327,8 @@ pub fn donut_chart(t: Theme, items: Vec<(String, f64, u32)>, size: f32) -> Div {
     let total: f64 = items.iter().map(|(_, v, _)| v.max(0.0)).sum::<f64>().max(1e-9);
     let data = items.clone();
     let track = t.surface3;
+    let center_pct = if items.len() == 1 { format!("{:.0}%", 100.0) } else { String::new() };
+    let center_name = if items.len() == 1 { items[0].0.clone() } else { String::new() };
     let legend = {
         let mut col = div().flex().flex_col().gap(px(4.)).flex_1().min_w(px(80.));
         for (name, v, c) in &items {
@@ -1343,7 +1345,7 @@ pub fn donut_chart(t: Theme, items: Vec<(String, f64, u32)>, size: f32) -> Div {
         .child(div().w(px(size)).h(px(size)).flex_none().child(
             canvas(
                 move |_, _, _| {},
-                move |bounds, _, window, _| {
+                move |bounds, _, window, cx| {
                     let w = f32::from(bounds.size.width);
                     let ox = f32::from(bounds.origin.x);
                     let oy = f32::from(bounds.origin.y);
@@ -1372,6 +1374,23 @@ pub fn donut_chart(t: Theme, items: Vec<(String, f64, u32)>, size: f32) -> Div {
                             if i == 0 { seg.move_to(p); } else { seg.line_to(p); }
                         }
                         if let Ok(path) = seg.build() { window.paint_path(path, rgb(*c)); }
+                    }
+                    if !center_pct.is_empty() {
+                        let mut draw = |text: &str, size_px: f32, color: u32, dy: f32| {
+                            let run = TextRun {
+                                len: text.len(),
+                                font: font("Manrope"),
+                                color: rgb(color).into(),
+                                background_color: None,
+                                underline: None,
+                                strikethrough: None,
+                            };
+                            let line = window.text_system().shape_line(SharedString::from(text.to_string()), px(size_px), &[run], None);
+                            let tw = f32::from(line.width());
+                            let _ = line.paint(point(px(cx0 - tw * 0.5), px(cy0 + dy)), px(size_px + 2.0), gpui::TextAlign::Left, None, window, cx);
+                        };
+                        draw(&center_pct, 18.0, t.text, -15.0);
+                        draw(&center_name, 10.5, t.muted, 7.0);
                     }
                 },
             )

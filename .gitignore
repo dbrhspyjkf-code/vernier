@@ -17,6 +17,10 @@ data/
 *.exe
 *.log
 
+# Python audit cache
+__pycache__/
+*.pyc
+
 # IDE / OS
 .vscode/
 .idea/

@@ -126,9 +126,9 @@ impl AtwApp {
         let factor_input = make_input(cx, "计算因子的股票代码", &stock_symbol, false);
         let strategy_input = make_input(cx, "回测策略 ID，如 vq01", "vq01", false);
         let trade_csv_input = make_input(cx, "同花顺导出成交记录 CSV 路径，例如 D:\\成交.xlsx.csv", "", false);
-        let screen_pe_max_input = make_input(cx, "PE 上限，如 30", "", false);
-        let screen_cap_min_input = make_input(cx, "市值下限（亿），如 100", "", false);
-        let screen_chg_min_input = make_input(cx, "涨幅下限（%），如 0", "", false);
+        let screen_pe_max_input = make_input(cx, "如 30", "", false);
+        let screen_cap_min_input = make_input(cx, "如 100", "", false);
+        let screen_chg_min_input = make_input(cx, "如 0", "", false);
         let settings_search_input = make_input(cx, "搜索设置", "", false);
 
         let chat = store.chat();
@@ -2592,13 +2592,17 @@ impl AtwApp {
         let mut search_wrap = div().relative().w_full().max_w(px(430.));
         search_wrap = search_wrap.child(search_box);
         if !self.search_suggest.is_empty() {
-            let mut list = div().flex().flex_col().gap(px(1.)).w_full().p(px(5.)).rounded(px(10.))
-                .bg(rgb(t.surface)).border_1().border_color(rgb(t.border));
+            let mut list = div().flex().flex_col().gap(px(2.)).w_full().p(px(6.)).rounded(px(11.))
+                .bg(rgb(t.surface)).border_1().border_color(rgb(t.border)).shadow(card_shadow(t))
+                .child(div().flex().flex_row().items_center().justify_between().px(px(6.)).pt(px(2.)).pb(px(4.))
+                    .child(div().text_size(px(10.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.faint)).child(format!("搜索候选 · {} 条", self.search_suggest.len())))
+                    .child(div().flex().flex_row().items_center().gap(px(4.)).child(kbd(t, "Enter")).child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child("打开首项"))));
             for (i, s) in self.search_suggest.iter().take(7).enumerate() {
                 let sym = s.symbol.clone();
                 let nm = s.name.clone();
                 let mut row = div().id(eid(format!("search-suggest-{i}")))
-                    .flex().flex_row().items_center().gap(px(8.)).w_full().px(px(8.)).py(px(6.)).rounded(px(6.))
+                    .flex().flex_row().items_center().gap(px(8.)).w_full().px(px(8.)).py(px(7.)).rounded(px(7.))
+                    .when(i == 0, |d| d.bg(rgb(t.surface2)))
                     .cursor_pointer().hover(move |st| st.bg(rgb(t.surface2)))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.pick_search_suggestion(sym.clone(), nm.clone(), cx)))
                     .child(tag(t, &s.symbol, t.accent))

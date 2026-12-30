@@ -184,7 +184,9 @@ cargo test -p atw-core
 cargo build --release -p atw
 ```
 
-测试夹具只在 `#[cfg(test)]` 下编译。当前测试套件共 **45 个测试**,覆盖指标、信号、策略、回测、强化学习、因子、智能体、研究、组合、存储、数据源解析与 SQLite 历史操作。
+测试夹具只在 `#[cfg(test)]` 下编译。当前测试套件共 **47 个测试**,覆盖指标、信号、策略、回测、强化学习、因子、智能体、研究、组合、存储、数据源解析与 SQLite 历史操作。
+
+界面回归可在 Windows 上重复执行:`powershell -ExecutionPolicy Bypass -File scripts/ui_audit.ps1` 会启动 `atw`,按快捷键逐页截图全部 12 个页面,在 `%TEMP%\atw-ui-audit` 生成拼版图和 `ui-audit.md` 密度报告后关闭应用。调试时可传 `-Exe <路径>` 或 `-LeaveOpen`。
 
 
 ## 常见问题

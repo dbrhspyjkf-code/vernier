@@ -223,7 +223,7 @@ impl AtwApp {
             let spark = data.watch_sparks.get(&q.symbol).cloned().unwrap_or_default();
             let row = div()
                 .id(eid(format!("watch-{}", q.symbol)))
-                .flex().flex_row().items_center().gap(px(4.)).w_full().px(px(4.)).py(px(5.)).rounded(px(6.))
+                .flex().flex_row().items_center().gap(px(4.)).w_full().px(px(4.)).py(px(6.5)).rounded(px(6.))
                 .when(i % 2 == 1, |d| d.bg(rgb(t.row_alt)))
                 .cursor_pointer().hover(move |s| s.bg(rgb(t.surface2)))
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.open_stock(sym.clone(), cx)))
@@ -239,6 +239,16 @@ impl AtwApp {
                 .child(div().w(px(52.)).flex_none().h(px(22.)).child(sparkline(t, spark, color, 22.)));
             watch_rows = watch_rows.child(row);
         }
+        let avg_chg = if quotes.is_empty() { 0.0 } else { quotes.iter().map(|q| q.change_pct).sum::<f64>() / quotes.len() as f64 };
+        let up_n = quotes.iter().filter(|q| q.change_pct > 0.0).count();
+        let down_n = quotes.iter().filter(|q| q.change_pct < 0.0).count();
+        let strongest = quotes.iter().max_by(|a, b| a.change_pct.partial_cmp(&b.change_pct).unwrap_or(std::cmp::Ordering::Equal));
+        let weak = quotes.iter().min_by(|a, b| a.change_pct.partial_cmp(&b.change_pct).unwrap_or(std::cmp::Ordering::Equal));
+        let watch_summary = div().flex().flex_row().gap(px(2.)).w_full().pt(px(2.))
+            .child(metric(t, "平均涨跌", format!("{:+.2}%", avg_chg), None, Some(t.change_color(avg_chg))))
+            .child(metric(t, "上涨 / 下跌", format!("{} / {}", up_n, down_n), Some(format!("平盘 {}", quotes.len().saturating_sub(up_n + down_n))), None))
+            .child(metric(t, "最强", strongest.map(|q| format!("{} {:+.2}%", q.name, q.change_pct)).unwrap_or_else(|| "--".into()), None, strongest.map(|q| t.change_color(q.change_pct))))
+            .child(metric(t, "最弱", weak.map(|q| format!("{} {:+.2}%", q.name, q.change_pct)).unwrap_or_else(|| "--".into()), None, weak.map(|q| t.change_color(q.change_pct))));
         let watch_card = card(t)
             .flex_1()
             .min_w(px(440.))
@@ -249,7 +259,8 @@ impl AtwApp {
                         .child(btn_icon(t, "watch-add", Icon::Plus, "添加", false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Stock, cx))))),
             )
             .child(head)
-            .child(watch_rows);
+            .child(watch_rows)
+            .when(!quotes.is_empty(), |d| d.child(divider(t)).child(watch_summary));
 
         let emo = &data.emotion;
         let (emo_color, emo_label) = score_color(t, emo.score);

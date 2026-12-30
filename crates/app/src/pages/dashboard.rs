@@ -15,9 +15,10 @@ fn quote_key(q: &Quote, col: usize) -> f64 {
     match col {
         1 => q.price,
         2 => q.change_pct,
-        3 => q.amount,
-        4 => q.turnover,
-        5 => q.pe,
+        3 => q.change,
+        4 => q.volume,
+        5 => q.turnover,
+        6 => q.pe,
         _ => 0.0,
     }
 }
@@ -49,14 +50,14 @@ fn index_card(t: Theme, q: &Quote, spark: Vec<f64>, _idx: usize, cx: &mut Contex
             div().flex().flex_row().items_center().justify_between().gap(px(4.))
                 .child(div().flex().flex_row().items_baseline().gap(px(6.)).min_w(px(0.))
                     .child(div().text_size(px(12.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.muted)).child(q.name.clone()))
-                    .child(div().font_family("Consolas").text_size(px(10.)).text_color(rgb(t.faint)).child(q.symbol.clone())))
-                .child(div().px(px(6.)).py(px(1.5)).rounded(px(5.)).bg(pill_bg).font_family("Consolas").text_size(px(10.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(color)).child(pct(q.change_pct))),
+                    .child(div().font_family("JetBrains Mono").text_size(px(10.)).text_color(rgb(t.faint)).child(q.symbol.clone())))
+                .child(div().px(px(6.)).py(px(1.5)).rounded(px(5.)).bg(pill_bg).font_family("JetBrains Mono").text_size(px(10.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(color)).child(pct(q.change_pct))),
         )
-        .child(div().font_family("Consolas").text_size(px(22.)).font_weight(FontWeight::BOLD).text_color(rgb(t.text)).child(format!("{:.2}", q.price)))
+        .child(div().font_family("JetBrains Mono").text_size(px(22.)).font_weight(FontWeight::BOLD).text_color(rgb(t.text)).child(format!("{:.2}", q.price)))
         .child(
             div().flex().flex_row().items_center().gap(px(8.)).w_full().pr(px(78.))
-                .child(div().font_family("Consolas").text_size(px(11.)).text_color(rgb(color)).child(format!("{:+.2}", q.change)))
-                .child(div().font_family("Consolas").text_size(px(11.)).text_color(rgb(color)).child(pct(q.change_pct)))
+                .child(div().font_family("JetBrains Mono").text_size(px(11.)).text_color(rgb(color)).child(format!("{:+.2}", q.change)))
+                .child(div().font_family("JetBrains Mono").text_size(px(11.)).text_color(rgb(color)).child(pct(q.change_pct)))
                 .child(div().text_size(px(10.)).text_color(rgb(t.faint)).whitespace_nowrap().child(format!("额 {}", money(q.amount)))),
         )
         .child(div().absolute().right(px(8.)).bottom(px(8.)).w(px(78.)).h(px(30.)).child(sparkline(t, spark, color, 30.)).opacity(0.85))
@@ -66,7 +67,7 @@ fn sentiment_row(t: Theme, label: &str, value: String, pct: f64, color: u32) -> 
     div().flex().flex_row().items_center().gap(px(10.)).w_full()
         .child(div().w(px(82.)).flex_none().text_size(px(11.5)).text_color(rgb(t.muted)).child(label.to_string()))
         .child(div().flex_1().min_w(px(30.)).child(progress(t, pct.clamp(0.0, 100.0), color)))
-        .child(div().w(px(78.)).flex_none().flex().justify_end().font_family("Consolas").text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(color)).child(value))
+        .child(div().w(px(78.)).flex_none().flex().justify_end().font_family("JetBrains Mono").text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(color)).child(value))
 }
 
 impl AtwApp {
@@ -86,7 +87,7 @@ impl AtwApp {
                             .child(div().flex().flex_row().items_center().gap(px(7.))
                                 .child(icon(t, Icon::Database, 14.0, t.accent))
                                 .child(div().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(format!("正在同步全市场历史日K  {}/{} 只", hist.done, total))))
-                            .child(div().font_family("Consolas").text_size(px(12.)).text_color(rgb(t.accent_text)).child(format!("{:.0}%", pct_val))),
+                            .child(div().font_family("JetBrains Mono").text_size(px(12.)).text_color(rgb(t.accent_text)).child(format!("{:.0}%", pct_val))),
                     )
                     .child(progress(t, pct_val, t.accent)),
             );
@@ -177,25 +178,26 @@ impl AtwApp {
         };
         let group_tabs = div().flex().flex_row().items_center().gap(px(4.)).flex_wrap()
             .child(group_chip(format!("全部 {}", total_w), 0, self.dash.watch_group == 0, cx))
-            .child(group_chip(format!("核心 {}", core_n), 1, self.dash.watch_group == 1, cx))
+            .child(group_chip(format!("核心持仓 {}", core_n), 1, self.dash.watch_group == 1, cx))
             .child(group_chip(format!("观察 {}", watch_n), 2, self.dash.watch_group == 2, cx))
             .child(group_chip(format!("短线 {}", short_n), 3, self.dash.watch_group == 3, cx));
 
-        let sort_cols: [(&str, f32, bool); 7] = [
+        let sort_cols: [(&str, f32, bool); 8] = [
             ("名称 / 代码", 0.0, true),
-            ("现价", 62.0, false),
-            ("涨跌幅", 66.0, false),
-            ("成交额", 72.0, false),
-            ("换手%", 48.0, false),
+            ("现价", 58.0, false),
+            ("涨跌幅", 62.0, false),
+            ("涨跌额", 56.0, false),
+            ("成交量", 70.0, false),
+            ("换手%", 46.0, false),
             ("市盈率", 46.0, false),
-            ("分时", 58.0, false),
+            ("分时", 52.0, false),
         ];
         let mut head = div().flex().flex_row().items_center().gap(px(4.)).w_full().px(px(4.)).py(px(6.)).rounded(px(6.)).bg(rgb(t.surface2));
         for (ci, (name, w, flex)) in sort_cols.iter().enumerate() {
             let active = self.dash.watch_sort.map(|(c, _)| c == ci).unwrap_or(false);
             let arrow = self.dash.watch_sort.map(|(c, asc)| if c == ci { if asc { " ▲" } else { " ▼" } } else { "" }).unwrap_or("");
             let label = format!("{}{}", name, arrow);
-            let clickable = !*flex && ci != 6;
+            let clickable = !*flex && ci != 7;
             let mut cell = div().id(eid(format!("watch-sort-{ci}"))).flex().items_center().justify_end().text_size(px(10.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(if active { t.accent_text } else { t.muted })).whitespace_nowrap().child(label);
             cell = if *flex { cell.flex_1().min_w(px(0.)).justify_start() } else { cell.w(px(*w)).flex_none() };
             if clickable {
@@ -227,20 +229,21 @@ impl AtwApp {
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.open_stock(sym.clone(), cx)))
                 .child(div().flex_1().min_w(px(0.)).flex().flex_row().items_baseline().gap(px(6.)).overflow_hidden()
                     .child(div().text_size(px(12.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).whitespace_nowrap().child(q.name.clone()))
-                    .child(div().font_family("Consolas").text_size(px(10.)).text_color(rgb(t.faint)).child(q.symbol.clone())))
-                .child(div().w(px(62.)).flex_none().flex().justify_end().font_family("Consolas").text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(color)).child(format!("{:.2}", q.price)))
-                .child(div().w(px(66.)).flex_none().flex().justify_end().child(tag(t, pct(q.change_pct), color)))
-                .child(div().w(px(72.)).flex_none().flex().justify_end().font_family("Consolas").text_size(px(11.5)).text_color(rgb(t.text)).child(money(q.amount)))
-                .child(div().w(px(48.)).flex_none().flex().justify_end().font_family("Consolas").text_size(px(11.)).text_color(rgb(t.muted)).child(format!("{:.2}", q.turnover)))
-                .child(div().w(px(46.)).flex_none().flex().justify_end().font_family("Consolas").text_size(px(11.)).text_color(rgb(t.muted)).child(if q.pe > 0.0 { format!("{:.1}", q.pe) } else { "--".into() }))
-                .child(div().w(px(58.)).flex_none().h(px(22.)).child(sparkline(t, spark, color, 22.)));
+                    .child(div().font_family("JetBrains Mono").text_size(px(10.)).text_color(rgb(t.faint)).child(q.symbol.clone())))
+                .child(div().w(px(58.)).flex_none().flex().justify_end().font_family("JetBrains Mono").text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(color)).child(format!("{:.2}", q.price)))
+                .child(div().w(px(62.)).flex_none().flex().justify_end().child(tag(t, pct(q.change_pct), color)))
+                .child(div().w(px(56.)).flex_none().flex().justify_end().font_family("JetBrains Mono").text_size(px(11.5)).text_color(rgb(color)).child(format!("{:+.2}", q.change)))
+                .child(div().w(px(70.)).flex_none().flex().justify_end().font_family("JetBrains Mono").text_size(px(11.)).text_color(rgb(t.muted)).child(money(q.volume)))
+                .child(div().w(px(46.)).flex_none().flex().justify_end().font_family("JetBrains Mono").text_size(px(11.)).text_color(rgb(t.muted)).child(format!("{:.2}", q.turnover)))
+                .child(div().w(px(46.)).flex_none().flex().justify_end().font_family("JetBrains Mono").text_size(px(11.)).text_color(rgb(t.muted)).child(if q.pe > 0.0 { format!("{:.1}", q.pe) } else { "--".into() }))
+                .child(div().w(px(52.)).flex_none().h(px(22.)).child(sparkline(t, spark, color, 22.)));
             watch_rows = watch_rows.child(row);
         }
         let watch_card = card(t)
             .flex_1()
             .min_w(px(440.))
             .child(
-                section_header(t, "自选股", Some(&format!("{} 只 · 点击进入个股", total_w)))
+                section_header(t, "自选股", Some(&format!("{} · {} 只 · 点击进入个股", match self.dash.watch_group { 1 => "核心持仓", 2 => "观察", 3 => "短线", _ => "全部" }, quotes.len())))
                     .child(div().flex().flex_row().items_center().gap(px(4.)).flex_wrap().justify_end()
                         .child(group_tabs)
                         .child(btn_icon(t, "watch-add", Icon::Plus, "添加", false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Stock, cx))))),
@@ -292,7 +295,7 @@ impl AtwApp {
             let mut col = div().flex().flex_col().gap(px(3.)).flex_1().min_w(px(0.)).p(px(8.)).rounded(px(8.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border_soft));
             col = col.child(div().flex().flex_row().items_center().justify_between().w_full()
                 .child(div().text_size(px(11.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.muted)).child(label.to_string()))
-                .child(div().font_family("Consolas").text_size(px(10.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(if list.is_empty() { t.faint } else { t.up })).child(format!("{}", list.len()))));
+                .child(div().font_family("JetBrains Mono").text_size(px(10.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(if list.is_empty() { t.faint } else { t.up })).child(format!("{}", list.len()))));
             if list.is_empty() {
                 col = col.child(div().text_size(px(10.)).text_color(rgb(t.faint)).child("—"));
             }
@@ -304,7 +307,7 @@ impl AtwApp {
                         .hover(move |st| st.bg(rgb(t.surface3)))
                         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.open_stock(sym.clone(), cx)))
                         .child(div().text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).whitespace_nowrap().overflow_hidden().child(s.name.clone()))
-                        .child(div().font_family("Consolas").text_size(px(9.5)).text_color(rgb(t.faint)).whitespace_nowrap().overflow_hidden().child(format!("{} · 封{}", s.symbol, money(s.seal_amount)))),
+                        .child(div().font_family("JetBrains Mono").text_size(px(9.5)).text_color(rgb(t.faint)).whitespace_nowrap().overflow_hidden().child(format!("{} · 封{}", s.symbol, money(s.seal_amount)))),
                 );
             }
             col
@@ -332,7 +335,7 @@ impl AtwApp {
                 div().flex().flex_col().gap(px(3.)).w_full()
                     .child(div().flex().flex_row().items_center().justify_between().gap(px(6.))
                         .child(div().text_size(px(12.)).text_color(rgb(t.text)).whitespace_nowrap().child(name.clone()))
-                        .child(div().font_family("Consolas").text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(color)).child(pct(*pct_v))))
+                        .child(div().font_family("JetBrains Mono").text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(color)).child(pct(*pct_v))))
                     .child(progress(t, ((pct_v.abs() / 5.0) * 100.0).clamp(4.0, 100.0), color)),
             );
         }
@@ -350,7 +353,7 @@ impl AtwApp {
                 div().id(eid(format!("dash-news-{ni}"))).flex().flex_row().items_start().gap(px(8.)).w_full().py(px(5.)).px(px(4.)).rounded(px(6.)).cursor_pointer()
                     .hover(move |s| s.bg(rgb(t.surface2)))
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::News, cx)))
-                    .child(div().w(px(34.)).flex_none().font_family("Consolas").text_size(px(10.5)).text_color(rgb(t.accent_text)).child(time))
+                    .child(div().w(px(34.)).flex_none().font_family("JetBrains Mono").text_size(px(10.5)).text_color(rgb(t.accent_text)).child(time))
                     .child(div().flex_1().min_w(px(0.)).text_size(px(11.5)).line_height(px(17.)).text_color(rgb(t.text)).child(n.title.chars().take(46).collect::<String>())),
             );
         }

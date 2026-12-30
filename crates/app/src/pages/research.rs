@@ -26,7 +26,7 @@ impl AtwApp {
                 list = list.child(
                     div().flex().flex_row().items_center().gap(px(8.)).w_full()
                         .child(div().w(px(7.)).h(px(7.)).rounded(px(99.)).bg(rgb(if i == 0 { t.accent } else { t.border })).with_animation(("rs-step", i), Animation::new(Duration::from_millis(950)).repeat().with_easing(|x| if x < 0.5 { x * 2.0 } else { (1.0 - x) * 2.0 }), |el, d| el.opacity(0.4 + 0.6 * d)))
-                        .child(div().font_family("Consolas").text_size(px(10.5)).text_color(rgb(t.faint)).child(format!("0{}", i + 1)))
+                        .child(div().font_family("JetBrains Mono").text_size(px(10.5)).text_color(rgb(t.faint)).child(format!("0{}", i + 1)))
                         .child(div().text_size(px(12.)).font_weight(FontWeight::MEDIUM).text_color(rgb(t.text)).child(*name))
                         .child(div().flex_1().h(px(6.)).child(skeleton(t, if i == 0 { 0.35 } else { 0.18 }, 6.0))),
                 );

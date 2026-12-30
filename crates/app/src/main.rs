@@ -11,6 +11,7 @@ mod widgets;
 
 use gpui::{div, prelude::*, px, rgb, size, App, Application, Bounds, Context, KeyBinding, Render, TitlebarOptions, Window, WindowBounds, WindowOptions};
 use state::AtwApp;
+use std::borrow::Cow;
 
 struct Root {
     app: gpui::Entity<AtwApp>,
@@ -23,13 +24,21 @@ impl Render for Root {
             .size_full()
             .bg(rgb(t.bg))
             .text_color(rgb(t.text))
-            .font_family("Microsoft YaHei UI")
+            .font_family("Manrope")
             .child(self.app.clone())
     }
 }
 
 fn main() {
     Application::new().run(|cx: &mut App| {
+        let fonts: Vec<Cow<'static, [u8]>> = vec![
+            Cow::Borrowed(&include_bytes!("../assets/Manrope.ttf")[..]),
+            Cow::Borrowed(&include_bytes!("../assets/JetBrainsMono.ttf")[..]),
+            Cow::Borrowed(&include_bytes!("../assets/lucide.ttf")[..]),
+        ];
+        if let Err(e) = cx.text_system().add_fonts(fonts) {
+            eprintln!("failed to load bundled open-source fonts: {e}");
+        }
         cx.bind_keys([
             KeyBinding::new("backspace", state::atw_input::InputBackspace, Some("TextInput")),
             KeyBinding::new("delete", state::atw_input::InputDelete, Some("TextInput")),

@@ -17,6 +17,8 @@ Live quotes · K-line workspace · screening · 41 backtests · DeepSeek agents 
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4)
 ![Rust](https://img.shields.io/badge/Rust-2024%20edition-orange)
 ![UI](https://img.shields.io/badge/UI-GPUI-0ea5e9)
+![Icons](https://img.shields.io/badge/icons-Lucide-000000)
+![Fonts](https://img.shields.io/badge/fonts-Manrope%20%2B%20JetBrains%20Mono-3E7BFA)
 ![Storage](https://img.shields.io/badge/storage-SQLite-003B57)
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Release](https://img.shields.io/github/v/release/yaoyue123/atw?color=6c5ce7)

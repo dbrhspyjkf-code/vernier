@@ -110,7 +110,7 @@ fn paint_text(window: &mut Window, cx: &mut App, text: &str, x: f32, y: f32, col
     let _ = cx;
     let run = TextRun {
         len: text.len(),
-        font: font("Microsoft YaHei UI"),
+        font: font("Manrope"),
         color: rgb(color).into(),
         background_color: None,
         underline: None,

@@ -2263,6 +2263,15 @@ impl AtwApp {
                                         div().flex_1().text_size(px(10.5)).text_color(rgb(t.muted)).whitespace_nowrap()
                                             .child(if api_ready { format!("本地 MCP :{}", self.settings.api_port) } else { "本地 MCP 未启动".into() }),
                                     )),
+                            )
+                            .child(
+                                div().flex().flex_row().items_center().gap(px(7.)).w_full()
+                                    .when(collapsed, |d| d.justify_center())
+                                    .child(div().w(px(6.)).h(px(6.)).rounded(px(99.)).flex_none().bg(rgb(if self.history_status.daily_bars > 0 { t.good } else { t.warn })))
+                                    .when(!collapsed, |d| d.child(
+                                        div().flex_1().text_size(px(10.5)).text_color(rgb(t.muted)).whitespace_nowrap()
+                                            .child(format!("历史库 {}", if self.history_status.latest.is_empty() { "--".into() } else { self.history_status.latest.clone() })),
+                                    )),
                             ),
                     ),
             )
@@ -2327,7 +2336,7 @@ impl AtwApp {
                             .child(div().w(px(7.)).h(px(7.)).rounded(px(99.)).bg(rgb(phase_color)))
                             .child(div().text_size(px(11.)).text_color(rgb(t.muted)).whitespace_nowrap().child(phase.clone()))
                             .child(div().w(px(1.)).h(px(11.)).bg(rgb(t.border)))
-                            .child(div().font_family("Consolas").text_size(px(11.)).text_color(rgb(t.text)).whitespace_nowrap().child(clock))
+                            .child(div().font_family("JetBrains Mono").text_size(px(11.)).text_color(rgb(t.text)).whitespace_nowrap().child(clock))
                             .when(sync_running, |d| d.child(div().text_size(px(10.)).text_color(rgb(t.accent)).child(format!("同步{:.0}%", sync_pct)))),
                     )
                     .child(
@@ -2336,7 +2345,7 @@ impl AtwApp {
                             .hover(move |s| s.bg(rgb(t.surface2))).cursor_pointer()
                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Settings, cx)))
                             .child(div().w(px(7.)).h(px(7.)).rounded(px(99.)).bg(rgb(fresh_dot)))
-                            .child(div().font_family("Consolas").text_size(px(11.)).text_color(rgb(t.muted)).whitespace_nowrap().child(fresh_text.clone())),
+                            .child(div().font_family("JetBrains Mono").text_size(px(11.)).text_color(rgb(t.muted)).whitespace_nowrap().child(fresh_text.clone())),
                     )
                     .child(
                         div().id("top-theme").flex().flex_row().items_center().gap(px(6.)).px(px(10.)).h(px(34.)).rounded(px(9.))
@@ -2375,6 +2384,11 @@ impl AtwApp {
                                 cx.notify();
                             })))
                             .when(alert_count > 0 && !drawer_on, |d| d.child(div().absolute().top(px(5.)).right(px(5.)).w(px(7.)).h(px(7.)).rounded(px(99.)).bg(rgb(t.up)))),
+                    )
+                    .child(
+                        div().flex().items_center().justify_center().w(px(32.)).h(px(32.)).flex_none().rounded(px(99.))
+                            .bg(linear_gradient(140., linear_color_stop(rgb(0x7A68F0), 0.), linear_color_stop(rgb(0x2F7CF6), 1.)))
+                            .text_size(px(12.5)).font_weight(FontWeight::BOLD).text_color(rgb(0xFFFFFF)).child("A"),
                     ),
             )
             .when(sync_running, |d| {
@@ -2557,15 +2571,16 @@ impl gpui::Render for AtwApp {
             Page::Portfolio => self.page_portfolio(cx),
             Page::Settings => self.page_settings(cx),
         };
+        let (bg_top, bg_bottom) = if t.is_dark() { (0x0D121C, 0x0B0E14) } else { (0xF4F7FC, 0xEDF0F5) };
         div()
             .relative()
             .flex()
             .flex_row()
             .size_full()
-            .bg(rgb(t.bg))
+            .bg(linear_gradient(135., linear_color_stop(rgb(bg_top), 0.), linear_color_stop(rgb(bg_bottom), 1.)))
             .text_color(rgb(t.text))
-            .font_family("Microsoft YaHei UI")
-            .text_size(px(12.5))
+            .font_family("Manrope")
+            .text_size(px(13.))
             .on_action(cx.listener(|this, _: &atw_app::FocusSearch, window, cx| this.focus_search(window, cx)))
             .child(self.render_sidebar(t, cx))
             .child(

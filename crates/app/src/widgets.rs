@@ -3,9 +3,23 @@
 use crate::theme::Theme;
 use gpui::prelude::*;
 use gpui::{
-    canvas, div, font, point, px, quad, rgb, transparent_black, App, BorderStyle, Div, FontWeight, PathBuilder, SharedString, Stateful, TextRun, Window,
+    canvas, div, font, point, px, quad, rgba, rgb, transparent_black, App, BorderStyle, BoxShadow, Div, FontWeight, PathBuilder, SharedString, Stateful, TextRun, Window,
 };
 use atw_core::domain::Bar;
+
+pub fn card_shadow(t: Theme) -> Vec<BoxShadow> {
+    if t.is_dark() {
+        vec![
+            BoxShadow { color: rgba(0x00000066).into(), offset: point(px(0.), px(10.)), blur_radius: px(30.), spread_radius: px(0.) },
+            BoxShadow { color: rgba(0x00000040).into(), offset: point(px(0.), px(2.)), blur_radius: px(6.), spread_radius: px(0.) },
+        ]
+    } else {
+        vec![
+            BoxShadow { color: rgba(0x1317220F).into(), offset: point(px(0.), px(8.)), blur_radius: px(24.), spread_radius: px(0.) },
+            BoxShadow { color: rgba(0x1317220D).into(), offset: point(px(0.), px(1.)), blur_radius: px(2.), spread_radius: px(0.) },
+        ]
+    }
+}
 
 pub fn card(t: Theme) -> Div {
     div()
@@ -13,10 +27,11 @@ pub fn card(t: Theme) -> Div {
         .flex_col()
         .gap(px(10.))
         .p(px(14.))
-        .rounded(px(10.))
+        .rounded(px(12.))
         .bg(rgb(t.surface))
         .border_1()
         .border_color(rgb(t.border))
+        .shadow(card_shadow(t))
         .overflow_hidden()
 }
 
@@ -447,7 +462,7 @@ pub fn empty_state(t: Theme, msg: &str) -> Div {
 fn paint_chart_text(window: &mut Window, cx: &mut App, text: &str, x: f32, y: f32, color: u32, size_px: f32) {
     let run = TextRun {
         len: text.len(),
-        font: font("Microsoft YaHei UI"),
+        font: font("Manrope"),
         color: rgb(color).into(),
         background_color: None,
         underline: None,
@@ -931,7 +946,7 @@ pub fn kbd(t: Theme, label: &str) -> Div {
         .border_1()
         .border_color(rgb(t.border))
         .text_size(px(10.))
-        .font_family("Consolas")
+        .font_family("JetBrains Mono")
         .text_color(rgb(t.muted))
         .whitespace_nowrap()
         .child(label.to_string())
@@ -986,7 +1001,7 @@ pub fn underline_tab(t: Theme, id: impl Into<SharedString>, label: impl Into<Sha
 }
 
 pub fn mono(text: impl Into<String>, size: f32, color: u32) -> Div {
-    div().font_family("Consolas").text_size(px(size)).text_color(rgb(color)).child(text.into())
+    div().font_family("JetBrains Mono").text_size(px(size)).text_color(rgb(color)).child(text.into())
 }
 
 /// 迷你走势（指数卡片 / 自选股）。
@@ -1320,7 +1335,7 @@ pub fn donut_chart(t: Theme, items: Vec<(String, f64, u32)>, size: f32) -> Div {
                 div().flex().flex_row().items_center().gap(px(6.))
                     .child(div().w(px(8.)).h(px(8.)).rounded(px(2.)).flex_none().bg(rgb(*c)))
                     .child(div().flex_1().min_w(px(0.)).text_size(px(11.)).text_color(rgb(t.text)).whitespace_nowrap().child(name.clone()))
-                    .child(div().font_family("Consolas").text_size(px(11.)).text_color(rgb(t.muted)).child(format!("{:.1}%", v / total * 100.0))),
+                    .child(div().font_family("JetBrains Mono").text_size(px(11.)).text_color(rgb(t.muted)).child(format!("{:.1}%", v / total * 100.0))),
             );
         }
         col

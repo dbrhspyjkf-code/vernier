@@ -26,7 +26,7 @@ fn workflow_strip(t: crate::theme::Theme, running: bool) -> Div {
                     .child(icon(t, *ic, 16.0, if running { t.accent_text } else { t.muted })),
             )
             .child(div().text_size(px(10.5)).font_weight(FontWeight::MEDIUM).text_color(rgb(if running { t.text } else { t.muted })).child(*label))
-            .child(div().font_family("Consolas").text_size(px(9.)).text_color(rgb(t.faint)).child(format!("STEP {}", i + 1)));
+            .child(div().font_family("JetBrains Mono").text_size(px(9.)).text_color(rgb(t.faint)).child(format!("STEP {}", i + 1)));
         let node = if running {
             node.with_animation(("agent-step", i), Animation::new(Duration::from_millis(950)).repeat().with_easing(|x| if x < 0.5 { x * 2.0 } else { (1.0 - x) * 2.0 }), |el, d| el.opacity(0.55 + 0.45 * d)).into_any_element()
         } else {

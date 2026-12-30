@@ -219,7 +219,7 @@ impl AtwApp {
                             .child(div().text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(row.description.clone()))
                             .child(tag(t, &row.category, color)))
                         .child(div().flex().flex_row().items_baseline().justify_between()
-                            .child(div().font_family("Consolas").text_size(px(14.)).font_weight(FontWeight::BOLD).text_color(rgb(if row.display == "缺失" { t.muted } else { t.accent_text })).child(row.display.clone()))
+                            .child(div().font_family("JetBrains Mono").text_size(px(14.)).font_weight(FontWeight::BOLD).text_color(rgb(if row.display == "缺失" { t.muted } else { t.accent_text })).child(row.display.clone()))
                             .when_some(pct_opt, |d, p| d.child(div().text_size(px(9.5)).text_color(rgb(t.muted)).child(format!("分位 {:.0}%", p)))))
                         .when_some(pct_opt, |d, p| d.child(div().w_full().h(px(3.)).rounded(px(99.)).bg(rgb(t.surface3)).child(div().h_full().w(gpui::relative((p / 100.0).clamp(0.0, 1.0) as f32)).rounded(px(99.)).bg(rgb(color)))))
                         .child(div().text_size(px(9.5)).text_color(rgb(t.faint)).child(row.name.clone())),

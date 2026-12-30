@@ -7,7 +7,7 @@ use crate::widgets::*;
 use gpui::prelude::*;
 use gpui_component::avatar::Avatar;
 use gpui_component::button::{Button, ButtonVariants as _};
-use gpui::{div, linear_color_stop, linear_gradient, px, rgb, Animation, AnimationExt, AppContext, ClickEvent, Context, Div, FontWeight, PathPromptOptions, SharedString, Window, WindowAppearance};
+use gpui::{div, img, linear_color_stop, linear_gradient, px, rgb, Animation, AnimationExt, AppContext, ClickEvent, Context, Div, FontWeight, Image, ImageFormat, PathPromptOptions, SharedString, Window, WindowAppearance};
 use atw_core::ai::{self, ChatTurn};
 use atw_core::alert::{self, AlertKind, AlertRule};
 use atw_core::config::{data_dir, Settings};
@@ -24,8 +24,18 @@ use atw_core::util::{normalize_symbol, now_str, now_ts, today_str};
 use atw_core::workflows::{self, PortfolioCheck};
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use std::time::Duration;
+
+fn app_icon() -> Arc<Image> {
+    static ICON: LazyLock<Arc<Image>> = LazyLock::new(|| {
+        Arc::new(Image::from_bytes(
+            ImageFormat::Png,
+            include_bytes!("../assets/atw-icon.png").to_vec(),
+        ))
+    });
+    ICON.clone()
+}
 
 fn sync_gc_theme(cx: &mut gpui::App, t: Theme, font_scale: f32, density: f32) {
     use gpui_component::{Theme as GcTheme, ThemeMode as GcMode};
@@ -2455,10 +2465,9 @@ impl AtwApp {
             .when(!collapsed, |d| d.px(px(14.)))
             .border_b_1().border_color(rgb(t.border))
             .child(
-                div().id("brand-logo").flex().items_center().justify_center().w(px(34.)).h(px(34.)).flex_none().rounded(px(10.))
-                    .bg(linear_gradient(135., linear_color_stop(rgb(t.accent), 0.), linear_color_stop(rgb(0x0E9DB5), 1.)))
-                    .text_color(rgb(0xFFFFFF)).font_weight(FontWeight::BOLD).text_size(px(18.)).child("a")
-                    .when(collapsed, |d| d.cursor_pointer().on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.sidebar_collapsed = false; cx.notify(); }))),
+                div().id("brand-logo").flex().items_center().justify_center().w(px(34.)).h(px(34.)).flex_none()
+                    .when(collapsed, |d| d.cursor_pointer().on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.sidebar_collapsed = false; cx.notify(); })))
+                    .child(img(app_icon()).w(px(34.)).h(px(34.))),
             )
             .when(!collapsed, |d| {
                 d.child(

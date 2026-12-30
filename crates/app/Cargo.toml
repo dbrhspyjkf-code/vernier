@@ -16,3 +16,6 @@ gpui-kit-assets = "1.2.0"
 atw-core = { path = "../core" }
 serde_json = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gpui_platform = { version = "0.3", features = ["wayland", "x11"] }

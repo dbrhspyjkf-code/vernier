@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>atw — A-share research, natively | Astock Trading Workbench</title>
-<meta name="description" content="atw is a native Windows A-share research terminal built with Rust, GPUI and SQLite. Real-time data, K-lines, screening, 41 backtests, DeepSeek agents and a local MCP API. No Python. No browser.">
+<meta name="description" content="atw is a native Windows and Linux A-share research terminal built with Rust, GPUI and SQLite. Real-time data, K-lines, screening, 41 backtests, DeepSeek agents and a local MCP API. No Python. No browser.">
 <meta name="keywords" content="A-share, China stocks, stock screener, backtesting, Rust, GPUI, SQLite, DeepSeek, quantitative finance, trading terminal, MCP, open source">
 <meta name="author" content="yaoyue123">
 <meta name="theme-color" content="#0a0e16">
@@ -14,7 +14,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="atw">
 <meta property="og:title" content="atw — A-share research, natively">
-<meta property="og:description" content="Live A-share data, a professional K-line workspace, 41 backtests, DeepSeek agents and portfolio risk — one native Windows binary.">
+<meta property="og:description" content="Live A-share data, a professional K-line workspace, 41 backtests, DeepSeek agents and portfolio risk — one native Windows/Linux binary.">
 <meta property="og:url" content="https://yaoyue123.github.io/atw/">
 <meta property="og:image" content="https://yaoyue123.github.io/atw/assets/hero.png">
 <meta property="og:image:width" content="1400">
@@ -32,9 +32,9 @@
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   "name": "atw — Astock Trading Workbench",
-  "operatingSystem": "Windows 10, Windows 11",
+  "operatingSystem": "Windows 10, Windows 11, Linux",
   "applicationCategory": "FinanceApplication",
-  "description": "Native Windows A-share research terminal with real-time market data, K-line charts, screening, 41 backtesting strategies, 65 factors, DeepSeek AI agents, portfolio risk and a local MCP API.",
+  "description": "Native Windows/Linux A-share research terminal with real-time market data, K-line charts, screening, 41 backtesting strategies, 65 factors, DeepSeek AI agents, portfolio risk and a local MCP API.",
   "url": "https://yaoyue123.github.io/atw/",
   "downloadUrl": "https://github.com/yaoyue123/atw/releases/latest",
   "codeRepository": "https://github.com/yaoyue123/atw",
@@ -291,13 +291,16 @@ dialog.lightbox::backdrop{background:rgba(3,6,12,.82);backdrop-filter:blur(6px)}
   <section class="hero">
     <div class="wrap">
       <div class="hero-copy">
-        <span class="pill"><i class="dot"></i> Open source · MIT · Windows 10/11 · v0.4.0</span>
+        <span class="pill"><i class="dot"></i> Open source · MIT · Windows 10/11 · Linux x64 · v0.4.0</span>
         <h1>A-share research,<br><span class="grad">natively.</span></h1>
-        <p class="hero-lead">Live A-share data, a professional K-line workspace, 41 backtests, DeepSeek agents and portfolio risk — one native Windows binary. <strong style="color:var(--text);font-weight:650">No browser. No Python. One exe.</strong></p>
+        <p class="hero-lead">Live A-share data, a professional K-line workspace, 41 backtests, DeepSeek agents and portfolio risk — one native Windows/Linux binary. <strong style="color:var(--text);font-weight:650">No browser. No Python. One binary.</strong></p>
         <div class="hero-actions">
           <a class="btn btn-primary" href="https://github.com/yaoyue123/atw/releases/latest">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 19h16"/></svg>
-            Download for Windows
+            Download
+          </a>
+          <a class="btn btn-ghost" href="https://github.com/yaoyue123/atw/releases/latest/download/atw-portable-linux-x64.tar.gz">
+            Linux x64
           </a>
           <a class="btn btn-ghost" href="https://github.com/yaoyue123/atw" target="_blank" rel="noopener">
             <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.7.5.6 5.6.6 11.9c0 5 3.3 9.3 7.8 10.8.6.1.8-.2.8-.6v-2.1c-3.2.7-3.8-1.4-3.8-1.4-.5-1.3-1.3-1.7-1.3-1.7-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.7 1.3 3.4 1 .1-.8.4-1.3.7-1.6-2.6-.3-5.3-1.3-5.3-5.8 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.2 1.2a11 11 0 0 1 5.8 0c2.2-1.5 3.2-1.2 3.2-1.2.6 1.6.2 2.8.1 3.1.8.8 1.2 1.8 1.2 3.1 0 4.5-2.7 5.5-5.3 5.8.4.4.8 1.1.8 2.2v3.3c0 .4.2.7.8.6 4.5-1.5 7.8-5.8 7.8-10.8C23.4 5.6 18.3.5 12 .5z"/></svg>
@@ -471,11 +474,11 @@ dialog.lightbox::backdrop{background:rgba(3,6,12,.82);backdrop-filter:blur(6px)}
       <div class="section-head reveal">
         <span class="eyebrow">Quick start</span>
         <h2>Running in under a minute.</h2>
-        <p>Windows 10/11 x64. Download the portable build, extract it, run <code>atw.exe</code>.</p>
+        <p>Windows 10/11 x64 and Linux x64. Download the portable build, extract it, and run.</p>
       </div>
       <div class="install-grid">
-        <div class="step reveal"><b><i>1</i> Download</b><p>Get <code>atw-portable-win64.zip</code> from the latest GitHub Release.</p></div>
-        <div class="step reveal"><b><i>2</i> Extract &amp; run</b><p>Unzip anywhere and launch <code>atw.exe</code>. Data is created in <code>data/</code> next to it.</p></div>
+        <div class="step reveal"><b><i>1</i> Download</b><p>Get <code>atw-portable-win64.zip</code> or <code>atw-portable-linux-x64.tar.gz</code> from the latest GitHub Release.</p></div>
+        <div class="step reveal"><b><i>2</i> Extract &amp; run</b><p>Unzip/untar anywhere and launch <code>atw.exe</code> or <code>./atw-linux-x64/atw</code>. Data is created in <code>data/</code> next to it.</p></div>
         <div class="step reveal"><b><i>3</i> Optional AI</b><p>Open Settings → DeepSeek, paste your API key, and test the connection. Rule tools work without it.</p></div>
       </div>
       <div class="code-card reveal">
@@ -490,7 +493,19 @@ git clone https://github.com/yaoyue123/atw.git
 cd atw
 cargo build --release -p atw</pre>
       </div>
-      <p style="color:var(--faint);font-size:12.5px;margin:12px 2px 0">Release assets include <code>atw.exe</code>, <code>atw-portable-win64.zip</code> and <code>atw-SHA256SUMS.txt</code>. The repo path must be ASCII when building from source, or set <code>CARGO_TARGET_DIR</code> to an ASCII path.</p>
+      <div class="code-card reveal">
+        <div class="code-head"><span>Bash · Linux x64</span><button class="copy-btn" data-copy="#snippet-linux">Copy</button></div>
+        <pre id="snippet-linux"><span class="c"># Download and run the portable build</span>
+curl -LO "https://github.com/yaoyue123/atw/releases/latest/download/atw-portable-linux-x64.tar.gz"
+tar -xzf atw-portable-linux-x64.tar.gz
+./atw-linux-x64/atw
+
+<span class="c"># Or build and package from source (Ubuntu 20.04+, Rust stable)</span>
+git clone https://github.com/yaoyue123/atw.git
+cd atw
+bash scripts/build_linux.sh</pre>
+      </div>
+      <p style="color:var(--faint);font-size:12.5px;margin:12px 2px 0">Release assets include <code>atw.exe</code>, <code>atw-portable-win64.zip</code>, <code>atw-portable-linux-x64.tar.gz</code> and <code>SHA256SUMS.txt</code>. Linux requires an X11/Wayland session and Vulkan-capable drivers. The repo path must be ASCII when building from source, or set <code>CARGO_TARGET_DIR</code> to an ASCII path.</p>
     </div>
   </section>
 

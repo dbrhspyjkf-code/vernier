@@ -3,18 +3,19 @@
 
 # atw
 
-**A native A-share research terminal for Windows, built from scratch in Rust + GPUI.**
+**A native A-share research terminal for Windows and Linux, built from scratch in Rust + GPUI.**
 
-Live A-share data. One portable exe.<br>
+Live A-share data. One portable binary.<br>
 Live quotes · K-line workspace · screening · 41 backtests · DeepSeek agents · local MCP.
 
-<a href="https://github.com/yaoyue123/atw/releases/latest"><img src="https://img.shields.io/badge/Download-atw--portable--win64-2563eb?style=for-the-badge&logo=windows&logoColor=white" alt="Download atw portable win64" height="40"></a>
+<a href="https://github.com/yaoyue123/atw/releases/latest/download/atw-portable-win64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-2563eb?style=for-the-badge&logo=windows&logoColor=white" alt="Download atw portable Windows x64" height="40"></a>
+<a href="https://github.com/yaoyue123/atw/releases/latest/download/atw-portable-linux-x64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-0e9db5?style=for-the-badge&logo=linux&logoColor=white" alt="Download atw portable Linux x64" height="40"></a>
 <a href="https://github.com/yaoyue123/atw"><img src="https://img.shields.io/github/stars/yaoyue123/atw?style=for-the-badge&logo=github&label=Star" alt="GitHub stars" height="40"></a>
 <a href="https://yaoyue123.github.io/atw/"><img src="https://img.shields.io/badge/Website-atw-111827?style=for-the-badge&logo=githubpages&logoColor=white" alt="atw website" height="40"></a>
 
 [Website](https://yaoyue123.github.io/atw/) · [中文文档](README.zh-CN.md) · [Screenshots](#screenshots) · [Features](#features) · [Quick Start](#quick-start) · [Architecture](#architecture) · [API & MCP](#local-api--mcp)
 
-![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4)
+![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20%7C%20Linux%20x64-0078D4)
 ![Rust](https://img.shields.io/badge/Rust-2024%20edition-orange)
 ![UI](https://img.shields.io/badge/UI-GPUI%200.3-0ea5e9)
 ![Components](https://img.shields.io/badge/components-GPUI%20Component%201.2-1B66E8)
@@ -45,7 +46,7 @@ Live quotes · K-line workspace · screening · 41 backtests · DeepSeek agents 
 
 | | atw | Qlib | vn.py | 同花顺 / 通达信 |
 |---|---|---|---|---|
-| Form | Native Windows desktop app, one portable exe | Python quant research framework | Python trading framework | Commercial desktop / mobile terminals |
+| Form | Native desktop app for Windows/Linux, one portable binary | Python quant research framework | Python trading framework | Commercial desktop / mobile terminals |
 | Install | Download zip, extract, run — no Python | Python environment + data setup | Python environment + gateway setup | Installer / account registration |
 | Live A-share quotes & K-lines | Yes, built-in terminal | Research data pipelines, no live terminal UI | Via data/trading gateways | Yes, core strength |
 | Screening | 12 built-in strategies, 9-factor scoring | Factor/model research workflows | Strategy modules | Built-in screeners (some paid) |
@@ -85,12 +86,32 @@ More views: [technical indicators](docs/screenshots/03_technical_indicators.png)
 
 ## Quick Start
 
-### Portable package (Windows)
+### Portable package
+
+**Windows (x64)**
 
 1. Download `atw-portable-win64.zip` from **[Releases](https://github.com/yaoyue123/atw/releases/latest)**.
 2. Extract it and run `atw.exe`.
 3. Data is stored next to the executable in `data/` (`atw.db`, `settings.json`, `local-api.json`). Set `ATW_HOME` to use another data directory.
 4. No runtime installation is required. The bundled SQLite database already contains full-market daily K-line history; on first launch atw refreshes it in the background.
+
+**Linux (x64)**
+
+1. Download `atw-portable-linux-x64.tar.gz` from **[Releases](https://github.com/yaoyue123/atw/releases/latest)**.
+2. Extract and run:
+
+   ```bash
+   tar -xzf atw-portable-linux-x64.tar.gz
+   ./atw-linux-x64/atw
+   ```
+
+3. Requires 64-bit desktop Linux (glibc 2.30+), an X11 or Wayland session, and a Vulkan-capable driver (OpenGL fallback supported). On minimal Debian/Ubuntu installs:
+
+   ```bash
+   sudo apt install libxcb1 libxcb-xkb1 libxkbcommon0 libxkbcommon-x11-0 libfontconfig1 libfreetype6 libvulkan1 mesa-vulkan-drivers
+   ```
+
+4. The archive includes the same SQLite history snapshot (`data/atw.db`). Data is stored next to the binary in `data/`, or in `ATW_HOME` if set.
 
 ### DeepSeek (optional)
 
@@ -167,7 +188,17 @@ Works with Claude Code, Cursor, Cline and any MCP client that supports HTTP tran
 
 ## Build from Source
 
-Requirements: Rust stable toolchain, Windows 10/11 x64. The MSVC or GNU Windows Rust toolchain can be used; the project uses GPUI 0.3, GPUI Component 1.2 and bundled SQLite.
+Requirements: Rust stable toolchain, Windows 10/11 x64 or Linux x64. On Windows, either the MSVC or GNU Rust toolchain works. On Linux, install the native build dependencies first:
+
+```bash
+sudo apt install build-essential pkg-config libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev \
+  libx11-dev libx11-xcb-dev libxcursor-dev libxrandr-dev libxi-dev libfontconfig1-dev \
+  libfreetype6-dev libasound2-dev libxcb1-dev libxcb-render0-dev libxcb-shape0-dev \
+  libxcb-xfixes0-dev libxcb-xkb-dev libxcb-icccm4-dev libxcb-keysyms1-dev libxcb-cursor-dev \
+  libvulkan-dev libssl-dev libdbus-1-dev
+```
+
+The project uses GPUI 0.3, GPUI Component 1.2 and bundled SQLite.
 
 ```powershell
 git clone https://github.com/yaoyue123/atw.git
@@ -176,7 +207,13 @@ cargo test -p atw-core
 cargo build --release -p atw
 ```
 
-The executable is written to `target/release/atw.exe`. If the repository path contains non-ASCII characters, point `CARGO_TARGET_DIR` to an ASCII path:
+The executable is written to `target/release/atw.exe` on Windows and `target/release/atw` on Linux. To package a Linux release directory and `atw-portable-linux-x64.tar.gz`:
+
+```bash
+bash scripts/build_linux.sh
+```
+
+If the repository path contains non-ASCII characters, point `CARGO_TARGET_DIR` to an ASCII path:
 
 ```powershell
 $env:CARGO_TARGET_DIR = "C:/temp/atw-target"
@@ -206,8 +243,8 @@ Next to the executable in `data/` (`atw.db`, `settings.json`, `local-api.json`),
 **What works offline?**
 Charts, screening and backtests can read the bundled/cached SQLite history for 5,500+ symbols. Live quotes and history refresh need network access.
 
-**Why Windows only?**
-atw is built on GPUI for a native Windows terminal today. macOS/Linux are not supported yet.
+**Which platforms are supported?**
+Windows 10/11 x64 and Linux x64 are supported. macOS is not supported yet. The Linux build requires an X11 or Wayland desktop session and Vulkan/OpenGL drivers.
 
 **Is this investment advice?**
 No. atw is a research and learning tool; it does not guarantee returns. Verify data independently.

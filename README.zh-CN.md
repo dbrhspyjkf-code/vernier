@@ -3,18 +3,19 @@
 
 # atw
 
-**Windows 原生 A 股投研终端,纯 Rust + GPUI 从零构建。**
+**Windows / Linux 原生 A 股投研终端,纯 Rust + GPUI 从零构建。**
 
-真实 A 股行情,一个便携 exe。<br>
+真实 A 股行情,一个便携二进制文件。<br>
 实时行情 · 专业 K 线 · 智能选股 · 41 策略回测 · DeepSeek 多智能体 · 本地 MCP。
 
-<a href="https://github.com/yaoyue123/atw/releases/latest"><img src="https://img.shields.io/badge/Download-atw--portable--win64-2563eb?style=for-the-badge&logo=windows&logoColor=white" alt="下载 atw portable win64" height="40"></a>
+<a href="https://github.com/yaoyue123/atw/releases/latest/download/atw-portable-win64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-2563eb?style=for-the-badge&logo=windows&logoColor=white" alt="下载 atw portable Windows x64" height="40"></a>
+<a href="https://github.com/yaoyue123/atw/releases/latest/download/atw-portable-linux-x64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-0e9db5?style=for-the-badge&logo=linux&logoColor=white" alt="下载 atw portable Linux x64" height="40"></a>
 <a href="https://github.com/yaoyue123/atw"><img src="https://img.shields.io/github/stars/yaoyue123/atw?style=for-the-badge&logo=github&label=Star" alt="GitHub stars" height="40"></a>
 <a href="https://yaoyue123.github.io/atw/"><img src="https://img.shields.io/badge/Website-atw-111827?style=for-the-badge&logo=githubpages&logoColor=white" alt="atw 官网" height="40"></a>
 
 [官网](https://yaoyue123.github.io/atw/) · [English](README.md) · [界面](#界面) · [核心功能](#核心功能) · [快速开始](#快速开始) · [架构](#架构) · [本地-API--MCP](#本地-api--mcp)
 
-![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4)
+![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20%7C%20Linux%20x64-0078D4)
 ![Rust](https://img.shields.io/badge/Rust-2024%20edition-orange)
 ![UI](https://img.shields.io/badge/UI-GPUI%200.3-0ea5e9)
 ![Components](https://img.shields.io/badge/components-GPUI%20Component%201.2-1B66E8)
@@ -45,7 +46,7 @@
 
 | | atw | Qlib | vn.py | 同花顺 / 通达信 |
 |---|---|---|---|---|
-| 形态 | Windows 原生桌面终端,一个便携 exe | Python 量化研究框架 | Python 交易框架 | 商业桌面/移动终端 |
+| 形态 | Windows/Linux 原生桌面应用,单文件便携二进制 | Python 量化研究框架 | Python 交易框架 | 商业桌面 / 移动终端 |
 | 安装 | 下载 zip 解压即用,不用装 Python | 配 Python 环境与数据 | 配 Python 环境与交易接口 | 安装器 / 注册账号 |
 | 实时行情与 K 线 | 有,内置终端 | 研究数据管线,无实时终端界面 | 依赖行情/交易网关 | 有,核心强项 |
 | 选股 | 12 个内置策略、9 因子评分 | 因子/模型研究流程 | 策略模块 | 内置选股(部分付费) |
@@ -85,12 +86,32 @@
 
 ## 快速开始
 
-### 便携包(Windows)
+### 便携包
+
+**Windows (x64)**
 
 1. 从 **[Releases](https://github.com/yaoyue123/atw/releases/latest)** 下载 `atw-portable-win64.zip`。
 2. 解压后直接运行 `atw.exe`。
 3. 数据保存在 exe 同目录的 `data/`(`atw.db`、`settings.json`、`local-api.json`);设置 `ATW_HOME` 可更换数据目录。
 4. 无需安装任何运行环境。内置 SQLite 历史库已包含全市场日 K 历史,首次启动会在后台刷新。
+
+**Linux (x64)**
+
+1. 从 **[Releases](https://github.com/yaoyue123/atw/releases/latest)** 下载 `atw-portable-linux-x64.tar.gz`。
+2. 解压并运行:
+
+   ```bash
+   tar -xzf atw-portable-linux-x64.tar.gz
+   ./atw-linux-x64/atw
+   ```
+
+3. 需要 64 位桌面 Linux(glibc 2.30+)、X11 或 Wayland 会话,以及支持 Vulkan 的显卡驱动(支持 OpenGL 回退)。最小化 Debian/Ubuntu 系统可安装:
+
+   ```bash
+   sudo apt install libxcb1 libxcb-xkb1 libxkbcommon0 libxkbcommon-x11-0 libfontconfig1 libfreetype6 libvulkan1 mesa-vulkan-drivers
+   ```
+
+4. 压缩包内置同一份 SQLite 历史库快照(`data/atw.db`);数据保存在二进制同目录 `data/`,或由 `ATW_HOME` 指定。
 
 ### DeepSeek(可选)
 
@@ -167,7 +188,17 @@ Token 生成在 `data/local-api.json`,可在 **设置 → 本地 API / MCP** 查
 
 ## 从源码构建
 
-要求:稳定版 Rust 工具链、Windows 10/11 x64。MSVC 或 GNU 工具链均可;项目使用 GPUI 0.3、GPUI Component 1.2 与内置 SQLite。
+要求:稳定版 Rust 工具链、Windows 10/11 x64 或 Linux x64。Windows 可使用 MSVC 或 GNU 工具链;Linux 需先安装原生构建依赖:
+
+```bash
+sudo apt install build-essential pkg-config libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev \
+  libx11-dev libx11-xcb-dev libxcursor-dev libxrandr-dev libxi-dev libfontconfig1-dev \
+  libfreetype6-dev libasound2-dev libxcb1-dev libxcb-render0-dev libxcb-shape0-dev \
+  libxcb-xfixes0-dev libxcb-xkb-dev libxcb-icccm4-dev libxcb-keysyms1-dev libxcb-cursor-dev \
+  libvulkan-dev libssl-dev libdbus-1-dev
+```
+
+项目使用 GPUI 0.3、GPUI Component 1.2 与内置 SQLite。
 
 ```powershell
 git clone https://github.com/yaoyue123/atw.git
@@ -176,7 +207,13 @@ cargo test -p atw-core
 cargo build --release -p atw
 ```
 
-可执行文件位于 `target/release/atw.exe`。如果仓库路径包含非 ASCII 字符,请把 `CARGO_TARGET_DIR` 指向 ASCII 路径:
+可执行文件在 Windows 上位于 `target/release/atw.exe`,Linux 上位于 `target/release/atw`。Linux 上可用脚本生成发布目录和 `atw-portable-linux-x64.tar.gz`:
+
+```bash
+bash scripts/build_linux.sh
+```
+
+如果仓库路径包含非 ASCII 字符,请把 `CARGO_TARGET_DIR` 指向 ASCII 路径:
 
 ```powershell
 $env:CARGO_TARGET_DIR = "C:/temp/atw-target"
@@ -206,8 +243,8 @@ cargo build --release -p atw
 **离线能用什么?**
 图表、选股、回测可读取内置/缓存的 SQLite 历史(5,500+ 只 A 股);实时行情和历史刷新需要联网。
 
-**为什么只有 Windows?**
-atw 目前基于 GPUI 做 Windows 原生终端,暂不支持 macOS/Linux。
+**支持哪些平台?**
+支持 Windows 10/11 x64 与 Linux x64,macOS 暂不支持。Linux 版本需要 X11 或 Wayland 桌面会话以及 Vulkan/OpenGL 驱动。
 
 **这是投资建议吗?**
 不是。atw 是研究与学习工具,不承诺收益,请独立核实数据。

@@ -155,6 +155,7 @@ impl AtwApp {
             confirm: None,
             drawer: None,
             settings_search_input,
+            scroll_handle: gpui::ScrollHandle::new(),
         };
         let mut subs = Vec::new();
         subs.push(cx.subscribe(&app.search_input, |this, _, _: &InputEvent, cx| this.on_search(cx)));
@@ -311,6 +312,7 @@ impl AtwApp {
     pub fn navigate(&mut self, page: Page, cx: &mut Context<Self>) {
         self.page = page;
         self.nav_seq = self.nav_seq.wrapping_add(1);
+        self.scroll_handle.set_offset(gpui::point(px(0.), px(0.)));
         match page {
             Page::Dashboard => {
                 if self.dash.data.is_none() && !self.dash.loading {
@@ -557,6 +559,7 @@ impl AtwApp {
         let sym = normalize_symbol(&code);
         self.page = Page::Stock;
         self.nav_seq = self.nav_seq.wrapping_add(1);
+        self.scroll_handle.set_offset(gpui::point(px(0.), px(0.)));
         self.stock.is_index = true;
         self.stock.symbol = sym.clone();
         self.stock.period = Period::Daily;
@@ -2089,7 +2092,7 @@ impl AtwApp {
 
     fn render_sidebar(&self, t: Theme, cx: &mut Context<Self>) -> impl IntoElement {
         let collapsed = self.sidebar_collapsed;
-        let mut nav = div().flex().flex_col().gap(px(2.)).w_full();
+        let mut nav = div().flex().flex_col().gap(px(2.)).w_full().px(px(if collapsed { 2.0 } else { 8.0 })).pt(px(8.));
         let mut current_group = "";
         let mut nav_idx = 0usize;
         for (idx, page) in Page::ALL.iter().enumerate() {
@@ -2107,10 +2110,10 @@ impl AtwApp {
                 } else {
                     nav = nav.child(
                         div().flex().flex_row().items_center().gap(px(4.)).w_full()
-                            .mt(px(if idx == 0 { 4. } else { 12. }))
-                            .mb(px(2.))
+                            .mt(px(if idx == 0 { 4. } else { 14. }))
+                            .mb(px(3.))
                             .px(px(10.))
-                            .text_size(px(10.5))
+                            .text_size(px(11.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(rgb(t.faint))
                             .child(current_group),
@@ -2141,30 +2144,26 @@ impl AtwApp {
                 .items_center()
                 .gap(px(10.))
                 .w_full()
-                .h(px(34.))
+                .h(px(38.))
                 .when(collapsed, |d| d.justify_center())
-                .when(!collapsed, |d| d.pl(px(11.)).pr(px(8.)))
-                .rounded(px(7.))
+                .when(!collapsed, |d| d.pl(px(12.)).pr(px(9.)))
+                .rounded(px(9.))
                 .cursor_pointer()
                 .relative()
                 .bg(rgb(if active { t.accent_soft } else { t.sidebar }))
                 .hover(move |s| s.bg(rgb(if active { t.accent_soft } else { t.surface2 })))
                 .active(move |s| s.bg(rgb(t.surface3)))
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.navigate(page, cx)))
-                .when(active, |d| d.child(div().absolute().left(px(0.)).top(px(8.)).w(px(3.)).h(px(18.)).rounded(px(99.)).bg(rgb(t.accent))))
-                .child(icon(t, Self::page_icon(page), 17.0, if active { t.accent } else { t.muted }))
+                .when(active, |d| d.child(div().absolute().left(px(0.)).top(px(9.)).w(px(3.)).h(px(20.)).rounded(px(99.)).bg(rgb(t.accent))))
+                .child(icon(t, Self::page_icon(page), 18.0, if active { t.accent } else { t.muted }))
                 .when(!collapsed, |d| {
                     d.child(
-                        div().flex_1().min_w(px(0.)).text_size(px(13.))
+                        div().flex_1().min_w(px(0.)).text_size(px(13.5))
                             .font_weight(if active { FontWeight::SEMIBOLD } else { FontWeight::NORMAL })
-                            .text_color(rgb(if active { t.accent_text } else { t.text }))
+                            .text_color(rgb(if active { t.text } else { t.muted }))
                             .child(page.label()),
                     )
-                    .child(
-                        div().text_size(px(10.)).font_family("Consolas").text_color(rgb(t.faint))
-                            .px(px(5.)).py(px(1.)).rounded(px(4.)).border_1().border_color(rgb(t.border_soft))
-                            .child(kbd_hint),
-                    )
+                    .child(kbd(t, kbd_hint))
                 });
             nav = nav.child(btn);
         }
@@ -2173,21 +2172,24 @@ impl AtwApp {
         let latency = statuses.iter().filter(|s| s.ok).map(|s| s.latency_ms).min().unwrap_or(0);
         let api_ready = self.service_started;
         let dot_color = if statuses.is_empty() { t.faint } else if ok_src { t.good } else { t.up };
-        let brand = div().flex().flex_row().items_center().gap(px(8.)).w_full().mb(px(8.))
+        let brand = div().flex().flex_row().items_center().gap(px(10.)).w_full().h(px(54.)).flex_none()
             .when(collapsed, |d| d.justify_center())
+            .when(!collapsed, |d| d.px(px(14.)))
+            .border_b_1().border_color(rgb(t.border))
             .child(
-                div().flex().items_center().justify_center().w(px(30.)).h(px(30.)).flex_none().rounded(px(8.))
-                    .bg(linear_gradient(135., linear_color_stop(rgb(t.accent), 0.), linear_color_stop(rgb(t.accent2), 1.)))
-                    .text_color(rgb(0xFFFFFF)).font_weight(FontWeight::BOLD).text_size(px(16.)).child("a"),
+                div().id("brand-logo").flex().items_center().justify_center().w(px(34.)).h(px(34.)).flex_none().rounded(px(10.))
+                    .bg(linear_gradient(135., linear_color_stop(rgb(t.accent), 0.), linear_color_stop(rgb(0x0E9DB5), 1.)))
+                    .text_color(rgb(0xFFFFFF)).font_weight(FontWeight::BOLD).text_size(px(18.)).child("a")
+                    .when(collapsed, |d| d.cursor_pointer().on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.sidebar_collapsed = false; cx.notify(); }))),
             )
             .when(!collapsed, |d| {
                 d.child(
                     div().flex().flex_col().gap(px(0.)).flex_1().min_w(px(0.))
-                        .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).text_color(rgb(t.text)).child("atw"))
-                        .child(div().text_size(px(9.5)).text_color(rgb(t.faint)).whitespace_nowrap().child("A股研究终端")),
+                        .child(div().text_size(px(18.)).font_weight(FontWeight::BOLD).text_color(rgb(t.text)).child("atw"))
+                        .child(div().text_size(px(9.5)).text_color(rgb(t.faint)).whitespace_nowrap().child("A股智能投研终端")),
                 )
                 .child(
-                    div().id("nav-collapse").flex().items_center().justify_center().w(px(24.)).h(px(24.)).rounded(px(6.)).cursor_pointer()
+                    div().id("nav-collapse").flex().items_center().justify_center().w(px(26.)).h(px(26.)).rounded(px(7.)).cursor_pointer()
                         .hover(move |s| s.bg(rgb(t.surface2)))
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.sidebar_collapsed = !this.sidebar_collapsed; cx.notify(); }))
                         .child(icon(t, Icon::PanelLeft, 14.0, t.muted)),
@@ -2203,13 +2205,13 @@ impl AtwApp {
             .bg(rgb(t.sidebar))
             .border_r_1()
             .border_color(rgb(t.border))
-            .when(collapsed, |d| d.px(px(6.)).py(px(10.)))
-            .when(!collapsed, |d| d.px(px(10.)).py(px(12.)))
+            .when(collapsed, |d| d.px(px(6.)).pt(px(0.)).pb(px(10.)))
+            .when(!collapsed, |d| d.px(px(0.)).pt(px(0.)).pb(px(12.)))
             .child(
                 div().flex().flex_col().w_full()
                     .child(brand)
                     .when(collapsed, |d| d.child(
-                        div().id("nav-collapse").flex().items_center().justify_center().w(px(34.)).h(px(26.)).rounded(px(6.)).cursor_pointer().mb(px(6.))
+                        div().id("nav-collapse").flex().items_center().justify_center().w(px(34.)).h(px(26.)).rounded(px(6.)).cursor_pointer().mt(px(4.)).mb(px(6.))
                             .hover(move |s| s.bg(rgb(t.surface2)))
                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.sidebar_collapsed = !this.sidebar_collapsed; cx.notify(); }))
                             .child(icon(t, Icon::PanelLeft, 15.0, t.muted)),
@@ -2218,6 +2220,8 @@ impl AtwApp {
             )
             .child(
                 div().flex().flex_col().gap(px(4.)).w_full()
+                    .when(!collapsed, |d| d.px(px(8.)))
+                    .when(collapsed, |d| d.px(px(2.)))
                     .child(
                         div()
                             .id("nav-settings")
@@ -2226,28 +2230,40 @@ impl AtwApp {
                             .items_center()
                             .gap(px(10.))
                             .w_full()
-                            .h(px(33.))
-                            .rounded(px(7.))
+                            .h(px(38.))
+                            .rounded(px(9.))
                             .cursor_pointer()
                             .when(collapsed, |d| d.justify_center())
-                            .when(!collapsed, |d| d.px(px(11.)))
+                            .when(!collapsed, |d| d.px(px(12.)))
                             .bg(rgb(if self.page == Page::Settings { t.accent_soft } else { t.sidebar }))
                             .hover(move |s| s.bg(rgb(t.surface2)))
                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Settings, cx)))
-                            .child(icon(t, Icon::Settings, 17.0, if self.page == Page::Settings { t.accent } else { t.muted }))
-                            .when(!collapsed, |d| d.child(div().text_size(px(13.)).font_weight(if self.page == Page::Settings { FontWeight::SEMIBOLD } else { FontWeight::NORMAL }).text_color(rgb(if self.page == Page::Settings { t.accent_text } else { t.text })).child("系统设置"))),
+                            .child(icon(t, Icon::Settings, 18.0, if self.page == Page::Settings { t.accent } else { t.muted }))
+                            .when(!collapsed, |d| d.child(div().flex_1().text_size(px(13.5)).font_weight(if self.page == Page::Settings { FontWeight::SEMIBOLD } else { FontWeight::NORMAL }).text_color(rgb(if self.page == Page::Settings { t.text } else { t.muted })).child("系统设置")))
+                            .when(!collapsed, |d| d.child(kbd(t, "="))),
                     )
-                    .child(div().w_full().h(px(1.)).bg(rgb(t.border_soft)).my(px(2.)))
+                    .child(div().w_full().h(px(1.)).bg(rgb(t.border_soft)).my(px(4.)))
                     .child(
-                        div()
-                            .flex().flex_row().items_center().gap(px(7.)).w_full()
-                            .when(collapsed, |d| d.justify_center())
-                            .when(!collapsed, |d| d.px(px(10.)).py(px(5.)))
-                            .child(div().w(px(7.)).h(px(7.)).rounded(px(99.)).flex_none().bg(rgb(dot_color)))
-                            .when(!collapsed, |d| d.child(
-                                div().flex_1().text_size(px(10.5)).text_color(rgb(t.muted)).whitespace_nowrap()
-                                    .child(if ok_src { if latency > 0 { format!("行情服务 {}ms", latency) } else { "行情服务已连接".into() } } else if api_ready { "本地服务运行中".into() } else { "服务待连接".into() }),
-                            )),
+                        div().flex().flex_col().gap(px(4.)).w_full()
+                            .when(!collapsed, |d| d.px(px(10.)))
+                            .child(
+                                div().flex().flex_row().items_center().gap(px(7.)).w_full()
+                                    .when(collapsed, |d| d.justify_center())
+                                    .child(div().w(px(6.)).h(px(6.)).rounded(px(99.)).flex_none().bg(rgb(dot_color)))
+                                    .when(!collapsed, |d| d.child(
+                                        div().flex_1().text_size(px(10.5)).text_color(rgb(t.muted)).whitespace_nowrap()
+                                            .child(if ok_src { if latency > 0 { format!("行情服务 {}ms", latency) } else { "行情服务已连接".into() } } else { "行情服务待连接".into() }),
+                                    )),
+                            )
+                            .child(
+                                div().flex().flex_row().items_center().gap(px(7.)).w_full()
+                                    .when(collapsed, |d| d.justify_center())
+                                    .child(div().w(px(6.)).h(px(6.)).rounded(px(99.)).flex_none().bg(rgb(if api_ready { t.good } else { t.faint })))
+                                    .when(!collapsed, |d| d.child(
+                                        div().flex_1().text_size(px(10.5)).text_color(rgb(t.muted)).whitespace_nowrap()
+                                            .child(if api_ready { format!("本地 MCP :{}", self.settings.api_port) } else { "本地 MCP 未启动".into() }),
+                                    )),
+                            ),
                     ),
             )
     }
@@ -2268,59 +2284,67 @@ impl AtwApp {
         let alert_count = self.signal.events.len();
         let statuses = if self.source_statuses.is_empty() { self.svc.data_status() } else { self.source_statuses.clone() };
         let latency = statuses.iter().filter(|s| s.ok).map(|s| s.latency_ms).min().unwrap_or(0);
+        let has_status = !statuses.is_empty();
+        let ok_src = statuses.iter().any(|s| s.ok);
+        let fresh_dot = if !has_status { t.faint } else if ok_src { t.good } else { t.up };
+        let fresh_text = if !has_status { "行情检测中".to_string() } else if ok_src { if latency > 0 { format!("行情 {}ms", latency) } else { "行情已连接".to_string() } } else { "行情异常".to_string() };
         let dark = self.settings.is_theme_dark();
         let drawer_on = self.drawer.is_some();
         let search_box = div()
-            .flex().flex_row().items_center().gap(px(6.))
-            .px(px(9.)).h(px(34.)).w(px(258.)).rounded(px(8.))
-            .bg(rgb(t.surface2)).border_1().border_color(rgb(t.border))
-            .child(icon(t, Icon::Search, 15.0, t.muted))
+            .flex().flex_row().items_center().gap(px(8.))
+            .px(px(12.)).h(px(36.)).w_full().max_w(px(430.)).rounded(px(10.))
+            .bg(rgb(t.surface)).border_1().border_color(rgb(t.border))
+            .child(icon(t, Icon::Search, 16.0, t.muted))
             .child(div().flex_1().min_w(px(0.)).child(self.search_input.clone()))
             .child(kbd(t, "Ctrl K"));
         div()
             .flex()
             .flex_row()
             .items_center()
-            .justify_between()
-            .gap(px(10.))
+            .gap(px(12.))
             .w_full()
             .h(px(54.))
             .flex_none()
             .relative()
-            .px(px(16.))
+            .px(px(18.))
             .bg(rgb(t.topbar))
             .border_b_1()
             .border_color(rgb(t.border))
             .child(
-                div().flex().flex_col().gap(px(1.)).min_w(px(0.)).flex_1()
-                    .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).text_color(rgb(t.text)).child(self.page.label()))
-                    .child(div().text_size(px(10.5)).text_color(rgb(t.faint)).whitespace_nowrap().child(Self::page_sub(self.page))),
+                div().flex().flex_col().gap(px(1.)).w(px(132.)).flex_none().min_w(px(0.))
+                    .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).text_color(rgb(t.text)).whitespace_nowrap().child(self.page.label()))
+                    .child(div().text_size(px(10.5)).text_color(rgb(t.faint)).whitespace_nowrap().overflow_hidden().child(Self::page_sub(self.page))),
+            )
+            .child(
+                div().flex().flex_row().items_center().justify_center().flex_1().min_w(px(120.))
+                    .child(search_box),
             )
             .child(
                 div().flex().flex_row().items_center().gap(px(8.)).flex_none()
-                    .child(search_box)
                     .child(
-                        div().flex().flex_row().items_center().gap(px(5.)).px(px(8.)).h(px(28.)).rounded(px(99.))
-                            .bg(rgb(t.surface2)).border_1().border_color(rgb(t.border_soft))
-                            .child(div().w(px(6.)).h(px(6.)).rounded(px(99.)).bg(rgb(phase_color)))
-                            .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).whitespace_nowrap().child(format!("A股 · {}", phase)))
-                            .child(div().w(px(1.)).h(px(10.)).bg(rgb(t.border)))
-                            .child(div().font_family("Consolas").text_size(px(10.5)).text_color(rgb(t.text)).child(clock))
+                        div().flex().flex_row().items_center().gap(px(6.)).px(px(10.)).h(px(32.)).rounded(px(99.))
+                            .bg(rgb(t.surface)).border_1().border_color(rgb(t.border))
+                            .child(div().w(px(7.)).h(px(7.)).rounded(px(99.)).bg(rgb(phase_color)))
+                            .child(div().text_size(px(11.)).text_color(rgb(t.muted)).whitespace_nowrap().child(phase.clone()))
+                            .child(div().w(px(1.)).h(px(11.)).bg(rgb(t.border)))
+                            .child(div().font_family("Consolas").text_size(px(11.)).text_color(rgb(t.text)).whitespace_nowrap().child(clock))
                             .when(sync_running, |d| d.child(div().text_size(px(10.)).text_color(rgb(t.accent)).child(format!("同步{:.0}%", sync_pct)))),
                     )
                     .child(
-                        div().id("top-fresh").flex().flex_row().items_center().gap(px(5.)).px(px(7.)).h(px(28.)).rounded(px(7.))
+                        div().id("top-fresh").flex().flex_row().items_center().gap(px(6.)).px(px(10.)).h(px(32.)).rounded(px(99.))
+                            .bg(rgb(t.surface)).border_1().border_color(rgb(t.border))
                             .hover(move |s| s.bg(rgb(t.surface2))).cursor_pointer()
                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Settings, cx)))
-                            .child(div().w(px(6.)).h(px(6.)).rounded(px(99.)).bg(rgb(t.good)))
-                            .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child(if latency > 0 { format!("行情 {}ms", latency) } else { "行情已连接".into() })),
+                            .child(div().w(px(7.)).h(px(7.)).rounded(px(99.)).bg(rgb(fresh_dot)))
+                            .child(div().font_family("Consolas").text_size(px(11.)).text_color(rgb(t.muted)).whitespace_nowrap().child(fresh_text.clone())),
                     )
                     .child(
-                        div().id("top-theme").flex().flex_row().items_center().gap(px(5.)).px(px(8.)).h(px(30.)).rounded(px(7.))
-                            .cursor_pointer().hover(move |s| s.bg(rgb(t.surface2)))
+                        div().id("top-theme").flex().flex_row().items_center().gap(px(6.)).px(px(10.)).h(px(34.)).rounded(px(9.))
+                            .bg(rgb(t.surface)).border_1().border_color(rgb(t.border))
+                            .cursor_pointer().hover(move |s| s.bg(rgb(t.surface2)).border_color(rgb(t.border)))
                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_theme(cx)))
-                            .child(icon(t, if dark { Icon::Moon } else { Icon::Sun }, 15.0, t.muted))
-                            .child(div().text_size(px(11.5)).text_color(rgb(t.muted)).child(if dark { "深色" } else { "浅色" })),
+                            .child(icon(t, if dark { Icon::Moon } else { Icon::Sun }, 15.0, if dark { t.accent_text } else { t.warn }))
+                            .child(div().text_size(px(12.)).font_weight(FontWeight::MEDIUM).text_color(rgb(t.text)).whitespace_nowrap().child(if dark { "深色" } else { "浅色" })),
                     )
                     .child(icon_btn_i(t, "top-kbd", Icon::Keyboard).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                         this.drawer = if this.drawer == Some(DrawerKind::Shortcuts) { None } else { Some(DrawerKind::Shortcuts) };
@@ -2350,11 +2374,7 @@ impl AtwApp {
                                 this.drawer = if this.drawer == Some(DrawerKind::Alerts) { None } else { Some(DrawerKind::Alerts) };
                                 cx.notify();
                             })))
-                            .when(alert_count > 0 && !drawer_on, |d| d.child(div().absolute().top(px(4.)).right(px(4.)).w(px(6.)).h(px(6.)).rounded(px(99.)).bg(rgb(t.up)))),
-                    )
-                    .child(
-                        div().flex().items_center().justify_center().w(px(30.)).h(px(30.)).rounded(px(99.))
-                            .bg(rgb(t.accent_soft)).text_color(rgb(t.accent_text)).text_size(px(12.)).font_weight(FontWeight::BOLD).child("A"),
+                            .when(alert_count > 0 && !drawer_on, |d| d.child(div().absolute().top(px(5.)).right(px(5.)).w(px(7.)).h(px(7.)).rounded(px(99.)).bg(rgb(t.up)))),
                     ),
             )
             .when(sync_running, |d| {
@@ -2520,13 +2540,9 @@ impl AtwApp {
 }
 
 impl gpui::Render for AtwApp {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = self.theme();
         cx.set_global(ThemeGlobal(t));
-        let vw = f32::from(window.viewport_size().width);
-        let sidebar_w = if self.sidebar_collapsed { 56.0 } else { 208.0 };
-        let col_w = (vw - sidebar_w).max(640.0);
-        let content_w = (col_w - 28.0).max(560.0);
         let page = match self.page {
             Page::Dashboard => self.page_dashboard(cx),
             Page::Stock => self.page_stock(cx),
@@ -2544,37 +2560,41 @@ impl gpui::Render for AtwApp {
         div()
             .relative()
             .flex()
-            .flex_col()
+            .flex_row()
             .size_full()
             .bg(rgb(t.bg))
             .text_color(rgb(t.text))
             .font_family("Microsoft YaHei UI")
-            .text_size(px(13.))
+            .text_size(px(12.5))
             .on_action(cx.listener(|this, _: &atw_app::FocusSearch, window, cx| this.focus_search(window, cx)))
-            .child(self.render_topbar(t, cx))
+            .child(self.render_sidebar(t, cx))
             .child(
-                div().flex().flex_row().flex_1().min_h(px(0.)).w_full()
-                    .child(self.render_sidebar(t, cx))
+                div().flex().flex_col().flex_1().min_w(px(0.)).h_full().relative().overflow_hidden()
+                    .child(self.render_topbar(t, cx))
                     .child(
-                        div().flex().flex_col().flex_1().min_w(px(0.)).h_full().relative().overflow_hidden()
+                        div().flex().flex_col().flex_1().min_h(px(0.)).w_full().relative().overflow_hidden()
                             .child(
                                 div()
                                     .id("main-scroll")
                                     .flex_1()
                                     .w_full()
                                     .overflow_y_scroll()
+                                    .track_scroll(&self.scroll_handle)
                                     .overflow_x_hidden()
-                                    .p(px(14.))
+                                    .p(px(16.))
                                     .child(
-                                        div().w(px(content_w)).child(
-                                            div()
-                                                .w_full()
-                                                .with_animation(
-                                                    ("page-fade", self.nav_seq),
-                                                    Animation::new(Duration::from_millis(120)).with_easing(|t| 1.0 - (1.0 - t).powi(3)),
-                                                    |el, delta| el.opacity(0.25 + 0.75 * delta).mt(px((1.0 - delta) * 4.0)),
-                                                )
-                                                .map_element(|el| el.child(page)),
+                                        div().flex().justify_center().w_full().min_w(px(0.)).child(
+                                            div().w_full().max_w(px(1560.)).min_w(px(0.)).child(
+                                                div()
+                                                    .w_full()
+                                                    .min_w(px(0.))
+                                                    .with_animation(
+                                                        ("page-fade", self.nav_seq),
+                                                        Animation::new(Duration::from_millis(120)).with_easing(|t| 1.0 - (1.0 - t).powi(3)),
+                                                        |el, delta| el.opacity(0.25 + 0.75 * delta).mt(px((1.0 - delta) * 4.0)),
+                                                    )
+                                                    .map_element(|el| el.child(page)),
+                                            ),
                                         ),
                                     ),
                             )
@@ -2590,13 +2610,13 @@ impl gpui::Render for AtwApp {
                                         .flex_row()
                                         .items_center()
                                         .gap(px(7.))
-                                        .px(px(13.))
+                                        .px(px(14.))
                                         .py(px(9.))
-                                        .rounded(px(8.))
+                                        .rounded(px(10.))
                                         .bg(rgb(if t.is_dark() { t.surface3 } else { t.text }))
                                         .border_1()
                                         .border_color(rgb(t.accent))
-                                        .text_size(px(12.))
+                                        .text_size(px(12.5))
                                         .text_color(rgb(if t.is_dark() { t.text } else { 0xFFFFFF }))
                                         .child(div().w(px(6.)).h(px(6.)).rounded(px(99.)).bg(rgb(t.accent)))
                                         .child(msg),

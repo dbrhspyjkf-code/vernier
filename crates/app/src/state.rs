@@ -94,13 +94,14 @@ impl Page {
         }
     }
 
-    /// 侧边栏分组：行情 / 研究 / 量化 / 资产。
+    /// 侧边栏分组：行情 / 研究 / 量化 / 交易；设置固定在底部。
     pub fn group(self) -> &'static str {
         match self {
             Page::Dashboard | Page::Stock | Page::News => "行情",
             Page::Screen | Page::Ai | Page::Agents | Page::Research => "研究",
-            Page::Quant | Page::Review | Page::Signal => "量化",
-            Page::Portfolio | Page::Settings => "资产",
+            Page::Quant => "量化",
+            Page::Review | Page::Signal | Page::Portfolio => "交易",
+            Page::Settings => "系统",
         }
     }
 }
@@ -1105,6 +1106,7 @@ pub struct AtwApp {
     pub confirm: Option<ConfirmDialog>,
     pub drawer: Option<DrawerKind>,
     pub settings_search_input: Entity<TextInput>,
+    pub scroll_handle: gpui::ScrollHandle,
 }
 
 pub fn make_input(cx: &mut Context<AtwApp>, placeholder: &str, initial: &str, password: bool) -> Entity<TextInput> {

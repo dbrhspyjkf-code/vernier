@@ -1,7 +1,7 @@
 //! 个股行情：交互式 K 线（周期/区间/副图/十字光标）、分时、五档、技术指标、资金筹码、财务、资讯、信号与决策。
 
 use crate::chart::{kline_chart, KlineGeom, KlineSub};
-use crate::icons::{icon, Icon};
+use crate::icons::Icon;
 use crate::state::AtwApp;
 use crate::state::*;
 use crate::widgets::*;
@@ -112,63 +112,20 @@ impl AtwApp {
             return fs;
         }
         let in_watch = self.settings.watchlist.contains(&self.stock.symbol);
-        let controls = if self.stock.is_index {
-            div()
-                .flex().flex_row().items_center().gap(px(6.)).flex_wrap()
-                .child(btn(t, "idx-back", "返回行情总览", false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Dashboard, cx))))
-        } else {
-            div()
-                .flex().flex_row().items_center().gap(px(6.)).flex_wrap()
-                .child(icon(t, Icon::Search, 14.0, t.muted))
-                .child(div().w(px(132.)).child(self.stock_input.clone()))
-                .child(btn_icon(t, "stock-load", Icon::Search, "加载", true, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.on_load_stock_click(cx))))
-                .child(btn_icon(t, "stock-watch", Icon::Star, if in_watch { "移出自选" } else { "加入自选" }, false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                    let sym = this.stock.symbol.clone();
-                    this.toggle_watchlist(sym, cx);
-                })))
-                .child(btn_icon(t, "stock-alert", Icon::Bell, "预警", false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Signal, cx))))
-                .child(btn_icon(t, "stock-ai", Icon::Sparkles, if self.stock.ai_loading { "AI 分析中…" } else { "AI 点评" }, false, self.stock.ai_loading).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.stock_ai_comment(cx))))
-        };
-
-        let mut root = div().flex().flex_col().gap(px(10.)).w_full();
-        root = root.child(page_title(t, "个股行情", "", Some(controls)));
-
-        if !self.settings.recent_symbols.is_empty() {
-            let mut recent = div().flex().flex_row().items_center().gap(px(6.)).flex_wrap().w_full()
-                .child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child("最近"));
-            for sym in self.settings.recent_symbols.clone().into_iter().take(6) {
-                let active = !self.stock.is_index && sym == self.stock.symbol;
-                let nm = self.display_name(&sym);
-                let label = if nm == sym { sym.clone() } else { format!("{} {}", sym, nm) };
-                let s = sym.clone();
-                recent = recent.child(chip_btn(t, eid(format!("recent-{sym}")), label, active).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.load_stock(s.clone(), cx))));
-            }
-            root = root.child(recent);
-        }
-
-        let mut quick = div().flex().flex_row().items_center().gap(px(6.)).flex_wrap().w_full();
-        if !self.settings.watchlist.is_empty() {
-            quick = quick.child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child("自选"));
-        }
-        for sym in self.settings.watchlist.clone() {
-            let active = !self.stock.is_index && sym == self.stock.symbol;
-            let s = sym.clone();
-            let nm = self.display_name(&sym);
-            let label = if nm == sym { sym.clone() } else { format!("{} {}", sym, nm) };
-            quick = quick.child(chip_btn(t, eid(format!("q-{sym}")), label, active).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.load_stock(s.clone(), cx))));
-        }
-        if !self.settings.watchlist.is_empty() {
-            root = root.child(quick);
-        }
-
+        let mut root = div().flex().flex_col().gap(px(10.)).w_full().min_w(px(0.));
         if let Some(e) = &self.stock.error {
             root = root.child(banner(t, &format!("加载失败：{e}"), t.up));
         }
         if self.stock.is_index {
+            root = root.child(
+                div().flex().flex_row().items_center().justify_between().w_full()
+                    .child(btn_icon(t, "idx-back", Icon::ChevronLeft, "返回行情总览", false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Dashboard, cx))))
+                    .child(div().text_size(px(11.)).text_color(rgb(t.faint)).child("指数行情")),
+            );
             return self.render_index_view(t, root, cx);
         }
         if self.stock.ctx.is_none() {
-            root = root.child(card(t).child(empty_state(t, if self.stock.loading { "正在加载个股数据…" } else { "输入股票代码或名称" })));
+            root = root.child(card(t).child(empty_state(t, if self.stock.loading { "正在加载个股数据…" } else { "在顶部搜索框中输入股票代码 / 名称 / 拼音首字母" })));
             return root;
         }
         let ctx = self.stock.ctx.clone().unwrap();
@@ -179,56 +136,138 @@ impl AtwApp {
         let chip = &ctx.chip;
         let color = t.change_color(q.change_pct);
 
-        // 顶部报价
-        // 6 格关键指标：每格两行键值，等宽对齐。
-        let stat_cells: Vec<[(&str, String, Option<u32>); 2]> = vec![
-            [("今开", fmt(q.open, 2), None), ("最高", if q.high > 0.0 { fmt(q.high, 2) } else { "--".into() }, None)],
-            [("最低", if q.low > 0.0 { fmt(q.low, 2) } else { "--".into() }, None), ("昨收", if q.prev_close > 0.0 { fmt(q.prev_close, 2) } else { "--".into() }, None)],
-            [("成交量", money(q.volume), None), ("成交额", money(q.amount), None)],
-            [("换手率", format!("{:.2}%", q.turnover), None), ("量比", format!("{:.2}", q.volume_ratio), None)],
-            [("PE", if q.pe != 0.0 { fmt(q.pe, 2) } else { "--".into() }, None), ("PB", if q.pb != 0.0 { fmt(q.pb, 2) } else { "--".into() }, None)],
-            [("总市值", if q.market_cap > 0.0 { money(q.market_cap) } else { "--".into() }, None), ("涨停/跌停", if q.high_limit > 0.0 { format!("{:.2}/{:.2}", q.high_limit, q.low_limit) } else { "--".into() }, Some(t.up))],
-        ];
-        let mut head_stats = div().flex().flex_row().gap(px(6.)).flex_wrap().w_full();
-        for cell in &stat_cells {
-            let mut col = div().flex().flex_col().gap(px(3.)).flex_1().min_w(px(142.)).px(px(9.)).py(px(6.)).rounded(px(6.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border_soft));
-            for (k, v, c) in cell {
-                col = col.child(
-                    div().flex().flex_row().items_center().justify_between().gap(px(6.))
-                        .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child(*k))
-                        .child(div().font_family("Consolas").text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(c.unwrap_or(t.text))).child(v.clone())),
-                );
-            }
-            head_stats = head_stats.child(col);
-        }
+        // 顶部报价卡片（对齐原型：名称代码 + 现价 + 关键价位 + 操作）
+        let updated = q.updated_at.split(' ').nth(1).unwrap_or(&q.updated_at).to_string();
+        let stat_item = |label: &str, value: String, c: Option<u32>| -> Div {
+            div().flex().flex_col().gap(px(2.))
+                .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child(label.to_string()))
+                .child(div().font_family("Consolas").text_size(px(12.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(c.unwrap_or(t.text))).child(value))
+        };
+        let stats_row = div().flex().flex_row().items_center().gap(px(16.)).flex_wrap()
+            .child(stat_item("今开", fmt(q.open, 2), None))
+            .child(stat_item("最高", if q.high > 0.0 { fmt(q.high, 2) } else { "--".into() }, Some(t.up)))
+            .child(stat_item("最低", if q.low > 0.0 { fmt(q.low, 2) } else { "--".into() }, Some(t.down)))
+            .child(stat_item("昨收", if q.prev_close > 0.0 { fmt(q.prev_close, 2) } else { "--".into() }, None))
+            .child(stat_item("成交量", money(q.volume), None))
+            .child(stat_item("成交额", money(q.amount), None));
+        let actions = div().flex().flex_row().items_center().gap(px(8.)).flex_wrap()
+            .child(btn_icon(t, "stock-watch", Icon::Star, if in_watch { "已自选" } else { "加自选" }, false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                let sym = this.stock.symbol.clone();
+                this.toggle_watchlist(sym, cx);
+            })))
+            .child(btn_icon(t, "stock-alert", Icon::Bell, "设预警", false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Signal, cx))))
+            .child(btn_icon(t, "stock-ai", Icon::Sparkles, if self.stock.ai_loading { "分析中…" } else { "AI 分析" }, true, self.stock.ai_loading).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.stock_ai_comment(cx))));
         let head = card(t)
             .child(
-                div().flex().flex_row().items_end().justify_between().gap(px(10.)).flex_wrap().w_full()
+                div().flex().flex_row().items_center().gap(px(14.)).flex_wrap().w_full().min_w(px(0.))
                     .child(
-                        div().flex().flex_col().gap(px(6.))
-                            .child(div().flex().flex_row().items_baseline().gap(px(8.)).flex_wrap()
-                                .child(div().text_size(px(22.)).font_weight(FontWeight::BOLD).text_color(rgb(t.text)).child(q.name.clone()))
-                                .child(div().text_size(px(12.)).font_weight(FontWeight::MEDIUM).text_color(rgb(t.muted)).child(q.symbol.clone())))
+                        div().flex().flex_col().gap(px(5.)).min_w(px(210.))
+                            .child(div().flex().flex_row().items_center().gap(px(8.)).flex_wrap()
+                                .child(div().text_size(px(23.)).font_weight(FontWeight::BOLD).text_color(rgb(t.text)).child(q.name.clone()))
+                                .child(div().font_family("Consolas").text_size(px(12.)).text_color(rgb(t.muted)).child(q.symbol.clone()))
+                                .when(!q.industry.is_empty(), |d| d.child(tag(t, &q.industry, t.accent)))
+                                .child(tag(t, Board::from_symbol(&q.symbol).label(), t.muted)))
                             .child(
-                                div().flex().flex_row().items_center().gap(px(5.)).flex_wrap()
-                                    .child(tag(t, Board::from_symbol(&q.symbol).label(), t.muted))
-                                    .when(!q.industry.is_empty(), |d| d.child(tag(t, &q.industry, t.accent)))
-                                    .child(tag(t, &dash.decision_type, score_color(t, dash.sentiment_score).0))
-                                    .child(tag(t, &format!("情绪 {:.1}", dash.sentiment_score), score_color(t, dash.sentiment_score).0))
-                                    .child(tag(t, &sig.verdict, if sig.verdict.contains("买入") { t.up } else if sig.verdict.contains("卖出") { t.down } else { t.muted })),
-                            ),
+                                div().flex().flex_row().items_baseline().gap(px(10.)).flex_wrap()
+                                    .child(div().font_family("Consolas").text_size(px(32.)).font_weight(FontWeight::BOLD).text_color(rgb(color)).child(format!("{:.2}", q.price)))
+                                    .child(div().font_family("Consolas").text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(color)).child(format!("{:+.2}", q.change)))
+                                    .child(div().font_family("Consolas").text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(color)).child(pct(q.change_pct)))
+                                    .child(div().flex().flex_row().items_center().gap(px(4.))
+                                        .child(div().w(px(6.)).h(px(6.)).rounded(px(99.)).bg(rgb(t.good)))
+                                        .child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child(if updated.is_empty() { "实时行情".to_string() } else { format!("实时 · {} 更新", updated) })))),
                     )
-                    .child(
-                        div().flex().flex_row().items_baseline().gap(px(8.))
-                            .child(div().text_size(px(32.)).font_weight(FontWeight::BOLD).text_color(rgb(color)).child(format!("{:.2}", q.price)))
-                            .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(color)).child(format!("{:+.2}", q.change)))
-                            .child(tag(t, pct(q.change_pct), color)),
-                    ),
-            )
-            .child(head_stats);
+                    .child(div().flex_1().min_w(px(260.)).child(stats_row))
+                    .child(actions),
+            );
         root = root.child(head);
 
-        // 页签（下划线滑动样式）
+        // 图表 + 右侧栏（五档盘口 / 资金流向 / 关键指标）
+        let chart = self.render_kline_panel(t, if self.stock.chart_expanded { 640.0 } else { 500.0 }, cx);
+
+        let (ob_card, wei) = if let Some(ob) = &q.order_book {
+            let max_vol = ob.asks.iter().chain(ob.bids.iter()).map(|x| x.volume).fold(1.0_f64, f64::max);
+            let bid_sum: f64 = ob.bids.iter().map(|x| x.volume).sum();
+            let ask_sum: f64 = ob.asks.iter().map(|x| x.volume).sum();
+            let wei = if bid_sum + ask_sum > 0.0 { (bid_sum - ask_sum) / (bid_sum + ask_sum) * 100.0 } else { 0.0 };
+            let level_row = |label: String, price: f64, volume: f64, is_ask: bool| -> Div {
+                let c = if is_ask { t.down } else { t.up };
+                let mut bg = rgb(c);
+                bg.a = 0.10;
+                let w = ((volume / max_vol) as f32).clamp(0.02, 1.0);
+                div().relative().flex().flex_row().items_center().gap(px(6.)).h(px(19.)).px(px(4.)).rounded(px(4.))
+                    .child(div().absolute().right(px(0.)).top(px(2.)).bottom(px(2.)).w(gpui::relative(w)).rounded(px(3.)).bg(bg))
+                    .child(div().w(px(30.)).flex_none().text_size(px(10.5)).text_color(rgb(t.muted)).child(label))
+                    .child(div().flex_1().font_family("Consolas").text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(c)).child(format!("{:.2}", price)))
+                    .child(div().w(px(46.)).flex_none().flex().justify_end().font_family("Consolas").text_size(px(10.5)).text_color(rgb(t.text)).child(format!("{:.0}", volume / 100.0)))
+            };
+            let mut rows = div().flex().flex_col().gap(px(1.)).w_full();
+            for (i, a) in ob.asks.iter().rev().enumerate() {
+                rows = rows.child(level_row(format!("卖{}", 5 - i), a.price, a.volume, true));
+            }
+            rows = rows.child(
+                div().flex().flex_row().items_center().justify_between().px(px(4.)).py(px(5.))
+                    .child(div().font_family("Consolas").text_size(px(15.)).font_weight(FontWeight::BOLD).text_color(rgb(color)).child(format!("{:.2}", q.price)))
+                    .child(tag(t, pct(q.change_pct), color))
+                    .child(div().font_family("Consolas").text_size(px(10.5)).text_color(rgb(t.muted)).child(format!("均价 {:.2}", q.avg_price))),
+            );
+            for (i, b) in ob.bids.iter().enumerate() {
+                rows = rows.child(level_row(format!("买{}", i + 1), b.price, b.volume, false));
+            }
+            (card(t).child(section_header(t, "五档盘口", Some(&format!("委比 {:+.1}%", wei))).child(tag(t, "实时", t.good))).child(rows), wei)
+        } else {
+            (card(t).child(section_header(t, "五档盘口", None)).child(empty_state(t, "暂无五档盘口")), 0.0)
+        };
+        let _ = wei;
+
+        let flow_card = if let Some(flow) = &ctx.flow {
+            let f = &flow.latest;
+            let items = [("超大单", f.super_large), ("大单", f.large), ("中单", f.medium), ("小单", f.small)];
+            let max_abs = items.iter().map(|(_, v)| v.abs()).fold(1.0_f64, f64::max);
+            let mut rows = div().flex().flex_col().gap(px(6.)).w_full();
+            for (label, v) in items {
+                let c = if v >= 0.0 { t.up } else { t.down };
+                rows = rows.child(
+                    div().flex().flex_row().items_center().gap(px(8.))
+                        .child(div().w(px(42.)).flex_none().text_size(px(11.)).text_color(rgb(t.muted)).child(label))
+                        .child(div().flex_1().min_w(px(30.)).child(progress(t, (v.abs() / max_abs * 100.0).clamp(3.0, 100.0), c)))
+                        .child(div().w(px(68.)).flex_none().flex().justify_end().font_family("Consolas").text_size(px(11.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(c)).child(money(v))),
+                );
+            }
+            let mc = if f.main >= 0.0 { t.up } else { t.down };
+            card(t).child(section_header(t, "资金流向", Some("今日主力净流入")).child(tag(t, money(f.main), mc))).child(rows)
+        } else {
+            card(t).child(section_header(t, "资金流向", None)).child(empty_state(t, "暂无资金流数据"))
+        };
+
+        let key_cell = |label: &str, value: String, c: Option<u32>| -> Div {
+            div().flex().flex_col().gap(px(1.)).w(gpui::relative(0.5)).min_w(px(105.))
+                .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child(label.to_string()))
+                .child(div().font_family("Consolas").text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(c.unwrap_or(t.text))).child(value))
+        };
+        let div_y = ctx.fundamentals.as_ref().map(|f| f.div_yield).unwrap_or(0.0);
+        let key_rows = div().flex().flex_col().gap(px(8.)).w_full()
+            .child(div().flex().flex_row().gap(px(8.)).w_full()
+                .child(key_cell("总市值", if q.market_cap > 0.0 { money(q.market_cap) } else { "--".into() }, None))
+                .child(key_cell("流通市值", if q.float_cap > 0.0 { money(q.float_cap) } else { "--".into() }, None)))
+            .child(div().flex().flex_row().gap(px(8.)).w_full()
+                .child(key_cell("市盈率 TTM", if q.pe != 0.0 { fmt(q.pe, 2) } else { "--".into() }, None))
+                .child(key_cell("市净率", if q.pb != 0.0 { fmt(q.pb, 2) } else { "--".into() }, None)))
+            .child(div().flex().flex_row().gap(px(8.)).w_full()
+                .child(key_cell("换手率", format!("{:.2}%", q.turnover), None))
+                .child(key_cell("股息率", if div_y > 0.0 { format!("{:.2}%", div_y) } else { "--".into() }, None)))
+            .child(div().flex().flex_row().gap(px(8.)).w_full()
+                .child(key_cell("量比", format!("{:.2}", q.volume_ratio), None))
+                .child(key_cell("振幅", format!("{:.2}%", q.amplitude), None)));
+        let key_card = card(t).child(section_header(t, "关键指标", None)).child(key_rows);
+        let side_col = div().flex().flex_col().gap(px(12.)).w(gpui::relative(0.31)).min_w(px(270.))
+            .child(ob_card).child(flow_card).child(key_card);
+        root = root.child(
+            div().flex().flex_row().flex_wrap().gap(px(12.)).items_start().w_full().min_w(px(0.))
+                .child(div().flex_1().min_w(px(420.)).child(chart))
+                .child(side_col),
+        );
+
+        // 页签（位于图表下方，与原型一致）
         let mut tab_row = underline_tabs(t);
         for tab in StockTab::ALL {
             let active = self.stock.tab == tab;
@@ -237,77 +276,52 @@ impl AtwApp {
                 cx.notify();
             })));
         }
-        root = root.child(tab_row);
+        root = root.child(
+            div().w_full().min_w(px(0.)).p(px(8.)).rounded(px(10.)).bg(rgb(t.surface)).border_1().border_color(rgb(t.border)).child(tab_row),
+        );
 
         match self.stock.tab {
             StockTab::Overview => {
-                let kline_card = self.render_kline_panel(t, if self.stock.chart_expanded { 620.0 } else { 380.0 }, cx);
-
-                // 分时 + 五档
-                let intraday = ctx.intraday.clone();
-                let (intra_line, intra_stats) = match &intraday {
-                    Some(i) if !i.points.is_empty() => {
-                        let prices: Vec<f64> = i.points.iter().map(|p| p.price).collect();
-                        let avgs: Vec<f64> = i.points.iter().map(|p| p.avg_price).collect();
-                        let high = prices.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
-                        let low = prices.iter().cloned().fold(f64::INFINITY, f64::min);
-                        (
-                            line_chart(t, vec![(prices.clone(), t.accent), (avgs, t.ma5)], 176.0),
-                            div().flex().flex_row().items_center().gap(px(10.)).flex_wrap().w_full()
-                                .child(div().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(i.date.clone()))
-                                .child(div().text_size(px(12.)).text_color(rgb(t.muted)).child(format!("昨收 {:.2}", i.prev_close)))
-                                .child(div().text_size(px(12.)).text_color(rgb(t.up)).child(format!("高 {:.2}", if high.is_finite() { high } else { i.prev_close })))
-                                .child(div().text_size(px(12.)).text_color(rgb(t.down)).child(format!("低 {:.2}", if low.is_finite() { low } else { i.prev_close }))),
-                        )
-                    }
-                    _ => (div().h(px(176.)).child(empty_state(t, "暂无分时")), div()),
-                };
-                let intra_day = intraday.as_ref().map(|i| i.date.clone()).unwrap_or_default();
-                let mut intra_card = card(t).flex_1().min_w(px(400.))
-                    .child(section_header(t, "分时走势", None).when(!intra_day.is_empty(), |d| d.child(tag(t, &intra_day, t.muted))))
-                    .child(intra_stats)
-                    .child(intra_line);
-                if let Some(i) = &intraday {
-                    if !i.points.is_empty() {
-                        let avg = i.points.last().map(|p| p.avg_price).unwrap_or(0.0);
-                        let first_t = i.points.first().map(|p| p.time.clone()).unwrap_or_default();
-                        let last_t = i.points.last().map(|p| p.time.clone()).unwrap_or_default();
-                        intra_card = intra_card.child(div().flex().flex_row().items_center().gap(px(12.)).w_full()
-                            .child(div().text_size(px(11.5)).text_color(rgb(t.ma5)).child(format!("均价 {:.2}", avg)))
-                            .child(div().text_size(px(11.)).text_color(rgb(t.faint)).child(format!("{} – {}", first_t, last_t))));
-                    }
+                let items: Vec<(&str, String, Option<u32>)> = vec![
+                    ("现价", fmt(q.price, 2), Some(color)),
+                    ("涨跌幅", pct(q.change_pct), Some(color)),
+                    ("振幅", format!("{:.2}%", q.amplitude), None),
+                    ("量比", format!("{:.2}", q.volume_ratio), None),
+                    ("换手率", format!("{:.2}%", q.turnover), None),
+                    ("成交额", money(q.amount), None),
+                    ("总市值", if q.market_cap > 0.0 { money(q.market_cap) } else { "--".into() }, None),
+                    ("流通市值", if q.float_cap > 0.0 { money(q.float_cap) } else { "--".into() }, None),
+                ];
+                let mut metrics = div().flex().flex_row().gap(px(2.)).flex_wrap().w_full();
+                for (k, v, c) in items {
+                    metrics = metrics.child(metric(t, k, v, None, c));
                 }
-                let mut ob_box = div().flex().flex_col().gap(px(2.)).w_full();
-                if let Some(ob) = &q.order_book {
-                    let max_vol = ob.asks.iter().chain(ob.bids.iter()).map(|x| x.volume).fold(1.0_f64, f64::max);
-                    let level_row = |side: &str, price: f64, volume: f64, is_ask: bool| -> Div {
-                        let c = if is_ask { t.down } else { t.up };
-                        let bg = if is_ask { t.down_soft } else { t.up_soft };
-                        let w = ((volume / max_vol) as f32).clamp(0.03, 1.0);
-                        div().flex().flex_row().items_center().gap(px(6.)).h(px(23.)).px(px(6.)).rounded(px(5.)).bg(rgb(bg))
-                            .child(div().w(px(66.)).text_size(px(11.)).font_weight(FontWeight::MEDIUM).text_color(rgb(c)).child(format!("{} {:.2}", side, price)))
-                            .child(div().flex_1().h(px(4.)).rounded(px(99.)).bg(rgb(t.surface2)).child(div().h_full().w(gpui::relative(w)).rounded(px(99.)).bg(rgb(c))))
-                            .child(div().w(px(48.)).text_size(px(10.5)).text_color(rgb(t.text)).child(format!("{:.0}", volume / 100.0)))
-                    };
-                    for a in ob.asks.iter().rev() {
-                        ob_box = ob_box.child(level_row("卖", a.price, a.volume, true));
+                let mut body = card(t).child(section_header(t, "行情摘要", None)).child(metrics);
+                if let Some(f) = &ctx.fundamentals {
+                    let debt = if f.assets > 0.0 { f.liabilities / f.assets * 100.0 } else { 0.0 };
+                    let fins: Vec<(&str, String, Option<u32>)> = vec![
+                        ("营业收入(TTM)", money(f.revenue_ttm), None),
+                        ("归母净利(TTM)", money(f.profit_ttm), Some(t.change_color(f.profit_yoy))),
+                        ("毛利率", format!("{:.2}%", f.gross_margin), None),
+                        ("净利率", format!("{:.2}%", f.net_margin), None),
+                        ("ROE(加权)", format!("{:.2}%", f.roe), Some(if f.roe >= 10.0 { t.good } else { t.warn })),
+                        ("资产负债率", format!("{:.2}%", debt), Some(if debt > 65.0 { t.warn } else { t.good })),
+                        ("经营现金流(TTM)", money(f.ocf_ttm), None),
+                        ("每股收益", format!("{:.3}", f.eps), None),
+                    ];
+                    let mut grid = div().flex().flex_col().gap(px(8.)).w_full();
+                    for chunk in fins.chunks(4) {
+                        let mut row = div().flex().flex_row().gap(px(2.)).w_full();
+                        for (k, v, c) in chunk {
+                            row = row.child(metric(t, k, v.clone(), None, *c));
+                        }
+                        grid = grid.child(row);
                     }
-                    ob_box = ob_box.child(
-                        div().flex().flex_row().items_center().justify_between().px(px(8.)).py(px(7.)).my(px(2.))
-                            .child(div().text_size(px(14.)).font_weight(FontWeight::BOLD).text_color(rgb(color)).child(format!("{:.2}", q.price)))
-                            .child(tag(t, pct(q.change_pct), color))
-                            .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child(format!("均价 {:.2}", q.avg_price))),
-                    );
-                    for b in &ob.bids {
-                        ob_box = ob_box.child(level_row("买", b.price, b.volume, false));
-                    }
-                    ob_box = ob_box.child(div().flex().flex_row().justify_between().pt(px(3.)).child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child(format!("外盘 {:.0} 手", ob.outer_vol / 100.0))).child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child(format!("内盘 {:.0} 手", ob.inner_vol / 100.0))));
-                } else {
-                    ob_box = ob_box.child(empty_state(t, "暂无五档"));
+                    body = body.child(divider(t))
+                        .child(section_header(t, "财务摘要", if f.report_date.is_empty() { None } else { Some(&f.report_date) }))
+                        .child(grid);
                 }
-                let ob_card = card(t).w(px(272.)).child(section_header(t, "五档盘口", None)).child(ob_box);
-                root = root.child(kline_card);
-                root = root.child(div().flex().flex_row().flex_wrap().gap(px(10.)).items_start().w_full().child(intra_card).child(ob_card));
+                root = root.child(body);
             }
             StockTab::Indicators => {
                 let price = q.price;
@@ -704,8 +718,7 @@ impl AtwApp {
                 .child(div().flex().flex_row().items_center().gap(px(6.)).flex_wrap().child(sub_btns).when(self.stock.chart_loading, |d| d.child(tag(t, "加载中…", t.muted))))
         };
         let draw_row = div().flex().flex_row().items_center().justify_between().gap(px(8.)).flex_wrap().w_full()
-            .child(div().flex().flex_row().items_center().gap(px(6.)).flex_wrap()
-                .child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child("画线"))
+            .child(div().flex().flex_row().items_center().gap(px(4.)).flex_wrap()
                 .child(draw_btns)
                 .when(!self.stock.drawings.is_empty(), |d| d.child(chip_btn(t, "draw-clear-all", format!("清除 {}", self.stock.drawings.len()), false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                     this.stock.drawings.clear();
@@ -713,8 +726,11 @@ impl AtwApp {
                     cx.notify();
                 })))))
             .child(div().flex().flex_row().items_center().gap(px(6.))
-                .child(div().text_size(px(10.)).text_color(rgb(t.faint)).child("滚轮缩放 · 拖拽平移 · 双击全屏"))
-                .child(chip_btn(t, "chart-expand", if self.stock.chart_expanded { "收起图表" } else { "展开图表" }, self.stock.chart_expanded).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                .when(!self.stock.is_index, |d| d.child(chip_btn(t, "chart-fullscreen", "全屏", self.stock.chart_fullscreen).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.stock.chart_fullscreen = true;
+                    cx.notify();
+                }))))
+                .child(chip_btn(t, "chart-expand", if self.stock.chart_expanded { "收起" } else { "放大" }, self.stock.chart_expanded).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                     this.stock.chart_expanded = !this.stock.chart_expanded;
                     cx.notify();
                 }))));
@@ -748,9 +764,15 @@ impl AtwApp {
         let view_idx = hover.map(|i| (start + i.min(vis_len.saturating_sub(1))).min(total.saturating_sub(1)));
         let ohlc_idx = view_idx.unwrap_or_else(|| total.saturating_sub(1));
         let bar_opt = self.stock.chart_bars.get(ohlc_idx).cloned();
+        let ma_at = |arr: &Vec<f64>| arr.get(ohlc_idx).copied().map(|v| fmt(v, 2)).unwrap_or_else(|| "--".into());
+        let ma_vals = [
+            ma_at(&self.stock.chart_ma.0),
+            ma_at(&self.stock.chart_ma.1),
+            ma_at(&self.stock.chart_ma.2),
+            ma_at(&self.stock.chart_ma.3),
+        ];
         let info_row = if let Some(b) = &bar_opt {
-            let ma_at = |arr: &Vec<f64>| arr.get(ohlc_idx).copied().map(|v| fmt(v, 2)).unwrap_or_else(|| "--".into());
-            div().flex().flex_row().items_center().gap(px(10.)).flex_wrap().w_full().px(px(10.)).py(px(6.)).rounded(px(8.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border_soft))
+            div().flex().flex_row().items_center().gap(px(10.)).flex_wrap().w_full().px(px(10.)).py(px(5.)).rounded(px(8.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border_soft))
                 .child(div().text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(b.date.clone()))
                 .child(div().text_size(px(12.)).text_color(rgb(t.muted)).child(format!("开 {}", fmt(b.open, 2))))
                 .child(div().text_size(px(12.)).text_color(rgb(t.muted)).child(format!("高 {}", fmt(b.high, 2))))
@@ -758,10 +780,6 @@ impl AtwApp {
                 .child(div().text_size(px(12.)).text_color(rgb(t.change_color(b.change_pct))).child(format!("收 {} ({:+.2}%)", fmt(b.close, 2), b.change_pct)))
                 .child(div().text_size(px(12.)).text_color(rgb(t.muted)).child(format!("量 {}", money(b.volume))))
                 .child(div().text_size(px(12.)).text_color(rgb(t.muted)).child(format!("额 {}", money(b.amount))))
-                .child(div().text_size(px(12.)).text_color(rgb(t.ma5)).child(format!("MA5 {}", ma_at(&self.stock.chart_ma.0))))
-                .child(div().text_size(px(12.)).text_color(rgb(t.ma10)).child(format!("MA10 {}", ma_at(&self.stock.chart_ma.1))))
-                .child(div().text_size(px(12.)).text_color(rgb(t.ma20)).child(format!("MA20 {}", ma_at(&self.stock.chart_ma.2))))
-                .child(div().text_size(px(12.)).text_color(rgb(t.ma60)).child(format!("MA60 {}", ma_at(&self.stock.chart_ma.3))))
         } else {
             div().child(empty_state(t, "暂无K线"))
         };
@@ -773,7 +791,7 @@ impl AtwApp {
                     .cursor_pointer().when(!vis, |d| d.opacity(0.4)).hover(move |s| s.bg(rgb(t.surface2)))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| { this.stock.ma_visible[i] = !this.stock.ma_visible[i]; cx.notify(); }))
                     .child(div().w(px(8.)).h(px(2.)).rounded(px(99.)).bg(rgb(c)))
-                    .child(div().font_family("Consolas").text_size(px(10.5)).text_color(rgb(c)).child(label)),
+                    .child(div().font_family("Consolas").text_size(px(10.5)).text_color(rgb(c)).child(format!("{} {}", label, ma_vals[i]))),
             );
         }
         if self.stock.draw_tool != DrawTool::Cursor {

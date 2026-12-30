@@ -11,17 +11,17 @@ pub fn card(t: Theme) -> Div {
     div()
         .flex()
         .flex_col()
-        .gap(px(9.))
-        .p(px(12.))
-        .rounded(px(8.))
+        .gap(px(10.))
+        .p(px(14.))
+        .rounded(px(10.))
         .bg(rgb(t.surface))
         .border_1()
         .border_color(rgb(t.border))
         .overflow_hidden()
 }
 
-/// 卡片标题：左侧短强调条 + 标题；右侧可继续追加徽标/操作。
-pub fn section_header(t: Theme, title: &str, _sub: Option<&str>) -> Div {
+/// 卡片标题：标题 + 可选副标题；右侧可继续追加徽标/操作。
+pub fn section_header(t: Theme, title: &str, sub: Option<&str>) -> Div {
     div()
         .flex()
         .flex_row()
@@ -34,14 +34,14 @@ pub fn section_header(t: Theme, title: &str, _sub: Option<&str>) -> Div {
             div()
                 .flex()
                 .flex_row()
-                .items_center()
-                .gap(px(7.))
-                .child(div().w(px(3.)).h(px(12.)).rounded(px(99.)).bg(rgb(t.accent)))
-                .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(title.to_string())),
+                .items_baseline()
+                .gap(px(9.))
+                .child(div().text_size(px(14.5)).font_weight(FontWeight::BOLD).text_color(rgb(t.text)).child(title.to_string()))
+                .when_some(sub, |d, s| d.child(div().text_size(px(11.5)).text_color(rgb(t.faint)).child(s.to_string()))),
         )
 }
 
-pub fn page_title(t: Theme, title: &str, _sub: &str, right: Option<Div>) -> Div {
+pub fn page_title(t: Theme, title: &str, sub: &str, right: Option<Div>) -> Div {
     div()
         .flex()
         .flex_row()
@@ -54,10 +54,10 @@ pub fn page_title(t: Theme, title: &str, _sub: &str, right: Option<Div>) -> Div 
             div()
                 .flex()
                 .flex_row()
-                .items_center()
-                .gap(px(9.))
-                .child(div().w(px(4.)).h(px(18.)).rounded(px(99.)).bg(rgb(t.accent)))
-                .child(div().text_size(px(20.)).font_weight(FontWeight::BOLD).text_color(rgb(t.text)).child(title.to_string())),
+                .items_baseline()
+                .gap(px(12.))
+                .child(div().text_size(px(20.)).font_weight(FontWeight::BOLD).text_color(rgb(t.text)).child(title.to_string()))
+                .when(!sub.is_empty(), |d| d.child(div().text_size(px(12.5)).text_color(rgb(t.muted)).child(sub.to_string()))),
         )
         .when_some(right, |d, r| d.child(r))
 }
@@ -74,15 +74,15 @@ pub fn btn(t: Theme, id: impl Into<SharedString>, label: impl Into<SharedString>
         .flex_row()
         .items_center()
         .justify_center()
-        .gap(px(5.))
-        .px(px(11.))
-        .py(px(5.5))
-        .rounded(px(6.))
+        .gap(px(6.))
+        .px(px(12.))
+        .py(px(6.))
+        .rounded(px(8.))
         .bg(rgb(bg))
         .border_1()
         .border_color(rgb(border))
-        .text_size(px(12.))
-        .font_weight(FontWeight::MEDIUM)
+        .text_size(px(12.5))
+        .font_weight(FontWeight::SEMIBOLD)
         .text_color(rgb(fg))
         .whitespace_nowrap()
         .when(disabled, |d| d.opacity(0.45))
@@ -126,10 +126,10 @@ pub fn chip_btn(t: Theme, id: impl Into<SharedString>, label: impl Into<SharedSt
         .id(id)
         .flex()
         .items_center()
-        .gap(px(4.))
-        .px(px(9.))
+        .gap(px(5.))
+        .px(px(10.))
         .py(px(4.))
-        .rounded(px(7.))
+        .rounded(px(99.))
         .bg(rgb(if active { t.accent_soft } else { t.surface2 }))
         .border_1()
         .border_color(rgb(if active { t.accent } else { t.border_soft }))
@@ -877,9 +877,9 @@ pub fn icon_btn_i(t: Theme, id: impl Into<SharedString>, kind: Icon) -> Stateful
         .flex()
         .items_center()
         .justify_center()
-        .w(px(30.))
-        .h(px(30.))
-        .rounded(px(6.))
+        .w(px(34.))
+        .h(px(34.))
+        .rounded(px(9.))
         .border_1()
         .border_color(rgb(t.border_soft))
         .bg(rgb(t.surface))
@@ -901,15 +901,15 @@ pub fn btn_icon(t: Theme, id: impl Into<SharedString>, kind: Icon, label: impl I
         .flex_row()
         .items_center()
         .justify_center()
-        .gap(px(5.))
-        .px(px(10.))
-        .py(px(5.))
-        .rounded(px(6.))
+        .gap(px(6.))
+        .px(px(12.))
+        .py(px(6.))
+        .rounded(px(8.))
         .bg(rgb(bg))
         .border_1()
         .border_color(rgb(border))
-        .text_size(px(12.))
-        .font_weight(FontWeight::MEDIUM)
+        .text_size(px(12.5))
+        .font_weight(FontWeight::SEMIBOLD)
         .text_color(rgb(fg))
         .whitespace_nowrap()
         .when(disabled, |d| d.opacity(0.45))
@@ -918,7 +918,7 @@ pub fn btn_icon(t: Theme, id: impl Into<SharedString>, kind: Icon, label: impl I
                 .hover(move |s| s.bg(rgb(if primary { t.accent_hover } else { t.surface3 })).border_color(rgb(if primary { t.accent_hover } else { t.border })))
                 .active(move |s| s.bg(rgb(if primary { t.accent_hover } else { t.surface2 })))
         })
-        .child(icon(t, kind, 14.0, fg))
+        .child(icon(t, kind, 15.0, fg))
         .child(label)
 }
 
@@ -1056,9 +1056,9 @@ pub fn arc_gauge(t: Theme, score: f64, width: f32, height: f32) -> Div {
                 let ox = f32::from(bounds.origin.x);
                 let oy = f32::from(bounds.origin.y);
                 let cx0 = ox + w * 0.5;
-                let cy0 = oy + h * 0.78;
-                let r = (w * 0.5 - 12.0).min(h * 0.66).max(20.0);
-                let thick = (r * 0.16).max(6.0);
+                let cy0 = oy + h * 0.82;
+                let r = (w * 0.5 - 14.0).min(h * 0.68).max(20.0);
+                let thick = (r * 0.17).max(8.0);
                 let mut arc = |from: f32, to: f32, rad: f32, color: u32, alpha: f32| {
                     let mut b = PathBuilder::stroke(px(thick));
                     let steps = 40usize;
@@ -1074,28 +1074,26 @@ pub fn arc_gauge(t: Theme, score: f64, width: f32, height: f32) -> Div {
                         window.paint_path(path, c);
                     }
                 };
-                arc(0.0, 180.0, r, surface3, 0.9);
+                arc(0.0, 180.0, r, surface3, 0.95);
                 arc(0.0, 60.0, r, accent2, 0.95);
                 arc(60.0, 120.0, r, warn, 0.95);
                 arc(120.0, 180.0, r, up, 0.95);
                 let frac = (score.clamp(0.0, 100.0) as f32) / 100.0;
                 let ang = (180.0 + 180.0 * frac).to_radians();
-                let r_in = r * 0.58;
-                let r_out = r * 0.86;
-                let mut needle = PathBuilder::stroke(px(2.2));
-                needle.move_to(point(px(cx0 + r_in * ang.cos()), px(cy0 + r_in * ang.sin())));
-                needle.line_to(point(px(cx0 + r_out * ang.cos()), px(cy0 + r_out * ang.sin())));
+                let mut needle = PathBuilder::stroke(px(3.0));
+                needle.move_to(point(px(cx0), px(cy0)));
+                needle.line_to(point(px(cx0 + r * 0.84 * ang.cos()), px(cy0 + r * 0.84 * ang.sin())));
                 if let Ok(path) = needle.build() {
                     window.paint_path(path, rgb(text));
                 }
-                let dot = gpui::Bounds { origin: point(px(cx0 - 3.0), px(cy0 - 3.0)), size: gpui::size(px(6.0), px(6.0)) };
-                window.paint_quad(quad(dot, px(3.0), rgb(text), px(0.), transparent_black(), BorderStyle::Solid));
+                let dot = gpui::Bounds { origin: point(px(cx0 - 5.0), px(cy0 - 5.0)), size: gpui::size(px(10.0), px(10.0)) };
+                window.paint_quad(quad(dot, px(5.0), rgb(surface3), px(2.0), rgb(text), BorderStyle::Solid));
                 let s = format!("{:.0}", score);
-                paint_chart_text(window, cx, &s, cx0 - s.chars().count() as f32 * 5.8, cy0 - thick - 44.0, text, 23.0);
-                paint_chart_text(window, cx, "/100", cx0 + 10.0, cy0 - thick - 20.0, muted, 9.5);
+                paint_chart_text(window, cx, &s, cx0 - s.chars().count() as f32 * 10.0, cy0 - thick - 54.0, text, 34.0);
+                paint_chart_text(window, cx, "/100", cx0 + 16.0, cy0 - thick - 20.0, muted, 10.0);
                 let _ = oy;
-                paint_chart_text(window, cx, "冰点", ox + 6.0, cy0 + 4.0, muted, 9.5);
-                paint_chart_text(window, cx, "亢奋", ox + w - 26.0, cy0 + 4.0, muted, 9.5);
+                paint_chart_text(window, cx, "冰点 0", ox + 6.0, cy0 + 8.0, muted, 10.0);
+                paint_chart_text(window, cx, "沸腾 100", ox + w - 50.0, cy0 + 8.0, muted, 10.0);
             },
         )
         .size_full(),
@@ -1448,6 +1446,112 @@ pub fn treemap(t: Theme, items: Vec<(String, f64, f64)>, height: f32) -> Div {
                     }
                 }
                 let _ = text;
+            },
+        )
+        .size_full(),
+    )
+}
+
+/// 资金流向：主力净流入/净流出到行业板块的桑基流向图。
+/// 只使用真实板块主力净额；输入为 (板块名, 正数金额)。
+pub fn capital_flow_sankey(t: Theme, inflows: Vec<(String, f64)>, outflows: Vec<(String, f64)>, height: f32) -> Div {
+    let up = t.up;
+    let down = t.down;
+    let text = t.text;
+    let muted = t.muted;
+    let surface3 = t.surface3;
+    let track = t.surface2;
+    let mut ins = inflows;
+    let mut outs = outflows;
+    ins.retain(|(_, v)| *v > 0.0);
+    outs.retain(|(_, v)| *v > 0.0);
+    ins.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+    outs.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+    ins.truncate(4);
+    outs.truncate(3);
+    let total_in: f64 = ins.iter().map(|(_, v)| *v).sum();
+    let total_out: f64 = outs.iter().map(|(_, v)| *v).sum();
+    let fmt_amt = move |v: f64| -> String {
+        if v >= 1e8 { format!("{:.1}亿", v / 1e8) } else if v >= 1e4 { format!("{:.0}万", v / 1e4) } else { format!("{:.0}", v) }
+    };
+    let data_in = ins.clone();
+    let data_out = outs.clone();
+    div().w_full().h(px(height)).child(
+        canvas(
+            move |_, _, _| {},
+            move |bounds, _, window, cx| {
+                let ox = f32::from(bounds.origin.x);
+                let oy = f32::from(bounds.origin.y);
+                let w = f32::from(bounds.size.width);
+                let h = f32::from(bounds.size.height);
+                if w < 80.0 || h < 80.0 { return; }
+                let has_in = !data_in.is_empty();
+                let has_out = !data_out.is_empty();
+                let (in_top, in_bot, out_top, out_bot) = match (has_in, has_out) {
+                    (true, true) => (oy + 16.0, oy + h * 0.46, oy + h * 0.54, oy + h - 14.0),
+                    (true, false) => (oy + 16.0, oy + h - 14.0, 0.0, 0.0),
+                    (false, true) => (0.0, 0.0, oy + 16.0, oy + h - 14.0),
+                    _ => (0.0, 0.0, 0.0, 0.0),
+                };
+                let source_x = ox + 78.0;
+                let target_x = (ox + w - 118.0).max(source_x + 40.0);
+                let node_w = 7.0;
+                let gap = 5.0_f32;
+
+                let mut draw_group = |items: &[(String, f64)], total: f64, top: f32, bottom: f32, is_in: bool| {
+                    if items.is_empty() || bottom <= top { return; }
+                    let color = if is_in { up } else { down };
+                    let avail = bottom - top;
+                    let n = items.len() as f32;
+                    let usable = (avail - gap * (n - 1.0)).max(8.0);
+                    let mut cy = top;
+                    let source_mid = (top + bottom) * 0.5;
+                    for (idx, (name, amount)) in items.iter().enumerate() {
+                        let ih = (usable * (*amount / total.max(1e-9)) as f32).max(7.0);
+                        let target_mid = cy + ih * 0.5;
+                        // 流向带：从主力来源节点到行业节点
+                        let mut ribbon = PathBuilder::stroke(px(ih.max(5.0) * 0.72));
+                        let steps = 18usize;
+                        for s in 0..=steps {
+                            let tt = s as f32 / steps as f32;
+                            let e = tt * tt * (3.0 - 2.0 * tt);
+                            let bx = source_x + (target_x - source_x) * tt;
+                            let by = source_mid + (target_mid - source_mid) * e;
+                            if s == 0 { ribbon.move_to(point(px(bx), px(by))); } else { ribbon.line_to(point(px(bx), px(by))); }
+                        }
+                        if let Ok(path) = ribbon.build() {
+                            let mut c = rgb(color);
+                            c.a = 0.20;
+                            window.paint_path(path, c);
+                        }
+                        // 行业节点
+                        window.paint_quad(quad(
+                            gpui::Bounds { origin: point(px(target_x), px(cy)), size: gpui::size(px(node_w), px(ih)) },
+                            px(2.5), rgb(color), px(0.), transparent_black(), BorderStyle::Solid,
+                        ));
+                        let label: String = name.chars().take(5).collect();
+                        paint_chart_text(window, cx, &label, target_x + node_w + 8.0, cy - 2.0, text, 10.5);
+                        let amt = format!("{}{}", if is_in { "+" } else { "-" }, fmt_amt(*amount));
+                        paint_chart_text(window, cx, &amt, target_x + node_w + 8.0, cy + 11.0, color, 9.5);
+                        cy += ih + gap;
+                        let _ = idx;
+                    }
+                    // 来源节点与标签
+                    window.paint_quad(quad(
+                        gpui::Bounds { origin: point(px(source_x), px(top)), size: gpui::size(px(node_w), px((bottom - top).max(4.0))) },
+                        px(3.0), rgb(color), px(0.), transparent_black(), BorderStyle::Solid,
+                    ));
+                    let title = if is_in { "主力流入" } else { "主力流出" };
+                    paint_chart_text(window, cx, title, ox + 4.0, source_mid - 14.0, muted, 10.5);
+                    let amount = format!("{}{}", if is_in { "+" } else { "-" }, fmt_amt(total));
+                    paint_chart_text(window, cx, &amount, ox + 4.0, source_mid - 1.0, color, 11.5);
+                };
+                draw_group(&data_in, total_in, in_top, in_bot, true);
+                draw_group(&data_out, total_out, out_top, out_bot, false);
+                if !has_in && !has_out {
+                    paint_chart_text(window, cx, "暂无行业资金流向数据", ox + 20.0, oy + h * 0.45, muted, 11.0);
+                }
+                let _ = (track, surface3);
             },
         )
         .size_full(),

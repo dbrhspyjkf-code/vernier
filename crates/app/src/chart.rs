@@ -87,7 +87,7 @@ fn tail(v: &[f64], _start: usize, vis_len: usize) -> Vec<f64> {
     }
 }
 
-fn line_path(values: &[f64], x_of: impl Fn(usize) -> f32, y_of: impl Fn(f64) -> f32, width: f32) -> Option<gpui::Path<gpui::Pixels>> {
+fn line_path(values: &[f64], x_of: impl Fn(usize) -> f32, y_of: impl Fn(f64) -> f32, width: f32) -> Option<gpui::Path> {
     let mut b = PathBuilder::stroke(px(width));
     let mut started = false;
     for (i, v) in values.iter().enumerate() {
@@ -117,7 +117,7 @@ fn paint_text(window: &mut Window, cx: &mut App, text: &str, x: f32, y: f32, col
         strikethrough: None,
     };
     let line = window.text_system().shape_line(SharedString::from(text.to_string()), px(size_px), &[run], None);
-    let _ = line.paint(point(px(x), px(y)), px(size_px + 3.0), window, cx);
+    let _ = line.paint(point(px(x), px(y)), px(size_px + 3.0), gpui::TextAlign::Left, None, window, cx);
 }
 
 fn thin_h(window: &mut Window, x: f32, y: f32, w: f32, color: u32, alpha: f32) {
@@ -132,7 +132,7 @@ fn thin_v(window: &mut Window, x: f32, y: f32, h: f32, color: u32, alpha: f32) {
     window.paint_quad(gpui::quad(Bounds { origin: point(px(x), px(y)), size: size(px(1.0), px(h)) }, px(0.), c, px(0.), gpui::transparent_black(), BorderStyle::Solid));
 }
 
-fn dot_line(window: &mut Window, path: Option<gpui::Path<gpui::Pixels>>, color: u32) {
+fn dot_line(window: &mut Window, path: Option<gpui::Path>, color: u32) {
     if let Some(p) = path {
         window.paint_path(p, rgb(color));
     }

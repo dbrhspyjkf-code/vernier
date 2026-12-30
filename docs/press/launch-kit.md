@@ -30,7 +30,7 @@ Body:
 atw is a Windows desktop workbench for China A-share research. It combines real-time market data, a K-line workspace, a full-market screener, backtesting, factor research, optional DeepSeek multi-agent analysis, portfolio risk analytics, and a local REST/MCP API in a single Rust binary.
 
 A few implementation notes:
-- GPUI 0.2.2 for the native UI; charts and dense tables render on the GPU.
+- GPUI 0.3 + GPUI Component 1.2 for the native UI; charts and dense tables render on the GPU.
 - Relations are stored in SQLite (WAL); full-market daily/weekly/monthly bars and snapshot caches are shared by charts, screeners, factors and backtests.
 - Providers are capability chains with retries, TTL caching and circuit breakers.
 - Optional DeepSeek key enables AI chat, natural-language screening, multi-agent analysis and deep research.

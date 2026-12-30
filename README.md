@@ -16,7 +16,8 @@ Live quotes · K-line workspace · screening · 41 backtests · DeepSeek agents 
 
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4)
 ![Rust](https://img.shields.io/badge/Rust-2024%20edition-orange)
-![UI](https://img.shields.io/badge/UI-GPUI-0ea5e9)
+![UI](https://img.shields.io/badge/UI-GPUI%200.3-0ea5e9)
+![Components](https://img.shields.io/badge/components-GPUI%20Component%201.2-1B66E8)
 ![Icons](https://img.shields.io/badge/icons-Lucide-000000)
 ![Fonts](https://img.shields.io/badge/fonts-Manrope%20%2B%20JetBrains%20Mono-3E7BFA)
 ![Storage](https://img.shields.io/badge/storage-SQLite-003B57)
@@ -166,7 +167,7 @@ Works with Claude Code, Cursor, Cline and any MCP client that supports HTTP tran
 
 ## Build from Source
 
-Requirements: Rust stable toolchain, Windows 10/11 x64. The MSVC or GNU Windows Rust toolchain can be used; the project uses GPUI 0.2.2 and bundled SQLite.
+Requirements: Rust stable toolchain, Windows 10/11 x64. The MSVC or GNU Windows Rust toolchain can be used; the project uses GPUI 0.3, GPUI Component 1.2 and bundled SQLite.
 
 ```powershell
 git clone https://github.com/yaoyue123/atw.git

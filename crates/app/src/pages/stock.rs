@@ -541,7 +541,7 @@ impl AtwApp {
                     content = content.child(div().flex().flex_row().flex_wrap().gap(px(10.)).items_start().w_full()
                         .child(div().flex_1().min_w(px(340.)).child(profile_card))
                         .child(div().flex_1().min_w(px(300.)).flex().flex_col().gap(px(10.)).child(holders_card).child(div_card))
-                        .child(div().w(px(300.)).flex_grow().child(extra_card)));
+                        .child(div().w(px(300.)).flex_grow(1.0).child(extra_card)));
                 } else {
                     content = content.child(card(t).child(empty_state(t, "暂无 F10 数据")));
                 }

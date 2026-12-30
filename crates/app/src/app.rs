@@ -5,6 +5,8 @@ use crate::state::*;
 use crate::theme::{Theme, ThemeGlobal};
 use crate::widgets::*;
 use gpui::prelude::*;
+use gpui_component::avatar::Avatar;
+use gpui_component::button::{Button, ButtonVariants as _};
 use gpui::{div, linear_color_stop, linear_gradient, px, rgb, Animation, AnimationExt, AppContext, ClickEvent, Context, Div, FontWeight, SharedString, Window};
 use atw_core::ai::{self, ChatTurn};
 use atw_core::alert::{self, AlertKind, AlertRule};
@@ -24,6 +26,35 @@ use std::collections::HashMap;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
+
+fn sync_gc_theme(cx: &mut gpui::App, t: Theme) {
+    use gpui_component::{Theme as GcTheme, ThemeMode as GcMode};
+    GcTheme::change(if t.is_dark() { GcMode::Dark } else { GcMode::Light }, None, cx);
+    GcTheme::update(cx, |theme| {
+        theme.font_family = "Manrope".into();
+        theme.mono_font_family = "JetBrains Mono".into();
+        theme.font_size = px(13.);
+        theme.mono_font_size = px(11.5);
+        theme.radius = px(8.);
+        theme.radius_lg = px(12.);
+        theme.colors.background = rgb(t.bg).into();
+        theme.colors.foreground = rgb(t.text).into();
+        theme.colors.border = rgb(t.border).into();
+        theme.colors.primary = rgb(t.accent).into();
+        theme.colors.primary_foreground = rgb(0xFFFFFF).into();
+        theme.colors.primary_hover = rgb(t.accent_hover).into();
+        theme.colors.primary_active = rgb(t.accent).into();
+        theme.colors.muted = rgb(t.surface2).into();
+        theme.colors.muted_foreground = rgb(t.muted).into();
+        theme.colors.secondary = rgb(t.surface2).into();
+        theme.colors.secondary_foreground = rgb(t.text).into();
+        theme.colors.danger = rgb(t.up).into();
+        theme.colors.success = rgb(t.good).into();
+        theme.colors.warning = rgb(t.warn).into();
+        theme.colors.skeleton = rgb(t.surface3).into();
+        theme.colors.ring = rgb(t.accent).into();
+    });
+}
 
 fn make_service(settings: &Settings) -> Arc<MarketService> {
     let proxy = settings.proxy.trim();
@@ -49,6 +80,7 @@ impl AtwApp {
         let history_status = svc.history_sync_status(settings.history_days.clamp(30, 3650));
         let theme = Theme::for_dark(settings.is_theme_dark());
         cx.set_global(ThemeGlobal(theme));
+        sync_gc_theme(cx, theme);
         let sensitivity = match settings.sensitivity.as_str() {
             "sensitive" => Sensitivity::Sensitive,
             "strict" => Sensitivity::Strict,
@@ -1684,7 +1716,9 @@ impl AtwApp {
     pub fn toggle_theme(&mut self, cx: &mut Context<Self>) {
         self.settings.theme = if self.settings.is_theme_dark() { "light".into() } else { "dark".into() };
         self.store.save_settings(&self.settings);
-        cx.set_global(ThemeGlobal(self.theme()));
+        let t = self.theme();
+        cx.set_global(ThemeGlobal(t));
+        sync_gc_theme(cx, t);
         cx.notify();
     }
 
@@ -2299,6 +2333,10 @@ impl AtwApp {
         let fresh_text = if !has_status { "行情检测中".to_string() } else if ok_src { if latency > 0 { format!("行情 {}ms", latency) } else { "行情已连接".to_string() } } else { "行情异常".to_string() };
         let dark = self.settings.is_theme_dark();
         let drawer_on = self.drawer.is_some();
+        let weak_theme = cx.weak_entity();
+        let weak_kbd = cx.weak_entity();
+        let weak_refresh = cx.weak_entity();
+        let weak_bell = cx.weak_entity();
         let search_box = div()
             .flex().flex_row().items_center().gap(px(8.))
             .px(px(12.)).h(px(36.)).w_full().max_w(px(430.)).rounded(px(10.))
@@ -2348,48 +2386,104 @@ impl AtwApp {
                             .child(div().font_family("JetBrains Mono").text_size(px(11.)).text_color(rgb(t.muted)).whitespace_nowrap().child(fresh_text.clone())),
                     )
                     .child(
-                        div().id("top-theme").flex().flex_row().items_center().gap(px(6.)).px(px(10.)).h(px(34.)).rounded(px(9.))
-                            .bg(rgb(t.surface)).border_1().border_color(rgb(t.border))
-                            .cursor_pointer().hover(move |s| s.bg(rgb(t.surface2)).border_color(rgb(t.border)))
-                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_theme(cx)))
-                            .child(icon(t, if dark { Icon::Moon } else { Icon::Sun }, 15.0, if dark { t.accent_text } else { t.warn }))
-                            .child(div().text_size(px(12.)).font_weight(FontWeight::MEDIUM).text_color(rgb(t.text)).whitespace_nowrap().child(if dark { "深色" } else { "浅色" })),
+                        Button::new("top-theme")
+                            .ghost()
+                            .rounded(px(9.))
+                            .h(px(34.))
+                            .px(px(10.))
+                            .bg(rgb(t.surface))
+                            .border_1()
+                            .border_color(rgb(t.border))
+                            .tooltip("切换浅色 / 深色主题")
+                            .on_click(move |_, _, cx| {
+                                let _ = weak_theme.update(cx, |this, cx| {
+                                    this.toggle_theme(cx);
+                                    cx.notify();
+                                });
+                            })
+                            .child(
+                                div().flex().flex_row().items_center().gap(px(6.))
+                                    .child(icon(t, if dark { Icon::Moon } else { Icon::Sun }, 15.0, if dark { t.accent_text } else { t.warn }))
+                                    .child(div().text_size(px(12.)).font_weight(FontWeight::MEDIUM).text_color(rgb(t.text)).whitespace_nowrap().child(if dark { "深色" } else { "浅色" })),
+                            ),
                     )
-                    .child(icon_btn_i(t, "top-kbd", Icon::Keyboard).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.drawer = if this.drawer == Some(DrawerKind::Shortcuts) { None } else { Some(DrawerKind::Shortcuts) };
-                        cx.notify();
-                    })))
-                    .child(icon_btn_i(t, "top-refresh", Icon::Refresh).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        match this.page {
-                            Page::Dashboard => this.refresh_dashboard(cx),
-                            Page::Stock => {
-                                if this.stock.is_index {
-                                    this.open_index(this.stock.symbol.clone(), cx);
-                                } else {
-                                    this.load_stock(this.stock.symbol.clone(), cx);
-                                }
-                            }
-                            Page::News => this.load_news(cx),
-                            Page::Review => this.load_review(cx),
-                            Page::Portfolio => this.load_portfolio(cx),
-                            Page::Signal => this.run_signal_monitor(cx),
-                            _ => {}
-                        }
-                        this.set_toast("已刷新", cx);
-                    })))
+                    .child(
+                        Button::new("top-kbd")
+                            .ghost()
+                            .w(px(34.))
+                            .h(px(34.))
+                            .px(px(0.))
+                            .rounded(px(9.))
+                            .bg(rgb(t.surface))
+                            .border_1()
+                            .border_color(rgb(t.border))
+                            .tooltip("快捷键")
+                            .on_click(move |_, _, cx| {
+                                let _ = weak_kbd.update(cx, |this, cx| {
+                                    this.drawer = if this.drawer == Some(DrawerKind::Shortcuts) { None } else { Some(DrawerKind::Shortcuts) };
+                                    cx.notify();
+                                });
+                            })
+                            .child(icon(t, Icon::Keyboard, 16.0, t.muted)),
+                    )
+                    .child(
+                        Button::new("top-refresh")
+                            .ghost()
+                            .w(px(34.))
+                            .h(px(34.))
+                            .px(px(0.))
+                            .rounded(px(9.))
+                            .bg(rgb(t.surface))
+                            .border_1()
+                            .border_color(rgb(t.border))
+                            .tooltip("刷新当前页面")
+                            .on_click(move |_, _, cx| {
+                                let _ = weak_refresh.update(cx, |this, cx| {
+                                    match this.page {
+                                        Page::Dashboard => this.refresh_dashboard(cx),
+                                        Page::Stock => {
+                                            if this.stock.is_index {
+                                                this.open_index(this.stock.symbol.clone(), cx);
+                                            } else {
+                                                this.load_stock(this.stock.symbol.clone(), cx);
+                                            }
+                                        }
+                                        Page::News => this.load_news(cx),
+                                        Page::Review => this.load_review(cx),
+                                        Page::Portfolio => this.load_portfolio(cx),
+                                        Page::Signal => this.run_signal_monitor(cx),
+                                        _ => {}
+                                    }
+                                    this.set_toast("已刷新", cx);
+                                    cx.notify();
+                                });
+                            })
+                            .child(icon(t, Icon::Refresh, 16.0, t.muted)),
+                    )
                     .child(
                         div().relative()
-                            .child(icon_btn_i(t, "top-bell", Icon::Bell).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                                this.drawer = if this.drawer == Some(DrawerKind::Alerts) { None } else { Some(DrawerKind::Alerts) };
-                                cx.notify();
-                            })))
+                            .child(
+                                Button::new("top-bell")
+                                    .ghost()
+                                    .w(px(34.))
+                                    .h(px(34.))
+                                    .px(px(0.))
+                                    .rounded(px(9.))
+                                    .bg(rgb(t.surface))
+                                    .border_1()
+                                    .border_color(rgb(t.border))
+                                    .tooltip("预警中心")
+                                    .on_click(move |_, _, cx| {
+                                        let _ = weak_bell.update(cx, |this, cx| {
+                                            this.drawer = if this.drawer == Some(DrawerKind::Alerts) { None } else { Some(DrawerKind::Alerts) };
+                                            cx.notify();
+                                        });
+                                    })
+                                    .child(icon(t, Icon::Bell, 16.0, t.muted)),
+                            )
                             .when(alert_count > 0 && !drawer_on, |d| d.child(div().absolute().top(px(5.)).right(px(5.)).w(px(7.)).h(px(7.)).rounded(px(99.)).bg(rgb(t.up)))),
                     )
-                    .child(
-                        div().flex().items_center().justify_center().w(px(32.)).h(px(32.)).flex_none().rounded(px(99.))
-                            .bg(linear_gradient(140., linear_color_stop(rgb(0x7A68F0), 0.), linear_color_stop(rgb(0x2F7CF6), 1.)))
-                            .text_size(px(12.5)).font_weight(FontWeight::BOLD).text_color(rgb(0xFFFFFF)).child("A"),
-                    ),
+                    .child(Avatar::new().name("A").w(px(32.)).h(px(32.))),
             )
             .when(sync_running, |d| {
                 d.child(

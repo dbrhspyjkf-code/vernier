@@ -6,17 +6,20 @@ use gpui::{
     canvas, div, font, point, px, quad, rgba, rgb, transparent_black, App, BorderStyle, BoxShadow, Div, FontWeight, PathBuilder, SharedString, Stateful, TextRun, Window,
 };
 use atw_core::domain::Bar;
+use gpui_component::kbd::Kbd;
+use gpui_component::skeleton::Skeleton as GcSkeleton;
+use gpui_component::tag::Tag;
 
 pub fn card_shadow(t: Theme) -> Vec<BoxShadow> {
     if t.is_dark() {
         vec![
-            BoxShadow { color: rgba(0x00000066).into(), offset: point(px(0.), px(10.)), blur_radius: px(30.), spread_radius: px(0.) },
-            BoxShadow { color: rgba(0x00000040).into(), offset: point(px(0.), px(2.)), blur_radius: px(6.), spread_radius: px(0.) },
+            BoxShadow { color: rgba(0x00000066).into(), offset: point(px(0.), px(10.)), blur_radius: px(30.), spread_radius: px(0.), inset: false },
+            BoxShadow { color: rgba(0x00000040).into(), offset: point(px(0.), px(2.)), blur_radius: px(6.), spread_radius: px(0.), inset: false },
         ]
     } else {
         vec![
-            BoxShadow { color: rgba(0x1317220F).into(), offset: point(px(0.), px(8.)), blur_radius: px(24.), spread_radius: px(0.) },
-            BoxShadow { color: rgba(0x1317220D).into(), offset: point(px(0.), px(1.)), blur_radius: px(2.), spread_radius: px(0.) },
+            BoxShadow { color: rgba(0x1317220F).into(), offset: point(px(0.), px(8.)), blur_radius: px(24.), spread_radius: px(0.), inset: false },
+            BoxShadow { color: rgba(0x1317220D).into(), offset: point(px(0.), px(1.)), blur_radius: px(2.), spread_radius: px(0.), inset: false },
         ]
     }
 }
@@ -231,24 +234,18 @@ pub fn seg_btn(t: Theme, id: impl Into<SharedString>, label: impl Into<SharedStr
         .child(label)
 }
 
-/// 柔和着色徽标：低饱和底色 + 同色文字 + 细边。
-pub fn tag(t: Theme, text: impl AsRef<str>, color: u32) -> Div {
+/// 柔和着色徽标：基于 GPUI Component Tag，保留原型中的低饱和底色与同色文字。
+pub fn tag(t: Theme, text: impl AsRef<str>, color: u32) -> impl IntoElement {
     let mut bg = rgb(color);
     bg.a = if t.is_dark() { 0.16 } else { 0.09 };
     let mut border = rgb(color);
     border.a = if t.is_dark() { 0.36 } else { 0.24 };
-    div()
-        .flex()
-        .items_center()
+    Tag::custom(bg.into(), rgb(color).into(), border.into())
         .px(px(6.5))
         .py(px(2.))
-        .rounded(px(5.))
-        .bg(bg)
-        .border_1()
-        .border_color(border)
+        .rounded(px(6.))
         .text_size(px(10.5))
         .font_weight(FontWeight::MEDIUM)
-        .text_color(rgb(color))
         .whitespace_nowrap()
         .child(text.as_ref().to_string())
 }
@@ -469,7 +466,7 @@ fn paint_chart_text(window: &mut Window, cx: &mut App, text: &str, x: f32, y: f3
         strikethrough: None,
     };
     let line = window.text_system().shape_line(SharedString::from(text.to_string()), px(size_px), &[run], None);
-    let _ = line.paint(point(px(x), px(y)), px(size_px + 3.0), window, cx);
+    let _ = line.paint(point(px(x), px(y)), px(size_px + 3.0), gpui::TextAlign::Left, None, window, cx);
 }
 
 /// 净值 / 折线图。series = [(values, color)]。带稀疏网格、面积填充与末端圆点。
@@ -937,8 +934,8 @@ pub fn btn_icon(t: Theme, id: impl Into<SharedString>, kind: Icon, label: impl I
         .child(label)
 }
 
-pub fn kbd(t: Theme, label: &str) -> Div {
-    div()
+pub fn kbd(t: Theme, label: &str) -> impl IntoElement {
+    Kbd::label(label)
         .px(px(5.))
         .py(px(1.))
         .rounded(px(4.))
@@ -948,8 +945,6 @@ pub fn kbd(t: Theme, label: &str) -> Div {
         .text_size(px(10.))
         .font_family("JetBrains Mono")
         .text_color(rgb(t.muted))
-        .whitespace_nowrap()
-        .child(label.to_string())
 }
 
 pub fn switch(t: Theme, on: bool) -> Div {
@@ -966,8 +961,12 @@ pub fn switch(t: Theme, on: bool) -> Div {
         .child(div().absolute().top(px(1.0)).left(px(knob_x)).w(px(14.)).h(px(14.)).rounded(px(99.)).bg(rgb(0xFFFFFF)))
 }
 
-pub fn skeleton(t: Theme, width: f32, height: f32) -> Div {
-    div().w(gpui::relative(width.clamp(0.04, 1.0))).h(px(height)).rounded(px(4.)).bg(rgb(t.surface3))
+pub fn skeleton(t: Theme, width: f32, height: f32) -> impl IntoElement {
+    GcSkeleton::new()
+        .w(gpui::relative(width.clamp(0.04, 1.0)))
+        .h(px(height))
+        .rounded(px(4.))
+        .bg(rgb(t.surface3))
 }
 
 pub fn skeleton_lines(t: Theme, n: usize) -> Div {

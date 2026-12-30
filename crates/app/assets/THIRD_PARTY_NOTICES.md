@@ -1,12 +1,13 @@
-# Third-party assets
+# Third-party assets and UI components
 
-atw bundles the following open-source assets to match the reference UI:
+atw is built on the open-source GPUI ecosystem:
 
-| Asset | Project | License | Source |
+| Dependency / asset | Project | License | Source |
 |---|---|---|---|
-| `lucide.ttf` | Lucide Icons | ISC | https://github.com/lucide-icons/lucide |
-| `Manrope.ttf` | Manrope (Mikhail Sharanda) | SIL Open Font License 1.1 | https://github.com/google/fonts/tree/main/ofl/manrope |
+| `gpui` 0.3.0 | GPUI | Apache-2.0 | https://github.com/zed-industries/gpui |
+| `gpui-component` 1.2.0 | GPUI Kit / GPUI Component | Apache-2.0 | https://github.com/longbridge/gpui-kit |
+| `gpui-kit-assets` 1.2.0 (Lucide SVG catalog) | GPUI Kit + Lucide Icons | Apache-2.0 / ISC | https://github.com/longbridge/gpui-kit · https://github.com/lucide-icons/lucide |
+| `Manrope.ttf` | Manrope | SIL Open Font License 1.1 | https://github.com/google/fonts/tree/main/ofl/manrope |
 | `JetBrainsMono.ttf` | JetBrains Mono | SIL Open Font License 1.1 | https://github.com/JetBrains/JetBrainsMono |
 
-The fonts are embedded into the desktop binary via `include_bytes!`.
-Icons are rendered through the bundled Lucide icon font (24×24 grid, vector-clean at any DPI).
+UI primitives used from GPUI Component: `Root`, `Button`, `Avatar`, `Tag`, `Kbd`, `Skeleton`, `Icon`, and tooltips. Icons are rendered from the bundled Lucide SVG catalog through `gpui-kit-assets`. Fonts are embedded via `include_bytes!`.

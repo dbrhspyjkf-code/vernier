@@ -603,7 +603,7 @@ impl TextInput {
     }
 
     pub fn focus_now(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        window.focus(&self.focus_handle);
+        window.focus(&self.focus_handle, cx);
         self.cursor = self.value.len();
         self.select_all = false;
         cx.notify();
@@ -886,14 +886,6 @@ struct TextElement {
     theme: crate::theme::Theme,
 }
 
-impl IntoElement for TextElement {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
-
 impl Element for TextElement {
     type RequestLayoutState = ();
     type PrepaintState = TextPrepaint;
@@ -996,7 +988,7 @@ impl Element for TextElement {
             window.paint_quad(sel);
         }
         let line = std::mem::replace(&mut prepaint.line, window.text_system().shape_line("".into(), px(12.), &[], None));
-        let _ = line.paint(bounds.origin, window.line_height(), window, cx);
+        let _ = line.paint(bounds.origin, window.line_height(), gpui::TextAlign::Left, None, window, cx);
         if focus_handle.is_focused(window) {
             if let Some(cursor) = prepaint.cursor.take() {
                 window.paint_quad(cursor);
@@ -1029,7 +1021,7 @@ impl gpui::Render for TextInput {
             .text_color(rgb(theme.text))
             .overflow_hidden()
             .on_click(cx.listener(|this, _: &gpui::ClickEvent, window, cx| {
-                window.focus(&this.focus_handle);
+                window.focus(&this.focus_handle, cx);
                 this.cursor = this.value.len();
                 this.select_all = false;
                 cx.notify();

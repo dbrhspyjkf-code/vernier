@@ -69,6 +69,12 @@ pub struct AlertRule {
     pub created_at: String,
     #[serde(default)]
     pub note: String,
+    /// 冷却秒数：>0 时触发后经过该时长可再次触发；0 表示一次性规则。
+    #[serde(default = "default_rule_cooldown")]
+    pub cooldown_secs: u64,
+    /// 最近一次触发的 Unix 时间戳（用于冷却判断，兼容旧规则）。
+    #[serde(default)]
+    pub last_triggered_ts: i64,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Default)]
@@ -78,6 +84,17 @@ pub struct AlertEvent {
     pub name: String,
     pub message: String,
     pub rule_id: String,
+}
+
+fn default_rule_cooldown() -> u64 {
+    300
+}
+
+fn parse_ts(now: &str) -> i64 {
+    chrono::NaiveDateTime::parse_from_str(now, "%Y-%m-%d %H:%M:%S")
+        .ok()
+        .map(|dt| dt.and_utc().timestamp())
+        .unwrap_or(0)
 }
 
 pub fn rule_description(rule: &AlertRule) -> String {
@@ -91,7 +108,7 @@ pub fn rule_description(rule: &AlertRule) -> String {
     }
 }
 
-/// 检查规则：只触发 enabled 且未触发过的规则；记录触发时间与事件。
+/// 检查规则：enabled 规则满足条件时触发；冷却期外可再次触发，`cooldown_secs=0` 为一次性规则。
 pub fn check_rules(
     rules: &mut [AlertRule],
     quotes: &HashMap<String, Quote>,
@@ -99,9 +116,19 @@ pub fn check_rules(
     now: &str,
 ) -> Vec<AlertEvent> {
     let mut events = Vec::new();
+    let now_ts = parse_ts(now);
     for rule in rules.iter_mut() {
-        if !rule.enabled || rule.triggered {
+        if !rule.enabled {
             continue;
+        }
+        if rule.triggered {
+            if rule.cooldown_secs == 0 {
+                continue;
+            }
+            let last = if rule.last_triggered_ts > 0 { rule.last_triggered_ts } else { parse_ts(&rule.triggered_at) };
+            if now_ts > 0 && last > 0 && now_ts.saturating_sub(last) < rule.cooldown_secs as i64 {
+                continue;
+            }
         }
         let q = quotes.get(&rule.symbol);
         let hit_msg = match rule.kind {
@@ -115,6 +142,9 @@ pub fn check_rules(
         if let Some(msg) = hit_msg {
             rule.triggered = true;
             rule.triggered_at = now.to_string();
+            if now_ts > 0 {
+                rule.last_triggered_ts = now_ts;
+            }
             if !rule.name.is_empty() {
                 events.push(AlertEvent {
                     time: now.to_string(),
@@ -142,9 +172,9 @@ mod tests {
     #[test]
     fn rules_trigger_once_until_reset() {
         let mut rules = vec![
-            AlertRule { id: "1".into(), symbol: "600519".into(), name: "贵州茅台".into(), kind: AlertKind::PriceAbove, threshold: 1500.0, enabled: true, triggered: false, triggered_at: String::new(), created_at: String::new(), note: String::new() },
-            AlertRule { id: "2".into(), symbol: "600519".into(), name: "贵州茅台".into(), kind: AlertKind::PriceBelow, threshold: 1400.0, enabled: true, triggered: false, triggered_at: String::new(), created_at: String::new(), note: String::new() },
-            AlertRule { id: "3".into(), symbol: "600519".into(), name: "贵州茅台".into(), kind: AlertKind::SignalBuy, threshold: 6.0, enabled: true, triggered: false, triggered_at: String::new(), created_at: String::new(), note: String::new() },
+            AlertRule { id: "1".into(), symbol: "600519".into(), name: "贵州茅台".into(), kind: AlertKind::PriceAbove, threshold: 1500.0, enabled: true, triggered: false, triggered_at: String::new(), created_at: String::new(), note: String::new(), cooldown_secs: 300, last_triggered_ts: 0 },
+            AlertRule { id: "2".into(), symbol: "600519".into(), name: "贵州茅台".into(), kind: AlertKind::PriceBelow, threshold: 1400.0, enabled: true, triggered: false, triggered_at: String::new(), created_at: String::new(), note: String::new(), cooldown_secs: 300, last_triggered_ts: 0 },
+            AlertRule { id: "3".into(), symbol: "600519".into(), name: "贵州茅台".into(), kind: AlertKind::SignalBuy, threshold: 6.0, enabled: true, triggered: false, triggered_at: String::new(), created_at: String::new(), note: String::new(), cooldown_secs: 0, last_triggered_ts: 0 },
         ];
         let mut quotes = HashMap::new();
         quotes.insert("600519".into(), quote("600519", 1530.0, 0.5, 1.2));
@@ -158,5 +188,9 @@ mod tests {
         // 再次检查不重复触发
         let again = check_rules(&mut rules, &quotes, &signals, "2026-12-23 10:01:00");
         assert!(again.is_empty());
+        // 冷却期结束后，带冷却的规则可再次触发；一次性规则不再触发
+        let later = check_rules(&mut rules, &quotes, &signals, "2026-12-23 10:06:00");
+        assert_eq!(later.len(), 1);
+        assert_eq!(later[0].rule_id, "1");
     }
 }

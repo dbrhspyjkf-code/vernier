@@ -4,17 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vernier·微尔 — 量出零头看清市场 | Rust 原生 A 股终端</title>
-<meta name="description" content="Vernier·微尔（曾用名 atw）是用 Rust + GPUI 构建的开源 Windows / Linux A股终端:实时行情、K线、12 个选股策略、41 个回测策略、65 个因子、本地 SQLite 历史(5,500+ 只股票)与 43 个 MCP 工具,解压即用,不用装 Python。">
+<meta name="description" content="Vernier·微尔（曾用名 atw）是用 Rust + GPUI 构建的开源 Windows / Linux A股终端:实时行情、K线、12 个选股策略、41 个回测策略、65 个因子、本地 SQLite 历史(5,500+ 只股票)与 44 个 MCP 工具,解压即用,不用装 Python。">
 <meta name="keywords" content="Vernier,微尔,atw,A股终端,开源,Rust,GPUI,选股软件,回测,MCP,量化,看盘软件">
 <link rel="canonical" href="https://yaoyue123.github.io/vernier/zh.html">
 <link rel="alternate" hreflang="en" href="https://yaoyue123.github.io/vernier/">
 <link rel="alternate" hreflang="zh-CN" href="https://yaoyue123.github.io/vernier/zh.html">
 <meta property="og:type" content="website"><meta property="og:site_name" content="Vernier·微尔">
-<meta property="og:title" content="Vernier·微尔 — 量出零头看清市场 | Rust 原生 A 股终端"><meta property="og:description" content="Vernier·微尔（曾用名 atw）是用 Rust + GPUI 构建的开源 Windows / Linux A股终端:实时行情、K线、12 个选股策略、41 个回测策略、65 个因子、本地 SQLite 历史(5,500+ 只股票)与 43 个 MCP 工具,解压即用,不用装 Python。">
+<meta property="og:title" content="Vernier·微尔 — 量出零头看清市场 | Rust 原生 A 股终端"><meta property="og:description" content="Vernier·微尔（曾用名 atw）是用 Rust + GPUI 构建的开源 Windows / Linux A股终端:实时行情、K线、12 个选股策略、41 个回测策略、65 个因子、本地 SQLite 历史(5,500+ 只股票)与 44 个 MCP 工具,解压即用,不用装 Python。">
 <meta property="og:url" content="https://yaoyue123.github.io/vernier/zh.html"><meta property="og:image" content="https://yaoyue123.github.io/vernier/assets/hero.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Vernier·微尔 — A-share research terminal", "operatingSystem": "Windows 10, Windows 11, Linux", "applicationCategory": "FinanceApplication", "description": "Vernier·微尔（曾用名 atw）是用 Rust + GPUI 构建的开源 Windows / Linux A股终端:实时行情、K线、12 个选股策略、41 个回测策略、65 个因子、本地 SQLite 历史(5,500+ 只股票)与 43 个 MCP 工具,解压即用,不用装 Python。", "url": "https://yaoyue123.github.io/vernier/zh.html", "downloadUrl": "https://github.com/yaoyue123/vernier/releases/latest", "codeRepository": "https://github.com/yaoyue123/vernier", "programmingLanguage": "Rust", "license": "https://opensource.org/licenses/MIT", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "author": {"@type": "Person", "name": "yaoyue123"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Vernier·微尔 — A-share research terminal", "operatingSystem": "Windows 10, Windows 11, Linux", "applicationCategory": "FinanceApplication", "description": "Vernier·微尔（曾用名 atw）是用 Rust + GPUI 构建的开源 Windows / Linux A股终端:实时行情、K线、12 个选股策略、41 个回测策略、65 个因子、本地 SQLite 历史(5,500+ 只股票)与 44 个 MCP 工具,解压即用,不用装 Python。", "url": "https://yaoyue123.github.io/vernier/zh.html", "downloadUrl": "https://github.com/yaoyue123/vernier/releases/latest", "codeRepository": "https://github.com/yaoyue123/vernier", "programmingLanguage": "Rust", "license": "https://opensource.org/licenses/MIT", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "author": {"@type": "Person", "name": "yaoyue123"}}</script>
 <style>:root{--bg:#0a0e16;--surface:#111827;--border:#1e293b;--text:#e8eef8;--muted:#93a4bd;--accent:#3b82f6}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.7 system-ui,-apple-system,"Segoe UI","Noto Sans SC","Microsoft YaHei",sans-serif}
 .wrap{max-width:960px;margin:0 auto;padding:32px 24px 64px}a{color:var(--accent)}h1{font-size:32px;line-height:1.25}h2{margin-top:36px}
@@ -37,9 +37,9 @@ nav{margin-bottom:24px}nav a{margin-right:16px}img{max-width:100%;border-radius:
 <li><b>智能选股:</b>12 个内置策略、9 因子评分、自然语言问财选股。</li>
 <li><b>量化回测:</b>41 个回测策略、65 个因子,直接读本地 SQLite 历史,结果可复现。</li>
 <li><b>AI 研究:</b>可选 DeepSeek 多智能体多空辩论、六阶段深度报告;不配 Key 规则功能照样可用。</li>
-<li><b>MCP:</b>43 个工具的本地 MCP 服务,让 Claude Code / Cursor 直接查 A 股数据。见 <a href="mcp.html">MCP 专页</a>。</li>
+<li><b>MCP:</b>44 个工具的本地 MCP 服务,让 Claude Code / Cursor 直接查 A 股数据。见 <a href="mcp.html">MCP 专页</a>。</li>
 </ul>
-<p>5,500+ 只 A 股 · 12 选股策略 · 41 回测策略 · 65 因子 · 19 指标 · 43 MCP 工具 · MIT 开源</p>
+<p>5,500+ 只 A 股 · 12 选股策略 · 41 回测策略 · 65 因子 · 19 指标 · 44 MCP 工具 · MIT 开源</p>
 <p><a href="compare.html">与 Qlib / vn.py / 同花顺对比</a> · <a href="download.html">下载与校验</a> · <a href="./">English</a></p>
 <p class="muted">Vernier·微尔（曾用名 atw）是研究与学习工具,不构成投资建议,不承诺收益。公开数据源可能延迟。MIT 开源 · <a href="https://github.com/yaoyue123/vernier">github.com/yaoyue123/vernier</a></p>
 </div></body></html>

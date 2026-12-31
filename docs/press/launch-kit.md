@@ -5,7 +5,7 @@ Website: https://yaoyue123.github.io/vernier/
 Release: https://github.com/yaoyue123/vernier/releases/latest
 
 ## One-liner
-Vernier·微尔 (formerly ATW) — A-share research, natively. 量出零头看清市场 · Measure every tick. See the market clearly. Real-time A-share data, SQLite history, K-line workspace, screening, 41 backtest strategies, DeepSeek agents and a 43-tool MCP server in one native Rust + GPUI binary for Windows.
+Vernier·微尔 (formerly ATW) — A-share research, natively. 量出零头看清市场 · Measure every tick. See the market clearly. Real-time A-share data, SQLite history, K-line workspace, screening, 41 backtest strategies, DeepSeek agents and a 44-tool MCP server in one native Rust + GPUI binary for Windows.
 
 ## Short description (150 chars)
 Open-source A-share research terminal for Windows: real data, SQLite history, backtests, DeepSeek agents and local MCP. Vernier·微尔, formerly ATW. Rust + GPUI, MIT.
@@ -16,7 +16,7 @@ I built Vernier·微尔 (formerly ATW) — a native A-share research terminal in
 - Real-time quotes, K-lines, intraday and order book
 - Full-market screener + 41 backtest strategies + 65 factors on local SQLite history
 - DeepSeek multi-agent research and deep reports
-- Local REST + 43 MCP tools
+- Local REST + 44 MCP tools
 - Windows portable, single exe, MIT
 
 https://github.com/yaoyue123/vernier
@@ -34,7 +34,7 @@ A few implementation notes:
 - Relations are stored in SQLite (WAL); full-market daily/weekly/monthly bars and snapshot caches are shared by charts, screeners, factors and backtests.
 - Providers are capability chains with retries, TTL caching and circuit breakers.
 - Optional DeepSeek key enables AI chat, natural-language screening, multi-agent analysis and deep research.
-- Local read-only REST API + 43 MCP tools share the same workflows as the UI.
+- Local read-only REST API + 44 MCP tools share the same workflows as the UI.
 
 Repo: https://github.com/yaoyue123/vernier
 Portable Windows build: https://github.com/yaoyue123/vernier/releases/latest
@@ -66,7 +66,7 @@ Links: GitHub + website + latest release.
 - 真实行情/K线/分时/五档/涨停池/板块/资金流/龙虎榜/F10/公告研报/资讯
 - 全市场选股、41 个回测策略、65 个因子、SQLite 历史库（图表/选股/因子/回测共用）
 - 可选 DeepSeek：AI 问答、问财选股、多智能体研究、深度研究
-- 本地只读 REST API + 43 个 MCP 工具
+- 本地只读 REST API + 44 个 MCP 工具
 - 单 exe 便携版，MIT 开源
 
 项目：https://github.com/yaoyue123/vernier

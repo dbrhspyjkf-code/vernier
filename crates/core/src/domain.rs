@@ -56,14 +56,32 @@ pub enum Period {
     Daily,
     Weekly,
     Monthly,
+    Min5,
+    Min15,
+    Min30,
+    Min60,
 }
 
 impl Period {
+    pub const CHART_PERIODS: [Period; 7] = [
+        Period::Daily,
+        Period::Weekly,
+        Period::Monthly,
+        Period::Min60,
+        Period::Min30,
+        Period::Min15,
+        Period::Min5,
+    ];
+
     pub fn label(self) -> &'static str {
         match self {
             Period::Daily => "日K",
             Period::Weekly => "周K",
             Period::Monthly => "月K",
+            Period::Min5 => "5分",
+            Period::Min15 => "15分",
+            Period::Min30 => "30分",
+            Period::Min60 => "60分",
         }
     }
 
@@ -72,6 +90,10 @@ impl Period {
             Period::Daily => 101,
             Period::Weekly => 102,
             Period::Monthly => 103,
+            Period::Min5 => 5,
+            Period::Min15 => 15,
+            Period::Min30 => 30,
+            Period::Min60 => 60,
         }
     }
 
@@ -81,7 +103,15 @@ impl Period {
             Period::Daily => "daily",
             Period::Weekly => "weekly",
             Period::Monthly => "monthly",
+            Period::Min5 => "m5",
+            Period::Min15 => "m15",
+            Period::Min30 => "m30",
+            Period::Min60 => "m60",
         }
+    }
+
+    pub fn is_minute(self) -> bool {
+        matches!(self, Period::Min5 | Period::Min15 | Period::Min30 | Period::Min60)
     }
 }
 

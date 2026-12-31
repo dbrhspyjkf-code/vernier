@@ -124,8 +124,10 @@ impl VernierApp {
         let llm_base_input = make_input(cx, "Base URL", &settings.llm.base_url, false);
         let llm_key_input = make_input(cx, "API Key（sk-...）", &settings.llm.api_key, true);
         let llm_model_input = make_input(cx, "模型名（deepseek-flash）", &settings.llm.model, false);
+        let llm_fallback_input = make_input(cx, "备用模型（可选，主模型失败后自动重试）", &settings.llm.fallback_model, false);
         let llm_proxy_input = make_input(cx, "LLM 代理（可留空）", &settings.llm.proxy, false);
         let proxy_input = make_input(cx, "HTTP 代理（如 http://127.0.0.1:7890，留空直连）", &settings.proxy, false);
+        let webhook_url_input = make_input(cx, "Webhook URL（飞书 / 企业微信 / 钉钉 / 自定义）", &settings.webhook_url, false);
         let refresh_input = make_input(cx, "自动刷新秒数（0=关闭）", &settings.refresh_secs.to_string(), false);
         let history_days_input = make_input(cx, "历史K线保留天数（30-3650）", &settings.history_days.to_string(), false);
         let api_port_input = make_input(cx, "端口", &settings.api_port.to_string(), false);
@@ -168,6 +170,8 @@ impl VernierApp {
                 use_watchlist: false,
                 liquid_count: 12,
                 episodes: 50,
+                eval_pool: 20,
+                eval_horizon: 5,
                 ..Default::default()
             },
             agents: AgentsState { analysis: agent_latest, history: agent_history, use_llm: llm_ready, ..Default::default() },
@@ -194,8 +198,10 @@ impl VernierApp {
             llm_base_input,
             llm_key_input,
             llm_model_input,
+            llm_fallback_input,
             llm_proxy_input,
             proxy_input,
+            webhook_url_input,
             refresh_input,
             history_days_input,
             api_port_input,
@@ -998,6 +1004,8 @@ impl VernierApp {
             triggered_at: String::new(),
             created_at: now_str(),
             note: String::new(),
+            cooldown_secs: 300,
+            last_triggered_ts: 0,
         };
         self.signal.rules.push(rule);
         self.store.save_alerts(&self.signal.rules);
@@ -1017,6 +1025,7 @@ impl VernierApp {
             if r.id == id {
                 r.triggered = false;
                 r.triggered_at.clear();
+                r.last_triggered_ts = 0;
             }
         }
         self.store.save_alerts(&self.signal.rules);
@@ -1081,11 +1090,21 @@ impl VernierApp {
                 this.store.save_alerts(&rules);
                 this.signal.rules = rules;
                 if !events.is_empty() {
+                    let webhook_text = events.iter().map(|e| format!("{} {}", e.time, e.message)).collect::<Vec<_>>().join("\n");
+                    let webhook_enabled = this.settings.webhook_enabled;
+                    let webhook_url = this.settings.webhook_url.trim().to_string();
+                    let webhook_kind = this.settings.webhook_kind.clone();
+                    let webhook_proxy = if this.settings.proxy.trim().is_empty() { this.settings.llm.proxy.clone() } else { this.settings.proxy.clone() };
                     let mut all = events;
                     all.extend(this.store.alert_events());
                     all.truncate(100);
                     this.store.save_alert_events(&all);
                     this.signal.events = all;
+                    if webhook_enabled && !webhook_url.is_empty() && !webhook_text.is_empty() {
+                        std::thread::spawn(move || {
+                            let _ = vernier_core::notify::send_webhook(&webhook_url, &webhook_kind, "Vernier 预警触发", &webhook_text, &webhook_proxy);
+                        });
+                    }
                     if !popup_msg.is_empty() {
                         this.set_toast(format!("预警触发：{}", popup_msg.join("；")), cx);
                     } else {
@@ -1162,6 +1181,36 @@ impl VernierApp {
                     Err(e) => this.quant.rl_error = Some(e),
                 }
                 this.quant.rl_running = false;
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn run_factor_eval(&mut self, cx: &mut Context<Self>) {
+        if self.quant.eval_running {
+            return;
+        }
+        self.quant.eval_running = true;
+        self.quant.eval_error = None;
+        cx.notify();
+        let svc = self.svc.clone();
+        let watch = self.settings.watchlist.clone();
+        let use_watch = self.quant.eval_use_watchlist;
+        let pool = self.quant.eval_pool.clamp(8, 24);
+        let horizon = self.quant.eval_horizon.clamp(1, 20);
+        let task = cx.background_spawn(async move { workflows::factor_eval_live(&svc, &watch, use_watch, pool, horizon) });
+        cx.spawn(async move |this, cx| {
+            let res = task.await;
+            let _ = this.update(cx, |this, cx| {
+                match res {
+                    Ok(report) => {
+                        this.quant.eval_report = Some(report);
+                        this.quant.eval_error = None;
+                    }
+                    Err(e) => this.quant.eval_error = Some(e),
+                }
+                this.quant.eval_running = false;
                 cx.notify();
             });
         })
@@ -1829,7 +1878,9 @@ impl VernierApp {
         self.llm_base_input.update(cx, |i, cx| i.set_text(self.settings.llm.base_url.clone(), cx));
         self.llm_key_input.update(cx, |i, cx| i.set_text(self.settings.llm.api_key.clone(), cx));
         self.llm_model_input.update(cx, |i, cx| i.set_text(self.settings.llm.model.clone(), cx));
+        self.llm_fallback_input.update(cx, |i, cx| i.set_text(self.settings.llm.fallback_model.clone(), cx));
         self.llm_proxy_input.update(cx, |i, cx| i.set_text(self.settings.llm.proxy.clone(), cx));
+        self.webhook_url_input.update(cx, |i, cx| i.set_text(self.settings.webhook_url.clone(), cx));
         self.sensitivity = match self.settings.sensitivity.as_str() {
             "sensitive" => Sensitivity::Sensitive,
             "strict" => Sensitivity::Strict,
@@ -2049,19 +2100,102 @@ impl VernierApp {
         let base = self.llm_base_input.read(cx).text();
         let key = self.llm_key_input.read(cx).text();
         let model = self.llm_model_input.read(cx).text();
+        let fallback = self.llm_fallback_input.read(cx).text();
         let proxy = self.llm_proxy_input.read(cx).text();
         self.settings.llm.base_url = if base.is_empty() { "https://api.deepseek.com".into() } else { base };
         self.settings.llm.api_key = key;
         self.settings.llm.model = if model.is_empty() { "deepseek-flash".into() } else { model };
+        self.settings.llm.fallback_model = fallback.trim().to_string();
         self.settings.llm.proxy = proxy;
-        self.settings.llm.enabled = !self.settings.llm.api_key.trim().is_empty();
+        self.settings.llm.provider = vernier_core::llm::presets()
+            .iter()
+            .find(|p| p.base_url == self.settings.llm.base_url.trim())
+            .map(|p| p.id.to_string())
+            .unwrap_or_else(|| "custom".into());
+        self.settings.llm.enabled = !self.settings.llm.api_key.trim().is_empty()
+            || self.settings.llm.base_url.contains("127.0.0.1")
+            || self.settings.llm.base_url.contains("localhost");
         self.store.save_settings(&self.settings);
         let ready = self.settings.llm_with_proxy().is_ready();
         self.agents.use_llm = ready;
         self.research.use_llm = ready;
         self.settings_state.llm_test_result = None;
         self.settings_state.llm_test_error = None;
-        self.set_toast(format!("DeepSeek 配置已保存：{}", self.settings.llm.label()), cx);
+        self.set_toast(format!("AI 模型配置已保存：{}", self.settings.llm.label()), cx);
+    }
+
+    pub fn apply_llm_preset(&mut self, id: &str, cx: &mut Context<Self>) {
+        if !self.settings.llm.apply_preset(id) {
+            return;
+        }
+        let cfg = self.settings.llm.clone();
+        self.settings.llm.enabled = true;
+        self.llm_base_input.update(cx, |i, cx| i.set_text(cfg.base_url.clone(), cx));
+        self.llm_model_input.update(cx, |i, cx| i.set_text(cfg.model.clone(), cx));
+        self.store.save_settings(&self.settings);
+        let ready = self.settings.llm_with_proxy().is_ready();
+        self.agents.use_llm = ready;
+        self.research.use_llm = ready;
+        self.settings_state.llm_test_result = None;
+        self.settings_state.llm_test_error = None;
+        self.set_toast(format!("已切换到 {} 预设：{}", cfg.provider, cfg.model), cx);
+    }
+
+    pub fn save_webhook_settings(&mut self, cx: &mut Context<Self>) {
+        let url = self.webhook_url_input.read(cx).text().trim().to_string();
+        if !url.is_empty() && !(url.starts_with("http://") || url.starts_with("https://")) {
+            self.set_toast("Webhook URL 需以 http:// 或 https:// 开头", cx);
+            return;
+        }
+        self.settings.webhook_url = url;
+        self.store.save_settings(&self.settings);
+        self.set_toast(if self.settings.webhook_url.is_empty() { "Webhook 已清空" } else { "Webhook 配置已保存" }, cx);
+    }
+
+    pub fn cycle_webhook_kind(&mut self, cx: &mut Context<Self>) {
+        use vernier_core::notify::WebhookKind;
+        let next = match WebhookKind::from_key(&self.settings.webhook_kind) {
+            WebhookKind::Feishu => WebhookKind::Wecom,
+            WebhookKind::Wecom => WebhookKind::Dingtalk,
+            WebhookKind::Dingtalk => WebhookKind::Custom,
+            WebhookKind::Custom => WebhookKind::Feishu,
+        };
+        self.settings.webhook_kind = next.key().to_string();
+        self.store.save_settings(&self.settings);
+        self.set_toast(format!("Webhook 类型：{}", next.label()), cx);
+    }
+
+    pub fn test_webhook(&mut self, cx: &mut Context<Self>) {
+        if self.settings_state.webhook_testing {
+            return;
+        }
+        let url = self.webhook_url_input.read(cx).text().trim().to_string();
+        if url.is_empty() {
+            self.set_toast("请先填写 Webhook URL", cx);
+            return;
+        }
+        self.settings.webhook_url = url.clone();
+        self.store.save_settings(&self.settings);
+        self.settings_state.webhook_testing = true;
+        self.settings_state.webhook_message = None;
+        cx.notify();
+        let kind = self.settings.webhook_kind.clone();
+        let proxy = if self.settings.proxy.trim().is_empty() { self.settings.llm.proxy.clone() } else { self.settings.proxy.clone() };
+        let task = cx.background_spawn(async move {
+            vernier_core::notify::send_webhook(&url, &kind, "Vernier 连接测试", "这是一条来自 Vernier·微尔的 Webhook 测试消息。", &proxy)
+        });
+        cx.spawn(async move |this, cx| {
+            let res = task.await;
+            let _ = this.update(cx, |this, cx| {
+                this.settings_state.webhook_testing = false;
+                this.settings_state.webhook_message = Some(match res {
+                    Ok(msg) => format!("发送成功：{msg}"),
+                    Err(e) => format!("发送失败：{e}"),
+                });
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     pub fn test_llm(&mut self, cx: &mut Context<Self>) {

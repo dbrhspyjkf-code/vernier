@@ -230,6 +230,64 @@ impl VernierApp {
     fn quant_factors(&mut self, cx: &mut Context<Self>) -> Div {
         let t = self.theme();
         let mut root = div().flex().flex_col().gap(px(14.)).w_full();
+        // 因子截面检验（历史价量 → 未来收益）
+        let mut eval_watch_seg = seg_group(t);
+        eval_watch_seg = eval_watch_seg
+            .child(seg_btn(t, "eval-universe-liquid", "流动性池", !self.quant.eval_use_watchlist).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.quant.eval_use_watchlist = false; cx.notify(); })))
+            .child(seg_btn(t, "eval-universe-watch", "仅自选", self.quant.eval_use_watchlist).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.quant.eval_use_watchlist = true; cx.notify(); })));
+        let mut eval_pool_seg = seg_group(t);
+        for n in [12usize, 20, 30] {
+            eval_pool_seg = eval_pool_seg.child(seg_btn(t, format!("eval-pool-{n}"), format!("{n}只"), self.quant.eval_pool == n).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| { this.quant.eval_pool = n; cx.notify(); })));
+        }
+        let mut eval_h_seg = seg_group(t);
+        for h in [5usize, 10, 20] {
+            eval_h_seg = eval_h_seg.child(seg_btn(t, format!("eval-h-{h}"), format!("{h}日"), self.quant.eval_horizon == h).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| { this.quant.eval_horizon = h; cx.notify(); })));
+        }
+        let mut eval = card(t)
+            .child(section_header(t, "因子截面检验", None).child(tag(t, "RankIC · ICIR · 多空", t.accent)))
+            .child(div().flex().flex_row().items_end().gap(px(8.)).flex_wrap().w_full()
+                .child(div().flex().flex_col().gap(px(4.)).child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child("股票池")).child(eval_watch_seg))
+                .child(div().flex().flex_col().gap(px(4.)).child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child("池规模")).child(eval_pool_seg))
+                .child(div().flex().flex_col().gap(px(4.)).child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child("未来收益窗口")).child(eval_h_seg))
+                .child(btn(t, "eval-run", if self.quant.eval_running { "检验中…" } else { "运行因子检验" }, true, self.quant.eval_running).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.run_factor_eval(cx)))));
+        if let Some(e) = &self.quant.eval_error {
+            eval = eval.child(banner(t, &format!("因子检验失败：{e}"), t.up));
+        }
+        if let Some(report) = &self.quant.eval_report {
+            let summary = format!("{} 只 · {} 个评估日 · {} ~ {} · 未来 {} 日", report.symbols, report.periods, if report.start.is_empty() { "--" } else { &report.start }, if report.end.is_empty() { "--" } else { &report.end }, report.horizon);
+            eval = eval.child(div().flex().flex_row().items_center().gap(px(6.)).flex_wrap().w_full()
+                .child(tag(t, summary, t.accent))
+                .child(tag(t, "仅历史价量因子", t.muted)));
+            let cell = |text: String, w: f32| div().w(px(w)).flex_none().text_size(px(11.)).text_color(rgb(t.text)).child(text);
+            let mut table = div().flex().flex_col().gap(px(2.)).w_full()
+                .child(div().flex().flex_row().gap(px(6.)).px(px(8.)).py(px(5.)).rounded(px(6.)).bg(rgb(t.surface2))
+                    .child(cell("因子".into(), 130.))
+                    .child(cell("类别".into(), 56.))
+                    .child(cell("RankIC".into(), 70.))
+                    .child(cell("ICIR".into(), 60.))
+                    .child(cell("胜率".into(), 56.))
+                    .child(cell("多空".into(), 76.))
+                    .child(cell("覆盖".into(), 56.)));
+            for (i, r) in report.rows.iter().enumerate() {
+                let ic_color = if r.rank_ic > 0.0 { t.accent } else { t.muted };
+                let ls_color = t.change_color(r.long_short_spread);
+                table = table.child(div().flex().flex_row().items_center().gap(px(6.)).px(px(8.)).py(px(5.)).rounded(px(5.)).when(i % 2 == 1, |d| d.bg(rgb(t.row_alt)))
+                    .child(div().w(px(130.)).flex_none().text_size(px(11.5)).font_weight(FontWeight::MEDIUM).text_color(rgb(t.text)).child(r.label.clone()))
+                    .child(div().w(px(56.)).flex_none().child(tag(t, r.category.clone(), t.muted)))
+                    .child(div().w(px(70.)).flex_none().font_family("JetBrains Mono").text_size(px(11.)).text_color(rgb(ic_color)).child(format!("{:+.3}", r.rank_ic)))
+                    .child(div().w(px(60.)).flex_none().font_family("JetBrains Mono").text_size(px(11.)).text_color(rgb(t.text)).child(format!("{:.2}", r.icir)))
+                    .child(div().w(px(56.)).flex_none().text_size(px(11.)).text_color(rgb(t.muted)).child(format!("{:.0}%", r.positive_rate * 100.0)))
+                    .child(div().w(px(76.)).flex_none().font_family("JetBrains Mono").text_size(px(11.)).text_color(rgb(ls_color)).child(pct(r.long_short_spread * 100.0)))
+                    .child(div().w(px(56.)).flex_none().text_size(px(11.)).text_color(rgb(t.muted)).child(format!("{:.0}%", r.coverage * 100.0))));
+            }
+            eval = eval.child(table);
+            eval = eval.child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child(format!("{} · {} 条因子 · 非重叠 {} 日采样；RankIC 为因子值与未来收益的秩相关，ICIR 按 252/{} 年化。", report.source, report.rows.len(), report.step, report.horizon)));
+        } else if self.quant.eval_running {
+            eval = eval.child(empty_state(t, "正在读取历史日线并计算截面 RankIC…"));
+        } else {
+            eval = eval.child(empty_state(t, "选择股票池与未来收益窗口，运行因子截面检验。"));
+        }
+        root = root.child(eval);
         // 因子实验室（真实计算）
         let lab_head = div().flex().flex_row().items_end().gap(px(8.)).flex_wrap().w_full()
             .child(field(t, "股票代码", self.factor_input.clone()))

@@ -37,6 +37,7 @@ use vernier_core::ai::{ChatTurn, NlScreenPlan};
 use vernier_core::alert::{AlertEvent, AlertRule};
 use vernier_core::config::Settings;
 use vernier_core::domain::*;
+use vernier_core::factor_eval::FactorEvalReport;
 use vernier_core::factor_lab::FactorRow;
 use vernier_core::providers::service::{MarketService, StockContext};
 use vernier_core::review::ReviewSnapshot;
@@ -393,6 +394,12 @@ pub struct QuantState {
     pub factor_symbol: String,
     pub show_all_trades: bool,
     pub strategy_filter: String,
+    pub eval_report: Option<FactorEvalReport>,
+    pub eval_running: bool,
+    pub eval_error: Option<String>,
+    pub eval_pool: usize,
+    pub eval_horizon: usize,
+    pub eval_use_watchlist: bool,
 }
 
 pub struct AgentsState {
@@ -556,6 +563,8 @@ pub struct SettingsState {
     pub show_key: bool,
     pub update_checking: bool,
     pub update_message: Option<String>,
+    pub webhook_testing: bool,
+    pub webhook_message: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -1108,8 +1117,10 @@ pub struct VernierApp {
     pub llm_base_input: Entity<TextInput>,
     pub llm_key_input: Entity<TextInput>,
     pub llm_model_input: Entity<TextInput>,
+    pub llm_fallback_input: Entity<TextInput>,
     pub llm_proxy_input: Entity<TextInput>,
     pub proxy_input: Entity<TextInput>,
+    pub webhook_url_input: Entity<TextInput>,
     pub refresh_input: Entity<TextInput>,
     pub history_days_input: Entity<TextInput>,
     pub api_port_input: Entity<TextInput>,

@@ -524,10 +524,8 @@ fn select_targets(
             continue;
         }
         let vals: Vec<f64> = strategy.ranks.iter().map(|(f, _)| factor_value(series, idx, *f)).collect();
+        // 因子缺失即剔除该标的（fail-closed），禁止用 0 填充参与横截面排名。
         if vals.iter().any(|v| !v.is_finite()) {
-            // 因子缺失时用中性值，避免全部剔除（基本面缺失的标的由过滤规则决定）。
-            let vals: Vec<f64> = vals.into_iter().map(|v| if v.is_finite() { v } else { 0.0 }).collect();
-            candidates.push((si, vals));
             continue;
         }
         candidates.push((si, vals));
@@ -548,7 +546,6 @@ fn select_targets(
     order.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
     order
         .into_iter()
-        .filter(|(i, _)| !candidates[*i].1.is_empty())
         .take(strategy.hold_n.max(1))
         .map(|(i, _)| dataset.series[candidates[i].0].symbol.clone())
         .collect()

@@ -238,6 +238,7 @@ fn route(req: &Request, svc: &Arc<MarketService>, store: &Arc<Store>) -> (u16, V
         ("POST", "/api/v1/research") | ("GET", "/api/v1/research") => ("research", 200),
         ("GET", "/api/v1/review") => ("review", 200),
         ("GET", "/api/v1/factor_lab") => ("factor_lab", 200),
+        ("GET", "/api/v1/factor_eval") => ("factor_eval", 200),
         ("GET", "/api/v1/portfolio") => ("portfolio", 200),
         ("GET", "/api/v1/journal") => ("journal", 200),
         ("GET", "/api/v1/performance") => ("performance", 200),
@@ -351,6 +352,10 @@ fn parse_period(args: &Value) -> Period {
     match arg_str(args, "period").unwrap_or_default().to_lowercase().as_str() {
         "weekly" | "week" | "周" => Period::Weekly,
         "monthly" | "month" | "月" => Period::Monthly,
+        "5m" | "m5" | "5min" | "5分" => Period::Min5,
+        "15m" | "m15" | "15min" | "15分" => Period::Min15,
+        "30m" | "m30" | "30min" | "30分" => Period::Min30,
+        "60m" | "m60" | "60min" | "60分" | "1h" => Period::Min60,
         _ => Period::Daily,
     }
 }
@@ -517,6 +522,13 @@ pub fn dispatch_tool(name: &str, args: &Value, svc: &Arc<MarketService>, store: 
             let ctx = svc.stock_context(&code, parse_sensitivity(args))?;
             let rows = crate::factor_lab::compute_factors(&ctx);
             Ok(json!({"code": code, "name": ctx.quote.name, "count": rows.len(), "factors": rows}))
+        }
+        "factor_eval" => {
+            let use_watch = matches!(arg_str(args, "dataset").unwrap_or_default().as_str(), "watchlist" | "自选");
+            let pool = arg_u32(args, "liquid_count", 20) as usize;
+            let horizon = arg_u32(args, "horizon", 5) as usize;
+            let rep = workflows::factor_eval_live(svc, &settings.watchlist, use_watch, pool, horizon)?;
+            Ok(json!(rep))
         }
         "backtest" => {
             let strategy = arg_str(args, "strategy").unwrap_or_else(|| "vq01".into());

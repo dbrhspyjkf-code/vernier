@@ -1,7 +1,7 @@
 //! 数据源抽象与按能力分链（SOLID：新增数据源只需实现 `MarketDataProvider`）。
 //!
 //! 全部为真实公开行情接口，不包含任何合成/演示数据：
-//! - 实时行情：腾讯 qt.gtimg.cn（含五档盘口）→ 东方财富 push2 ulist
+//! - 实时行情：腾讯 qt.gtimg.cn（含五档盘口）→ 东方财富 push2 ulist → 新浪 hq.sinajs.cn
 //! - K 线/分时/资金流：东方财富 push2his（完整成交额/换手）→ 腾讯 newfqkline
 //! - 全市场快照/板块/涨停池/龙虎榜/F10/新闻/公告/研报：东方财富公开接口
 //! 每个能力单独组成降级链并带 60s 熔断与健康状态记录。
@@ -10,6 +10,7 @@ pub mod cache;
 pub mod eastmoney;
 pub mod http;
 pub mod service;
+pub mod sina;
 pub mod tencent;
 
 use crate::domain::*;
@@ -266,8 +267,9 @@ impl DataHub {
         let em6 = eastmoney::EastmoneyProvider::new(proxy);
         let em7 = eastmoney::EastmoneyProvider::new(proxy);
         let em_flow = eastmoney::EastmoneyProvider::new(proxy);
+        let sina = sina::SinaProvider::new(proxy);
         Self {
-            quote: ProviderChain::new("quote", vec![Box::new(tc.clone()), Box::new(em)]),
+            quote: ProviderChain::new("quote", vec![Box::new(tc.clone()), Box::new(em), Box::new(sina)]),
             kline: ProviderChain::new("kline", vec![Box::new(em2), Box::new(tc.clone())]),
             intraday: ProviderChain::new("intraday", vec![Box::new(em3), Box::new(tc.clone())]),
             market: ProviderChain::new("market", vec![Box::new(em4), Box::new(tc.clone())]),

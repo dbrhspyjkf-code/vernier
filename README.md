@@ -8,7 +8,7 @@
 **量出零头看清市场 · Measure every tick. See the market clearly.**
 
 Formerly ATW (Astock Trading Workbench). Live A-share data. One portable binary.<br>
-Live quotes · K-line workspace · screening · 41 backtests · DeepSeek agents · local MCP.
+Live quotes · K-line workspace · screening · 41 backtests · multi-model AI research · local MCP.
 
 <a href="https://github.com/yaoyue123/vernier/releases/latest/download/vernier-portable-win64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-2563eb?style=for-the-badge&logo=windows&logoColor=white" alt="Download Vernier portable Windows x64" height="40"></a>
 <a href="https://github.com/yaoyue123/vernier/releases/latest/download/vernier-portable-linux-x64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-0e9db5?style=for-the-badge&logo=linux&logoColor=white" alt="Download Vernier portable Linux x64" height="40"></a>
@@ -29,7 +29,7 @@ Live quotes · K-line workspace · screening · 41 backtests · DeepSeek agents 
 ![Downloads](https://img.shields.io/github/downloads/yaoyue123/vernier/total?label=downloads&color=22c55e)
 [![Vernier MCP server](https://glama.ai/mcp/servers/yaoyue123/vernier/badges/score.svg)](https://glama.ai/mcp/servers/yaoyue123/vernier)
 
-<sub>5,500+ symbols · 41 backtest strategies · 65 factors · 19 technical indicators · 43 MCP tools</sub>
+<sub>5,500+ symbols · 41 backtest strategies · 65 factors · 19 technical indicators · 44 MCP tools</sub>
 
 </div>
 
@@ -37,11 +37,11 @@ Live quotes · K-line workspace · screening · 41 backtests · DeepSeek agents 
 
 ## What you get
 
-- **Live market data.** Quotes, K-lines, intraday, 5-level order book, limit-up pools, sectors, capital flow, Dragon-Tiger, F10, announcements, reports and news come from public A-share feeds.
-- **A serious K-line workspace.** Daily, weekly and monthly bars with MA5/10/20/60, volume, MACD, KDJ, RSI, crosshair OHLC, intraday chart, 19 technical indicators and a decision panel.
-- **Screening to backtest in one place.** 12 screener strategies over a full-market snapshot, 9-factor scoring, 41 backtest strategies, 65 factors and reinforcement-learning experiments on local SQLite history.
-- **DeepSeek when you want it.** Optional AI chat, natural-language screening, multi-agent research, six-stage deep reports and portfolio/review diagnosis. Rule-based features work without a key.
-- **Built for automation.** A read-only local REST API and a 43-tool MCP server expose the same workflows as the desktop UI.
+- **Live market data.** Quotes, K-lines, intraday, 5-level order book, limit-up pools, sectors, capital flow, Dragon-Tiger, F10, announcements, reports and news come from public A-share feeds (Eastmoney, Tencent, Sina) with a three-source quote fallback and local SQLite cache.
+- **A serious K-line workspace.** Daily, weekly, monthly and 5/15/30/60-minute bars with MA5/10/20/60, volume, MACD, KDJ, RSI, crosshair OHLC, intraday chart, 19 technical indicators and a decision panel.
+- **Screening to backtest in one place.** 12 screener strategies over a full-market snapshot, 9-factor scoring, 41 backtest strategies, 65 factors, cross-sectional factor evaluation (RankIC/ICIR/long-short) and reinforcement-learning experiments on local SQLite history.
+- **Multi-model AI when you want it.** DeepSeek, OpenAI, Qwen, OpenRouter, SiliconFlow and local Ollama presets with fallback model and backoff retries. Optional AI chat, natural-language screening, multi-agent research, six-stage deep reports and portfolio/review diagnosis. Rule-based features work without a key.
+- **Built for automation.** A read-only local REST API and a 44-tool MCP server expose the same workflows as the desktop UI; alerts support cooldown re-arming and Feishu / WeCom / DingTalk / custom webhooks.
 
 
 ## How Vernier compares
@@ -53,8 +53,8 @@ Live quotes · K-line workspace · screening · 41 backtests · DeepSeek agents 
 | Live A-share quotes & K-lines | Yes, built-in terminal | Research data pipelines, no live terminal UI | Via data/trading gateways | Yes, core strength |
 | Screening | 12 built-in strategies, 9-factor scoring | Factor/model research workflows | Strategy modules | Built-in screeners (some paid) |
 | Backtesting | 41 strategies, 65 factors, local SQLite history | ML-oriented backtesting | Event-driven backtesting | Limited / paid tiers |
-| AI agents | Optional DeepSeek multi-agent research | Model research, bring your own stack | Bring your own | Built-in AI features |
-| MCP for AI coding tools | 43-tool local MCP server | No | No | No |
+| AI agents | Optional multi-model multi-agent research | Model research, bring your own stack | Bring your own | Built-in AI features |
+| MCP for AI coding tools | 44-tool local MCP server | No | No | No |
 | License | MIT, open source | MIT, open source | MIT, open source | Proprietary |
 
 Qlib and vn.py are excellent if you want a Python quant stack; 同花顺/通达信 are mature commercial terminals. Vernier is for people who want screening, backtesting and AI research in one native app without setting up Python.
@@ -74,17 +74,17 @@ More views: [AI assistant](docs/screenshots/06_ai.png) · [multi-agent research]
 | Module | Capabilities |
 |---|---|
 | Market Overview | Major indices, market breadth and turnover, watchlist, sentiment, limit-up ladder, top gainers/losers, most active stocks, hot sectors, main capital flow, Dragon-Tiger list, 7×24 news |
-| Stock Workspace | Intraday/daily/weekly/monthly K-lines, wheel zoom, drag pan, double-click fullscreen, trendline/horizontal/Fibonacci/rectangle/text/eraser drawing tools, MA5/10/20/60, volume, MACD/KDJ/RSI, crosshair OHLC, 5-level order book, 19 indicators, capital & chips, F10, reports, signals and decision dashboard |
+| Stock Workspace | Intraday/daily/weekly/monthly/5m/15m/30m/60m K-lines, wheel zoom, drag pan, double-click fullscreen, trendline/horizontal/Fibonacci/rectangle/text/eraser drawing tools, MA5/10/20/60, volume, MACD/KDJ/RSI, crosshair OHLC, 5-level order book, 19 indicators, capital & chips, F10, reports, signals and decision dashboard |
 | Smart Screener | 12 built-in strategies, full-market snapshot, technical filters, F10 verification, 9-factor scoring, risk controls, AI re-ranking and natural-language screening |
-| AI Assistant | Research Q&A grounded in live stock/market context with DeepSeek streaming and stop control, natural-language stock screening (问财) and chat export |
-| Signal & Alerts | Price, change %, volume ratio and signal alerts with trigger history and configurable sensitivity |
-| Quant Lab | 41 backtest strategies, 65 factors and reinforcement-learning experiments, using the SQLite history database and cached fundamentals |
+| AI Assistant | Research Q&A grounded in live stock/market context with multi-model streaming and stop control, natural-language stock screening (问财) and chat export |
+| Signal & Alerts | Price, change %, volume ratio and signal alerts with trigger history, configurable sensitivity, cooldown re-arming and webhook delivery |
+| Quant Lab | 41 backtest strategies, 65 factors, cross-sectional factor evaluation (RankIC/ICIR/long-short/coverage) and reinforcement-learning experiments, using the SQLite history database and cached fundamentals |
 | Multi-Agent Research | Parallel analysts, bull/bear debate, risk control and manager decision; historical calls scored against 5-day returns |
 | Deep Research | Six-stage research reports with evidence ledger, calculations, conflicts and data gaps; archived as JSON/Markdown |
 | Short-Term Review | Limit-up, failed-board, limit-down and previous-day limit-up pools, sentiment cycle, consecutive-board ladder, sector rotation, Dragon-Tiger list, news, journal and next-day verification |
 | Portfolio & Journal | Trade replay, holdings, returns, drawdown, VaR/ES, risk contribution, correlations, stress tests, AI diagnosis |
 | News Center | 7×24 flash news, announcements, industry/macro research and Dragon-Tiger list |
-| Settings | Light theme by default (dark optional), settings search, proxy and refresh interval, SQLite history status and retention, provider health, DeepSeek and local REST/MCP; confirm dialogs, alert drawer and shortcut panel |
+| Settings | Light theme by default (dark optional), settings search, proxy and refresh interval, SQLite history status and retention, provider health, multi-model AI, local REST/MCP and webhooks; confirm dialogs, alert drawer and shortcut panel |
 
 ## Quick Start
 
@@ -115,9 +115,9 @@ More views: [AI assistant](docs/screenshots/06_ai.png) · [multi-agent research]
 
 4. The archive includes the same SQLite history snapshot (`data/vernier.db`). Data is stored next to the binary in `data/`, or in `VERNIER_HOME` if set.
 
-### DeepSeek (optional)
+### AI models (optional)
 
-Open **Settings → DeepSeek**, enter your API key (or set the `DEEPSEEK_API_KEY` environment variable), and test the connection. The default endpoint is `https://api.deepseek.com` and the default model is `deepseek-flash`. The key is stored locally in `data/settings.json` and is never committed to the repository.
+Open **Settings → AI models**, pick a provider preset or enter a custom Base URL, then add an API key (`DEEPSEEK_API_KEY` is also supported for DeepSeek). You can set a fallback model and proxy. The default preset is DeepSeek (`https://api.deepseek.com`, model `deepseek-flash`); OpenAI, Qwen, OpenRouter, SiliconFlow and local Ollama (no key needed) are also supported. The primary model retries with exponential backoff before falling back to the backup model. Keys are stored locally in `data/settings.json` and are never committed to the repository.
 
 ## Architecture
 
@@ -175,14 +175,14 @@ The token is generated in `data/local-api.json` and shown in **Settings → Loca
 ```
 
 
-### MCP tool categories (43 tools)
+### MCP tool categories (44 tools)
 
 | Category | What AI clients can query |
 |---|---|
 | Market & quotes | Indices, breadth, sectors, capital flow, limit-up pools, Dragon-Tiger list |
-| Stock & K-lines | Quotes, daily/weekly/monthly bars, intraday, 19 technical indicators, F10 |
+| Stock & K-lines | Quotes, daily/weekly/monthly/5m/15m/30m/60m bars, intraday, 19 technical indicators, F10 |
 | Screening | 12 screener strategies, factor scoring, natural-language screening |
-| Backtesting & factors | 41 backtest strategies, 65 factors on local SQLite history |
+| Backtesting & factors | 41 backtest strategies, 65 factors, cross-sectional RankIC/ICIR evaluation on local SQLite history |
 | AI research | Multi-agent analysis, deep research reports, portfolio/review diagnosis |
 | Portfolio & alerts | Holdings, risk metrics, signal and price alerts |
 
@@ -223,7 +223,7 @@ cargo test -p vernier-core
 cargo build --release -p vernier
 ```
 
-Test fixtures are compiled only under `#[cfg(test)]`. Current test suite: **47 tests** covering indicators, signals, strategies, backtesting, RL, factors, agents, research, portfolio, storage, provider parsers and SQLite history operations.
+Test fixtures are compiled only under `#[cfg(test)]`. Current test suite: **54 tests** covering indicators, signals, strategies, backtesting, RL, factors and cross-sectional evaluation, agents, research, portfolio, storage, multi-provider parsers, LLM presets, notifications and SQLite history operations.
 
 UI regression is repeatable on Windows: `powershell -ExecutionPolicy Bypass -File scripts/ui_audit.ps1` launches `vernier`, captures all 12 pages by keyboard shortcut, writes a contact sheet and `ui-audit.md` density report to `%TEMP%\vernier-ui-audit`, and stops the app. Pass `-Exe <path>` or `-LeaveOpen` when iterating locally.
 
@@ -231,10 +231,10 @@ UI regression is repeatable on Windows: `powershell -ExecutionPolicy Bypass -Fil
 ## FAQ
 
 **Where does the data come from? Is it delayed?**
-Public Eastmoney and Tencent A-share interfaces, cached into local SQLite. If a source is delayed or rate-limited, retry or refresh later.
+Public Eastmoney, Tencent and Sina A-share interfaces, cached into local SQLite. If a source is delayed or rate-limited, retry or refresh later.
 
-**Do I need a DeepSeek API key?**
-No. Quotes, K-lines, screening (12 strategies), backtesting (41 strategies, 65 factors) and portfolio tools work without one. A key enables AI chat, natural-language screening and multi-agent research.
+**Do I need an AI API key?**
+No. Quotes, K-lines, screening (12 strategies), backtesting (41 strategies, 65 factors), cross-sectional factor evaluation and portfolio tools work without one. Configuring DeepSeek or another compatible provider enables AI chat, natural-language screening and multi-agent research; local Ollama needs no key.
 
 **Windows SmartScreen / antivirus warns about the exe. Why?**
 The portable build is not code-signed yet, so SmartScreen may warn on first run. Verify the download against `vernier-SHA256SUMS.txt` in the release, or build from source.

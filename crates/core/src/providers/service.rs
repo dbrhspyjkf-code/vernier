@@ -292,7 +292,7 @@ impl MarketService {
         if let Ok(Some(meta)) = self.db.series_meta(&s, pkey) {
             let sufficient = match period {
                 Period::Daily => meta.bar_count > 0,
-                Period::Weekly | Period::Monthly => meta.bar_count >= want,
+                _ => meta.bar_count >= want,
             };
             if now - meta.updated_ts < ttl && sufficient {
                 if let Ok(bars) = self.db.load_bars(&s, pkey, KLINE_FULL) {

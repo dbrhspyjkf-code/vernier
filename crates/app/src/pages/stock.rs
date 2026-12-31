@@ -675,7 +675,7 @@ impl VernierApp {
             this.stock.chart_hover = None;
             cx.notify();
         })));
-        for p in [Period::Daily, Period::Weekly, Period::Monthly] {
+        for p in Period::CHART_PERIODS {
             let active = !self.stock.chart_show_intraday && self.stock.period == p;
             period_btns = period_btns.child(seg_btn(t, eid(format!("per-{:?}", p)), p.label(), active).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                 this.stock.chart_show_intraday = false;
@@ -989,7 +989,7 @@ impl VernierApp {
         let ohlc_idx = view_idx.unwrap_or_else(|| self.stock.chart_bars.len().saturating_sub(1));
         let bar_opt = self.stock.chart_bars.get(ohlc_idx).cloned();
         let mut period_btns = seg_group(t);
-        for p in [Period::Daily, Period::Weekly, Period::Monthly] {
+        for p in Period::CHART_PERIODS {
             period_btns = period_btns.child(seg_btn(t, eid(format!("idx-per-{:?}", p)), p.label(), self.stock.period == p).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.load_chart(p, cx))));
         }
         let mut range_btns = seg_group(t);

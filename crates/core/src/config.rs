@@ -56,6 +56,13 @@ pub struct Settings {
     pub notify_signal: bool,
     #[serde(default = "default_true")]
     pub notify_popup: bool,
+    /// 告警 Webhook：可选推送到飞书 / 企业微信 / 钉钉 / 自定义服务。
+    #[serde(default)]
+    pub webhook_enabled: bool,
+    #[serde(default = "default_webhook_kind")]
+    pub webhook_kind: String,
+    #[serde(default)]
+    pub webhook_url: String,
 }
 
 fn default_theme() -> String {
@@ -95,6 +102,9 @@ fn default_density() -> String {
 fn default_font_scale() -> String {
     "medium".into()
 }
+fn default_webhook_kind() -> String {
+    "feishu".into()
+}
 
 impl Default for Settings {
     fn default() -> Self {
@@ -119,6 +129,9 @@ impl Default for Settings {
             notify_ratio: true,
             notify_signal: true,
             notify_popup: true,
+            webhook_enabled: false,
+            webhook_kind: default_webhook_kind(),
+            webhook_url: String::new(),
         }
     }
 }

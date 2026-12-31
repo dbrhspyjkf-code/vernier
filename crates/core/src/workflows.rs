@@ -235,6 +235,55 @@ pub fn backtest_live(
     Ok(run_backtest(&dataset, &cfg))
 }
 
+/// 因子截面检验：真实历史日线价量因子 → 未来 N 日收益 RankIC/ICIR/多空。
+pub fn factor_eval_live(
+    svc: &MarketService,
+    watchlist: &[String],
+    use_watchlist: bool,
+    pool_size: usize,
+    horizon: usize,
+) -> Result<crate::factor_eval::FactorEvalReport, String> {
+    let symbols = if use_watchlist {
+        watchlist.to_vec()
+    } else {
+        let mut syms = svc.liquid_symbols(pool_size.clamp(8, 24), &[])?;
+        for w in watchlist {
+            if !syms.contains(w) {
+                syms.push(w.clone());
+            }
+        }
+        syms
+    };
+    // 因子检验只需要历史价量，不拉取最新 F10，避免无谓网络请求与前视偏差。
+    let results = parallel_map(&symbols, 6, |s| svc.kline(s, Period::Daily, 420));
+    let mut series: Vec<StockSeries> = Vec::new();
+    let mut errors: Vec<String> = Vec::new();
+    for (i, res) in results {
+        match res {
+            Ok(bars) if bars.len() >= 80 => {
+                let sym = symbols[i].clone();
+                series.push(StockSeries { symbol: sym.clone(), name: sym, bars, fundamentals: Fundamentals::default() });
+            }
+            Ok(bars) => errors.push(format!("{}: 日线样本不足({})", symbols[i], bars.len())),
+            Err(e) => errors.push(format!("{}: {e}", symbols[i])),
+        }
+    }
+    if series.len() < 5 {
+        return Err(format!("因子检验需要至少 5 只股票具备足够历史日线（成功 {}，失败：{}）", series.len(), errors.join("；")));
+    }
+    let mut dates: Vec<String> = series.iter().flat_map(|s| s.bars.iter().map(|b| b.date.clone())).collect();
+    dates.sort();
+    dates.dedup();
+    let dataset = Dataset {
+        id: "factor_eval".into(),
+        name: format!("真实日线（{} 只，{} ~ {}）", series.len(), dates.first().cloned().unwrap_or_default(), dates.last().cloned().unwrap_or_default()),
+        source: "SQLite 历史行情数据库（前复权日线）".into(),
+        series,
+        calendar: dates,
+    };
+    Ok(crate::factor_eval::evaluate(&dataset, horizon))
+}
+
 /// RL 实验：使用真实流动性标的近期历史数据训练与评估。
 pub fn rl_live(svc: &MarketService, episodes: usize, watchlist: &[String], use_watchlist: bool) -> Result<RlReport, String> {
     let symbols = if use_watchlist {

@@ -120,6 +120,16 @@ fn paint_text(window: &mut Window, cx: &mut App, text: &str, x: f32, y: f32, col
     let _ = line.paint(point(px(x), px(y)), px(size_px + 3.0), gpui::TextAlign::Left, None, window, cx);
 }
 
+fn short_date_label(d: &str) -> String {
+    if d.len() >= 16 {
+        format!("{} {}", &d[5..10], &d[11..16])
+    } else if d.len() >= 10 {
+        d[5..].to_string()
+    } else {
+        d.to_string()
+    }
+}
+
 fn thin_h(window: &mut Window, x: f32, y: f32, w: f32, color: u32, alpha: f32) {
     let mut c = rgb(color);
     c.a = alpha;
@@ -281,8 +291,7 @@ pub fn kline_chart(
                         let idx = ((n - 1) * ti / (x_ticks - 1)).min(n - 1);
                         let x = x_of(idx);
                         thin_v(window, x, price_top, price_h, grid, 0.65);
-                        let d = &bars[idx].date;
-                        let label: String = if d.len() >= 10 { d[5..].to_string() } else { d.clone() };
+                        let label = short_date_label(&bars[idx].date);
                         let tx = (x - 16.0).max(inner_left);
                         paint_text(window, cx, &label, tx, oy + h - pad_b + 3.0, muted, 10.0);
                     }
@@ -502,12 +511,12 @@ pub fn kline_chart(
                                 px(3.), pc, px(0.), gpui::transparent_black(), BorderStyle::Solid,
                             ));
                             paint_text(window, cx, &format!("{:.2}", b.close), ox + w - pad_r + 4.0, y - 7.0, 0xFFFFFF, 9.5);
-                            let date = b.date.clone();
-                            let dx = (x - 30.0).clamp(inner_left, ox + w - pad_r - 62.0);
+                            let date = short_date_label(&b.date);
+                            let dx = (x - 30.0).clamp(inner_left, ox + w - pad_r - 76.0);
                             let mut chip = rgb(accent);
                             chip.a = 0.92;
                             window.paint_quad(gpui::quad(
-                                Bounds { origin: point(px(dx), px(oy + h - pad_b + 1.0)), size: size(px(64.0), px(16.0)) },
+                                Bounds { origin: point(px(dx), px(oy + h - pad_b + 1.0)), size: size(px(72.0), px(16.0)) },
                                 px(3.), chip, px(0.), gpui::transparent_black(), BorderStyle::Solid,
                             ));
                             paint_text(window, cx, &date, dx + 3.0, oy + h - pad_b + 2.0, 0xFFFFFF, 9.5);

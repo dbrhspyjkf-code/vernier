@@ -206,7 +206,7 @@ impl VernierApp {
                         .child(kv(t, "当前主题", theme_now.to_string(), None)))
                     .child(card(t).flex_1().min_w(px(230.))
                         .child(section_header(t, "当前配置", None))
-                        .child(kv(t, "DeepSeek", if self.settings.llm_with_proxy().is_ready() { format!("{} · 已配置", self.settings.llm.model) } else { "未配置".into() }, Some(if self.settings.llm_with_proxy().is_ready() { t.good } else { t.warn })))
+                        .child(kv(t, "AI 模型", if self.settings.llm_with_proxy().is_ready() { format!("{} · 已配置", self.settings.llm.model) } else { "未配置".into() }, Some(if self.settings.llm_with_proxy().is_ready() { t.good } else { t.warn })))
                         .child(kv(t, "通知提醒", if self.settings.notifications_enabled { "已开启".into() } else { "已关闭".into() }, Some(if self.settings.notifications_enabled { t.good } else { t.muted })))
                         .child(kv(t, "自动刷新", if self.settings.refresh_secs == 0 { "手动刷新".into() } else { format!("每 {} 秒", self.settings.refresh_secs) }, None))
                         .child(kv(t, "模拟盘初始资金", format!("{:.0} 元", self.settings.initial_cash), None)))
@@ -388,14 +388,24 @@ impl VernierApp {
             }
             4 => {
                 let llm = self.settings.llm_with_proxy();
+                let provider_label = vernier_core::llm::presets().iter().find(|p| p.id == llm.provider).map(|p| p.label).unwrap_or("自定义");
+                let mut preset_row = div().flex().flex_row().items_center().gap(px(6.)).flex_wrap().w_full()
+                    .child(div().text_size(px(11.)).text_color(rgb(t.muted)).child("服务商"));
+                for p in vernier_core::llm::presets() {
+                    let id = p.id;
+                    let label = p.label;
+                    let active = llm.provider == id;
+                    preset_row = preset_row.child(chip_btn(t, format!("set-llm-preset-{id}"), label, active).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.apply_llm_preset(id, cx))));
+                }
                 let llm_card = card(t)
                     .child(div().flex().flex_row().items_center().justify_between().w_full()
                         .child(div().flex().flex_row().items_center().gap(px(7.))
                             .child(icon(t, Icon::Sparkles, 15.0, t.accent))
-                            .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child("DeepSeek")))
+                            .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(format!("AI 模型 · {provider_label}"))))
                         .child(div().flex().flex_row().items_center().gap(px(6.))
                             .child(tag(t, if llm.is_ready() { "已配置" } else { "未配置" }, if llm.is_ready() { t.good } else { t.warn }))
                             .child(btn_icon(t, "set-llm-test", Icon::Zap, if self.settings_state.testing_llm { "测试中…" } else { "测试连接" }, false, self.settings_state.testing_llm).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.test_llm(cx))))))
+                    .child(preset_row)
                     .child(div().flex().flex_row().items_end().gap(px(8.)).flex_wrap().w_full()
                         .child(field(t, "Base URL", self.llm_base_input.clone()))
                         .child(div().flex().flex_row().items_end().gap(px(5.))
@@ -405,9 +415,10 @@ impl VernierApp {
                                 cx.notify();
                             }))))
                         .child(div().w(px(180.)).child(field(t, "模型", self.llm_model_input.clone())))
-                        .child(div().w(px(180.)).child(field(t, "代理", self.llm_proxy_input.clone())))
+                        .child(div().w(px(190.)).child(field(t, "备用模型（可选）", self.llm_fallback_input.clone())))
+                        .child(div().w(px(160.)).child(field(t, "代理", self.llm_proxy_input.clone())))
                         .child(btn_icon(t, "set-llm-save", Icon::Check, "保存", true, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.save_llm(cx)))))
-                    .child(banner(t, "API Key 以明文保存在本机 settings.json，界面默认用圆点掩码显示；请勿分享 data 目录、设置导出 JSON 或截图中的 Key。", t.warn))
+                    .child(banner(t, "支持 OpenAI 兼容服务；主模型失败会按退避重试，再尝试备用模型。API Key 以明文保存在本机 settings.json，请勿分享 data 目录、设置导出 JSON 或截图中的 Key。", t.warn))
                     .when_some(self.settings_state.llm_test_result.clone(), |d, r| d.child(banner(t, &format!("连接成功：{}", r), t.good)))
                     .when_some(self.settings_state.llm_test_error.clone(), |d, e| d.child(banner(t, &format!("连接失败：{}", e), t.up)));
                 content = content.child(llm_card);
@@ -419,7 +430,7 @@ impl VernierApp {
                     None => (self.settings.api_port, "<启动后生成>".to_string(), false),
                 };
                 let auto_api = self.settings.auto_start_api;
-                let endpoints = "GET  /health\nGET  /api/v1/quote?codes=600519,000001\nGET  /api/v1/kline?code=600519&period=daily&limit=250\nGET  /api/v1/intraday?code=600519\nGET  /api/v1/f10?code=600519\nGET  /api/v1/market/snapshot?limit=100\nGET  /api/v1/limit_pools\nGET  /api/v1/boards?kind=industry\nGET  /api/v1/flow?code=600519\nGET  /api/v1/lhb\nGET  /api/v1/fast_news\nGET  /api/v1/reports?kind=industry\nGET  /api/v1/factor_lab?code=600519\nGET  /api/v1/screen?strategy=balanced_alpha\nPOST /api/v1/nl_screen?query=...\nPOST /api/v1/ai/test\nPOST /api/v1/ai/chat";
+                let endpoints = "GET  /health\nGET  /api/v1/quote?codes=600519,000001\nGET  /api/v1/kline?code=600519&period=daily&limit=250\nGET  /api/v1/intraday?code=600519\nGET  /api/v1/f10?code=600519\nGET  /api/v1/market/snapshot?limit=100\nGET  /api/v1/limit_pools\nGET  /api/v1/boards?kind=industry\nGET  /api/v1/flow?code=600519\nGET  /api/v1/lhb\nGET  /api/v1/fast_news\nGET  /api/v1/reports?kind=industry\nGET  /api/v1/factor_lab?code=600519\nGET  /api/v1/factor_eval?horizon=5&liquid_count=20\nGET  /api/v1/screen?strategy=balanced_alpha\nPOST /api/v1/nl_screen?query=...\nPOST /api/v1/ai/test\nPOST /api/v1/ai/chat";
                 let mcp = format!("{{\n  \"mcpServers\": {{\n    \"vernier\": {{\n      \"type\": \"http\",\n      \"url\": \"http://127.0.0.1:{port}/mcp\",\n      \"headers\": {{ \"Authorization\": \"Bearer {token}\" }}\n    }}\n  }}\n}}");
                 let ep_copy = endpoints.to_string();
                 let mcp_copy = mcp.clone();
@@ -462,6 +473,9 @@ impl VernierApp {
                 let n_ratio = self.settings.notify_ratio;
                 let n_signal = self.settings.notify_signal;
                 let n_popup = self.settings.notify_popup;
+                let webhook_on = self.settings.webhook_enabled;
+                let webhook_kind_label = vernier_core::notify::WebhookKind::from_key(&self.settings.webhook_kind).label();
+                let webhook_testing = self.settings_state.webhook_testing;
                 content = content
                     .child(card(t)
                         .child(section_header(t, "通知与预警", None).child(tag(t, format!("{} 条规则", rules), t.accent)))
@@ -499,6 +513,23 @@ impl VernierApp {
                                 this.set_toast(format!("触发弹窗提示：{}", if this.settings.notify_popup { "开启" } else { "关闭" }), cx);
                             })))
                         .child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child("通知开关只控制触发时是否弹出提示，不影响规则本身与「信号预警」页的触发记录。"))
+                        .child(divider(t))
+                        .child(div().flex().flex_row().items_center().justify_between().gap(px(8.)).w_full()
+                            .child(div().flex().flex_row().items_center().gap(px(7.))
+                                .child(icon(t, Icon::Send, 14.0, t.accent))
+                                .child(div().text_size(px(12.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child("Webhook 推送")))
+                            .child(chip_btn(t, "set-webhook-toggle", if webhook_on { "已启用" } else { "未启用" }, webhook_on).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.settings.webhook_enabled = !this.settings.webhook_enabled;
+                                this.store.save_settings(&this.settings);
+                                this.set_toast(format!("Webhook 推送：{}", if this.settings.webhook_enabled { "开启" } else { "关闭" }), cx);
+                            }))))
+                        .child(div().flex().flex_row().items_end().gap(px(8.)).flex_wrap().w_full()
+                            .child(chip_btn(t, "set-webhook-kind", format!("{webhook_kind_label} ▼"), false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.cycle_webhook_kind(cx))))
+                            .child(div().flex_1().min_w(px(240.)).child(field(t, "Webhook URL", self.webhook_url_input.clone())))
+                            .child(btn(t, "set-webhook-save", "保存", false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.save_webhook_settings(cx))))
+                            .child(btn_icon(t, "set-webhook-test", Icon::Zap, if webhook_testing { "发送中…" } else { "测试" }, false, webhook_testing).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.test_webhook(cx)))))
+                        .child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child("触发记录会异步推送到该地址；飞书/企微/钉钉机器人如启用关键词校验，请将关键词设为 Vernier。"))
+                        .when_some(self.settings_state.webhook_message.clone(), |d, m| d.child(banner(t, &m, if m.starts_with("发送成功") { t.good } else { t.up })))
                         .child(btn_icon(t, "set-go-signal", Icon::Bell, "前往信号预警", true, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(crate::state::Page::Signal, cx)))))
                     .child(card(t).child(section_header(t, "近期触发", None).child(tag(t, format!("{} 条", self.signal.events.len()), t.muted)))
                         .when(self.signal.events.is_empty(), |d| d.child(empty_state(t, "暂无触发记录")))

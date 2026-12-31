@@ -1,5 +1,5 @@
-//! DeepSeek（OpenAI 兼容）客户端：支持对话、JSON 输出解析、连接测试。
-//! 默认模型 `deepseek-flash`（DeepSeek-V4.1-Flash）；API Key 由用户本地设置提供，不写入源码。
+//! OpenAI 兼容 LLM 客户端：支持多服务商预设、主备模型回退、指数退避重试、对话、JSON 输出与流式输出。
+//! 默认预设 DeepSeek（`deepseek-flash`）；API Key 由用户本地设置提供，不写入源码。
 
 use crate::providers::http::HttpClient;
 use serde::{Deserialize, Serialize};
@@ -24,6 +24,37 @@ pub struct LlmConfig {
     /// 可选 HTTP 代理（如 http://127.0.0.1:7890），为空则直连。
     #[serde(default)]
     pub proxy: String,
+    /// 服务商预设：deepseek / openai / qwen / openrouter / siliconflow / ollama / custom。
+    #[serde(default = "default_provider")]
+    pub provider: String,
+    /// 可选备用模型：主模型请求失败后自动用该模型重试。
+    #[serde(default)]
+    pub fallback_model: String,
+    /// 单模型失败重试次数（0-5，默认 2）。
+    #[serde(default = "default_retries")]
+    pub max_retries: u32,
+    /// 单次请求超时秒数（10-300，默认 45）。
+    #[serde(default = "default_timeout")]
+    pub timeout_secs: u64,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct LlmPreset {
+    pub id: &'static str,
+    pub label: &'static str,
+    pub base_url: &'static str,
+    pub default_model: &'static str,
+}
+
+pub fn presets() -> &'static [LlmPreset] {
+    &[
+        LlmPreset { id: "deepseek", label: "DeepSeek", base_url: "https://api.deepseek.com", default_model: "deepseek-flash" },
+        LlmPreset { id: "openai", label: "OpenAI", base_url: "https://api.openai.com/v1", default_model: "gpt-4o-mini" },
+        LlmPreset { id: "qwen", label: "通义千问", base_url: "https://dashscope.aliyuncs.com/compatible-mode/v1", default_model: "qwen-plus" },
+        LlmPreset { id: "openrouter", label: "OpenRouter", base_url: "https://openrouter.ai/api/v1", default_model: "deepseek/deepseek-chat" },
+        LlmPreset { id: "siliconflow", label: "硅基流动", base_url: "https://api.siliconflow.cn/v1", default_model: "deepseek-ai/DeepSeek-V3" },
+        LlmPreset { id: "ollama", label: "Ollama", base_url: "http://127.0.0.1:11434/v1", default_model: "qwen2.5:7b" },
+    ]
 }
 
 fn default_enabled() -> bool {
@@ -41,6 +72,15 @@ fn default_temp() -> f64 {
 fn default_max_tokens() -> u32 {
     1600
 }
+fn default_provider() -> String {
+    "deepseek".into()
+}
+fn default_retries() -> u32 {
+    2
+}
+fn default_timeout() -> u64 {
+    45
+}
 
 impl Default for LlmConfig {
     fn default() -> Self {
@@ -52,6 +92,10 @@ impl Default for LlmConfig {
             temperature: default_temp(),
             max_tokens: default_max_tokens(),
             proxy: String::new(),
+            provider: default_provider(),
+            fallback_model: String::new(),
+            max_retries: default_retries(),
+            timeout_secs: default_timeout(),
         }
     }
 }
@@ -63,15 +107,34 @@ pub struct ChatMessage {
 }
 
 impl LlmConfig {
+    fn is_local_endpoint(&self) -> bool {
+        let b = self.base_url.trim().to_lowercase();
+        b.contains("127.0.0.1") || b.contains("localhost")
+    }
+
     pub fn is_ready(&self) -> bool {
-        self.enabled && !self.api_key.trim().is_empty() && !self.model.trim().is_empty()
+        self.enabled
+            && !self.model.trim().is_empty()
+            && (!self.api_key.trim().is_empty() || self.is_local_endpoint())
     }
 
     pub fn label(&self) -> String {
         if self.is_ready() {
-            format!("已接入 {}（{}）", self.model, self.base_url)
+            format!("已接入 {} · {}（{}）", self.provider, self.model, self.base_url)
         } else {
             "未配置 API Key".into()
+        }
+    }
+
+    /// 应用服务商预设并覆盖 Base URL 与默认模型。
+    pub fn apply_preset(&mut self, id: &str) -> bool {
+        if let Some(p) = presets().iter().find(|p| p.id == id) {
+            self.provider = p.id.to_string();
+            self.base_url = p.base_url.to_string();
+            self.model = p.default_model.to_string();
+            true
+        } else {
+            false
         }
     }
 
@@ -85,27 +148,33 @@ impl LlmConfig {
         self
     }
 
-    fn post(&self, body: &serde_json::Value) -> Result<String, String> {
-        if !self.is_ready() {
-            return Err("LLM 未配置：请在设置中填写 API Key 与模型".into());
-        }
+    fn post_for_model(&self, body: &serde_json::Value) -> Result<String, String> {
         let url = format!("{}/chat/completions", self.base_url.trim_end_matches('/'));
         let client = HttpClient::new(Some(self.proxy.as_str()));
+        let attempts = (self.max_retries.min(5) + 1) as usize;
+        let timeout = self.timeout_secs.clamp(10, 300);
         let mut last_err = String::new();
-        for attempt in 0..2 {
-            let req = client
+        for attempt in 0..attempts {
+            let mut req = client
                 .raw_agent()
                 .post(&url)
-                .timeout(Duration::from_secs(45))
-                .set("Authorization", &format!("Bearer {}", self.api_key.trim()))
+                .timeout(Duration::from_secs(timeout))
                 .set("Content-Type", "application/json")
-                .set("Referer", "https://platform.deepseek.com/");
+                .set("Referer", "https://github.com/yaoyue123/vernier");
+            let key = self.api_key.trim();
+            if !key.is_empty() {
+                req = req.set("Authorization", &format!("Bearer {key}"));
+            }
             match req.send_string(&body.to_string()) {
                 Ok(resp) => {
                     let text = resp.into_string().map_err(|e| format!("LLM 响应读取失败: {e}"))?;
                     return parse_completion(&text);
                 }
                 Err(e) => {
+                    let retryable = match &e {
+                        ureq::Error::Status(code, _) => *code == 429 || *code >= 500,
+                        ureq::Error::Transport(_) => true,
+                    };
                     last_err = match e {
                         ureq::Error::Status(code, resp) => {
                             let body = resp.into_string().unwrap_or_default();
@@ -113,10 +182,36 @@ impl LlmConfig {
                         }
                         ureq::Error::Transport(t) => format!("网络错误: {t}"),
                     };
-                    if attempt == 0 {
-                        std::thread::sleep(Duration::from_millis(500));
+                    if !retryable {
+                        break;
+                    }
+                    if attempt + 1 < attempts {
+                        let ms = 300u64.saturating_mul(1u64 << attempt.min(4));
+                        std::thread::sleep(Duration::from_millis(ms));
                     }
                 }
+            }
+        }
+        Err(last_err)
+    }
+
+    fn post(&self, body: &serde_json::Value) -> Result<String, String> {
+        if !self.is_ready() {
+            return Err("LLM 未配置：请在设置中填写 API Key 与模型".into());
+        }
+        let primary = self.model.trim().to_string();
+        let fallback = self.fallback_model.trim().to_string();
+        let mut models = vec![primary.clone()];
+        if !fallback.is_empty() && fallback != primary {
+            models.push(fallback);
+        }
+        let mut last_err = String::new();
+        for model in models {
+            let mut payload = body.clone();
+            payload["model"] = serde_json::json!(model);
+            match self.post_for_model(&payload) {
+                Ok(text) => return Ok(text),
+                Err(e) => last_err = format!("{model}: {e}"),
             }
         }
         Err(format!("LLM 请求失败: {last_err}"))
@@ -146,6 +241,7 @@ impl LlmConfig {
         }
         let url = format!("{}/chat/completions", self.base_url.trim_end_matches('/'));
         let client = HttpClient::new(Some(self.proxy.as_str()));
+        let timeout = (self.timeout_secs.clamp(10, 300) * 2).max(60);
         let body = serde_json::json!({
             "model": self.model,
             "temperature": self.temperature,
@@ -153,14 +249,17 @@ impl LlmConfig {
             "stream": true,
             "messages": messages.iter().map(|m| serde_json::json!({"role": m.role, "content": m.content})).collect::<Vec<_>>(),
         });
-        let req = client
+        let mut req = client
             .raw_agent()
             .post(&url)
-            .timeout(Duration::from_secs(90))
-            .set("Authorization", &format!("Bearer {}", self.api_key.trim()))
+            .timeout(Duration::from_secs(timeout))
             .set("Content-Type", "application/json")
             .set("Accept", "text/event-stream")
-            .set("Referer", "https://platform.deepseek.com/");
+            .set("Referer", "https://github.com/yaoyue123/vernier");
+        let key = self.api_key.trim();
+        if !key.is_empty() {
+            req = req.set("Authorization", &format!("Bearer {key}"));
+        }
         let resp = req.send_string(&body.to_string()).map_err(|e| match e {
             ureq::Error::Status(code, resp) => {
                 let body = resp.into_string().unwrap_or_default();
@@ -260,11 +359,14 @@ fn parse_completion(text: &str) -> Result<String, String> {
         let msg = err.get("message").and_then(|v| v.as_str()).unwrap_or("未知错误");
         return Err(format!("LLM API 错误: {msg}"));
     }
-    json.pointer("/choices/0/message/content")
-        .and_then(|v| v.as_str())
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .ok_or_else(|| format!("LLM 响应缺少内容: {}", text.chars().take(160).collect::<String>()))
+    let content = json.pointer("/choices/0/message/content").and_then(|v| v.as_str()).unwrap_or("");
+    let reasoning = json.pointer("/choices/0/message/reasoning_content").and_then(|v| v.as_str()).unwrap_or("");
+    let out = if !content.trim().is_empty() { content.trim() } else { reasoning.trim() };
+    if out.is_empty() {
+        Err(format!("LLM 响应缺少内容: {}", text.chars().take(160).collect::<String>()))
+    } else {
+        Ok(out.to_string())
+    }
 }
 
 /// 从可能带 ```json 围栏或说明文字的回复中提取 JSON 对象/数组。
@@ -310,7 +412,25 @@ mod tests {
         let c = LlmConfig::default();
         assert_eq!(c.model, "deepseek-flash");
         assert_eq!(c.base_url, "https://api.deepseek.com");
+        assert_eq!(c.provider, "deepseek");
         assert!(!c.is_ready(), "未填写 Key 时不可用");
         assert!(c.clone().with_key("x").is_ready());
+    }
+
+    #[test]
+    fn presets_apply_and_local_endpoint_needs_no_key() {
+        let mut c = LlmConfig::default();
+        assert!(c.apply_preset("ollama"));
+        assert_eq!(c.base_url, "http://127.0.0.1:11434/v1");
+        assert!(c.is_ready(), "本地 Ollama 无需 Key");
+        assert!(c.apply_preset("qwen"));
+        assert_eq!(c.model, "qwen-plus");
+        assert!(!c.apply_preset("nope"));
+    }
+
+    #[test]
+    fn parses_reasoning_content_when_content_empty() {
+        let raw = r#"{"choices":[{"message":{"content":"","reasoning_content":"OK"}}]}"#;
+        assert_eq!(parse_completion(raw).unwrap(), "OK");
     }
 }

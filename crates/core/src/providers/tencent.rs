@@ -397,6 +397,10 @@ fn fetch_kline_code(client: &HttpClient, code: &str, period: Period, limit: usiz
         Period::Daily => "day",
         Period::Weekly => "week",
         Period::Monthly => "month",
+        Period::Min5 => "m5",
+        Period::Min15 => "m15",
+        Period::Min30 => "m30",
+        Period::Min60 => "m60",
     };
     let n = limit.clamp(20, 640);
     let url = format!("https://web.ifzq.gtimg.cn/appstock/app/newfqkline/get?param={code},{kind},,,{n},qfq");

@@ -273,6 +273,9 @@ impl VernierApp {
             let active = self.stock.tab == tab;
             tab_row = tab_row.child(underline_tab(t, eid(format!("stock-tab-{:?}", tab)), tab.label(), active).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                 this.stock.tab = tab;
+                if tab == StockTab::Microstructure && this.stock.ticks.is_none() && this.stock.auction.is_none() && !this.stock.micro_loading {
+                    this.load_microstructure(cx);
+                }
                 cx.notify();
             })));
         }
@@ -545,7 +548,76 @@ impl VernierApp {
                 } else {
                     content = content.child(card(t).child(empty_state(t, "暂无 F10 数据")));
                 }
+                // PIT 时点财务：按公告日可见的历史报告
+                if !self.stock.pit_reports.is_empty() {
+                    let cols = [("报告期", 92.0, false), ("公告日", 92.0, false), ("类型", 72.0, false), ("营收", 88.0, false), ("归母净利", 88.0, false), ("ROE%", 58.0, false), ("毛利率%", 64.0, false), ("负债率%", 64.0, false), ("营收同比%", 72.0, false), ("净利同比%", 72.0, false)];
+                    let mut rows = div().flex().flex_col().gap(px(1.)).w_full();
+                    for (i, r) in self.stock.pit_reports.iter().take(12).enumerate() {
+                        let cells = vec![
+                            Cell::w(&r.report_date, 92.), Cell::w(&r.notice_date, 92.), Cell::w(&r.report_type, 72.), Cell::w(money(r.revenue), 88.), Cell::w(money(r.net_profit), 88.),
+                            Cell::w(format!("{:.2}", r.roe), 58.), Cell::w(format!("{:.2}", r.gross_margin), 64.), Cell::w(format!("{:.2}", r.debt_ratio), 64.),
+                            Cell::w(format!("{:+.2}", r.revenue_yoy), 72.).color(t.change_color(r.revenue_yoy)), Cell::w(format!("{:+.2}", r.profit_yoy), 72.).color(t.change_color(r.profit_yoy)),
+                        ];
+                        rows = rows.child(table_row(t, &cells, i % 2 == 1));
+                    }
+                    content = content.child(card(t)
+                        .child(section_header(t, "PIT 时点财务（按公告日）", Some("SQLite financial_reports · 因子与回测按公告日取 as-of 报告")).child(tag(t, format!("{} 期", self.stock.pit_reports.len()), t.accent)))
+                        .child(table_header(t, &cols)).child(rows));
+                }
                 root = root.child(content);
+            }
+            StockTab::Microstructure => {
+                let mut top = div().flex().flex_row().flex_wrap().gap(px(10.)).items_start().w_full().min_w(px(0.));
+                // 集合竞价
+                let auction_card = if let Some(a) = &self.stock.auction {
+                    let mut rows = div().flex().flex_col().gap(px(1.)).w_full();
+                    rows = rows.child(table_header(t, &[("时间", 72.0, false), ("虚拟撮合价", 84.0, false), ("量(股)", 82.0, false), ("额", 86.0, false)]));
+                    for (i, tk) in a.ticks.iter().rev().take(14).enumerate() {
+                        let cells = vec![Cell::w(&tk.time, 72.), Cell::w(format!("{:.2}", tk.price), 84.), Cell::w(format!("{:.0}", tk.volume), 82.), Cell::w(money(tk.amount), 86.)];
+                        rows = rows.child(table_row(t, &cells, i % 2 == 1));
+                    }
+                    card(t).flex_1().min_w(px(360.))
+                        .child(section_header(t, "集合竞价", Some("09:15–09:25 真实撮合快照")).child(tag(t, format!("09:25 竞价 {:.2} · {:.0} 股", a.final_price, a.final_volume), t.accent)))
+                        .child(rows)
+                } else {
+                    card(t).flex_1().min_w(px(360.)).child(section_header(t, "集合竞价", Some("09:15–09:25 真实撮合快照")).child(tag(t, "等待加载", t.muted))).child(empty_state(t, if self.stock.micro_loading { "正在加载逐笔与竞价…" } else { "暂无集合竞价数据（非交易日或尚未开始竞价）" }))
+                };
+                top = top.child(auction_card);
+                if let Some(m) = &self.stock.margin_stock {
+                    let card_c = card(t).flex_1().min_w(px(320.))
+                        .child(section_header(t, "融资融券", Some("个股两融明细")).child(tag(t, m.date.clone(), t.muted)))
+                        .child(div().flex().flex_row().flex_wrap().gap(px(6.)).w_full()
+                            .child(stat(t, "融资余额", format!("{:.2} 亿", m.financing_balance / 1e8), Some(format!("占流通市值 {:.2}%", m.financing_balance_ratio)), None))
+                            .child(stat(t, "融资买入", format!("{:.2} 亿", m.financing_buy / 1e8), None, None))
+                            .child(stat(t, "融资净买入", format!("{:+.2} 亿", m.financing_net_buy / 1e8), None, Some(t.change_color(m.financing_net_buy))))
+                            .child(stat(t, "融券余额", format!("{:.2} 亿", m.securities_lending_balance / 1e8), Some(format!("两融余额 {:.2} 亿", m.total_balance / 1e8)), None)))
+                        .child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child(format!("{} · {}", m.market, m.source)));
+                    top = top.child(card_c);
+                }
+                root = root.child(top);
+                if let Some(e) = &self.stock.micro_error {
+                    root = root.child(banner(t, e, t.warn));
+                }
+                let ticks_card = if let Some(tl) = &self.stock.ticks {
+                    let mut rows = div().flex().flex_col().gap(px(1.)).w_full();
+                    rows = rows.child(table_header(t, &[("时间", 76.0, false), ("价格", 72.0, false), ("量(股)", 82.0, false), ("成交额", 90.0, false), ("方向", 56.0, false), ("笔数", 48.0, false)]));
+                    for (i, tk) in tl.ticks.iter().rev().take(80).enumerate() {
+                        let side_color = match tk.side.as_str() { "buy" => t.up, "sell" => t.down, _ => t.muted };
+                        let side = match tk.side.as_str() { "buy" => "买盘", "sell" => "卖盘", _ => "中性" };
+                        let cells = vec![
+                            Cell::w(&tk.time, 76.), Cell::w(format!("{:.2}", tk.price), 72.).color(t.change_color(tk.price - tl.pre_close)),
+                            Cell::w(format!("{:.0}", tk.volume), 82.), Cell::w(money(tk.amount), 90.), Cell::w(side, 56.).color(side_color), Cell::w(format!("{}", tk.trades), 48.),
+                        ];
+                        rows = rows.child(table_row(t, &cells, i % 2 == 1));
+                    }
+                    let title = format!("逐笔成交 · {} {}", tl.symbol, tl.date);
+                    let sub = format!("最近 {} 笔 · {}", tl.ticks.len(), tl.source);
+                    card(t).child(section_header(t, &title, Some(&sub)).child(tag(t, format!("昨收 {:.2}", tl.pre_close), t.muted)))
+                        .child(div().flex().flex_col().w_full().child(rows))
+                } else {
+                    card(t).child(section_header(t, "逐笔成交", None).child(tag(t, "等待加载", t.muted))).child(empty_state(t, if self.stock.micro_loading { "正在加载真实逐笔成交…" } else { "暂无逐笔成交数据" }))
+                };
+                root = root.child(ticks_card);
             }
             StockTab::News => {
                 let mut rep_rows = div().flex().flex_col().gap(px(1.)).w_full();

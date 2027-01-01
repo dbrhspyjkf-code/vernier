@@ -51,7 +51,7 @@ pub fn compute_factors(ctx: &StockContext) -> Vec<FactorRow> {
     if f.pb == 0.0 { f.pb = ctx.quote.pb; }
     if f.ps <= 0.0 && f.cap > 0.0 && f.revenue_ttm > 0.0 { f.ps = f.cap / f.revenue_ttm; }
     if f.pcf <= 0.0 && f.cap > 0.0 && f.ocf_ttm > 0.0 { f.pcf = f.cap / f.ocf_ttm; }
-    let series = StockSeries { symbol: ctx.quote.symbol.clone(), name: ctx.quote.name.clone(), bars: ctx.bars.clone(), fundamentals: f.clone() };
+    let series = StockSeries { symbol: ctx.quote.symbol.clone(), name: ctx.quote.name.clone(), bars: ctx.bars.clone(), fundamentals: f.clone(), pit: Vec::new() };
     let idx = series.bars.len().saturating_sub(1);
     let catalog = factor_catalog();
     let mut rows = Vec::with_capacity(65);

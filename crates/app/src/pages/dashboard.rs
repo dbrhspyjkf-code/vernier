@@ -406,6 +406,41 @@ impl VernierApp {
             root = root.child(row);
         }
 
+        // 市场资金：北向资金 + 两融（真实数据）
+        if data.northbound.is_some() || data.margin.is_some() {
+            let mut row = div().flex().flex_row().flex_wrap().gap(px(10.)).items_start().w_full().min_w(px(0.));
+            if let Some(n) = &data.northbound {
+                let total_color = if n.total >= 0.0 { t.up } else { t.down };
+                let has_hist = n.history.iter().any(|h| h.net_deal_amt != 0.0 || h.fund_inflow != 0.0);
+                let mut hist = div().flex().flex_col().gap(px(2.)).w_full();
+                for h in n.history.iter().filter(|h| h.net_deal_amt != 0.0 || h.fund_inflow != 0.0).take(5) {
+                    let v = if h.net_deal_amt != 0.0 { h.net_deal_amt } else { h.fund_inflow };
+                    hist = hist.child(div().flex().flex_row().justify_between().text_size(px(11.))
+                        .child(div().text_color(rgb(t.muted)).child(h.date.clone()))
+                        .child(div().font_family("JetBrains Mono").text_color(rgb(t.change_color(v))).child(format!("{:+.2} 亿", v / 1e4))));
+                }
+                row = row.child(card(t).flex_1().min_w(px(300.))
+                    .child(section_header(t, "北向资金", Some("沪股通 + 深股通")).child(tag(t, format!("净{} {:.2} 亿", if n.total >= 0.0 { "流入" } else { "流出" }, n.total.abs() / 1e4), total_color)))
+                    .child(div().flex().flex_row().gap(px(6.)).flex_wrap().w_full()
+                        .child(stat(t, "沪股通", format!("{:+.2} 亿", n.hk2sh / 1e4), Some("当日净流入".into()), Some(t.change_color(n.hk2sh))))
+                        .child(stat(t, "深股通", format!("{:+.2} 亿", n.hk2sz / 1e4), Some("当日净流入".into()), Some(t.change_color(n.hk2sz)))))
+                    .when(has_hist, |d| d.child(divider(t)).child(hist))
+                    .when(n.history.is_empty() && !n.history_note.is_empty(), |d| d.child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child(n.history_note.clone())))
+                    .child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child(format!("{} · {}", n.date, n.source))));
+            }
+            if let Some(m) = &data.margin {
+                row = row.child(card(t).flex_1().min_w(px(300.))
+                    .child(section_header(t, "两融资金", Some("融资融券汇总")).child(tag(t, m.date.clone(), t.muted)))
+                    .child(div().flex().flex_row().gap(px(6.)).flex_wrap().w_full()
+                        .child(stat(t, "融资余额", format!("{:.2} 亿", m.financing_balance / 1e8), Some("全市场".into()), None))
+                        .child(stat(t, "融资买入", format!("{:.2} 亿", m.financing_buy / 1e8), Some("当日".into()), None))
+                        .child(stat(t, "融资净买入", format!("{:+.2} 亿", m.financing_net_buy / 1e8), None, Some(t.change_color(m.financing_net_buy))))
+                        .child(stat(t, "融券余额", format!("{:.2} 亿", m.securities_lending_balance / 1e8), Some(format!("两融合计 {:.2} 亿", m.total_balance / 1e8)), None)))
+                    .child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child(format!("{} · {}", m.source, m.fetched_at))));
+            }
+            root = root.child(row);
+        }
+
         // 异动榜（保留原功能，压缩为 6 行）
         let mover_table = |items: &[StockSnapshot], title: &'static str, prefix: &'static str, cx: &mut Context<Self>| -> Div {
             let cols = [("名称", 0.0, true), ("现价", 52.0, false), ("涨跌幅", 56.0, false), ("成交额", 64.0, false)];

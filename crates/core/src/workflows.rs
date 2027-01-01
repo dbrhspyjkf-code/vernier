@@ -1,13 +1,13 @@
 //! 高层编排：UI 与本地 API / MCP 共用同一套工作流，避免逻辑分叉。
 //! 所有工作流只消费 `MarketService` 的真实数据；失败返回明确错误，不做合成兜底。
 
-use crate::agents::{performance_stats, record_decision, resolve_record, run_agents};
+use crate::agents::{performance_stats, record_decision, resolve_record, run_agents_with_memory};
 use crate::backtest::{run_backtest, strategy_by_id};
 use crate::domain::*;
 use crate::journal::apply_excursion;
 use crate::llm::LlmConfig;
 use crate::portfolio::{analyze, compute_betas, replay_trades, scenario_stress};
-use crate::providers::service::MarketService;
+use crate::providers::service::{MarketService, StockContext};
 use crate::research::run_research;
 use crate::review::{build_snapshot, ReviewSnapshot};
 use crate::rl::{train, RlConfig};
@@ -230,19 +230,50 @@ pub fn backtest_live(
         }
         syms
     };
+    // 先并行拉取 PIT 历史财务并入库，数据集构建时只读 SQLite。
+    let _ = parallel_map(&symbols, 6, |s| svc.pit_financials(s, false));
     let dataset = svc.dataset(&symbols, 420)?;
     let cfg = BacktestConfig { strategy_id: strategy.id.clone(), ..config.clone() };
-    Ok(run_backtest(&dataset, &cfg))
+    let mut report = run_backtest(&dataset, &cfg);
+    if let Ok(idx) = svc.kline(BENCHMARK_SYMBOL, Period::Daily, 420) {
+        let official = crate::calendar::TradingCalendar::from_dates(idx.into_iter().map(|b| b.date), "沪深300指数真实交易日");
+        report.validation = crate::calendar::validate(&dataset, Some(&official));
+        if report.validation.non_trading_bars > 0 {
+            report.warnings.push(format!("严格日历校验：发现 {} 根非交易日 K 线", report.validation.non_trading_bars));
+        }
+    }
+    Ok(report)
 }
 
-/// 因子截面检验：真实历史日线价量因子 → 未来 N 日收益 RankIC/ICIR/多空。
-pub fn factor_eval_live(
+/// Walk-forward / 分段样本外检验：使用与 backtest_live 相同的真实数据与 PIT 财报。
+pub fn walk_forward_live(
     svc: &MarketService,
+    config: &BacktestConfig,
     watchlist: &[String],
     use_watchlist: bool,
-    pool_size: usize,
-    horizon: usize,
-) -> Result<crate::factor_eval::FactorEvalReport, String> {
+    liquid_count: usize,
+    windows: usize,
+) -> Result<WalkForwardReport, String> {
+    let strategy = strategy_by_id(&config.strategy_id);
+    let symbols = if use_watchlist {
+        watchlist.to_vec()
+    } else {
+        let pool_size = liquid_count.clamp(5, 30).max(strategy.hold_n).max(20).min(24);
+        let mut syms = svc.liquid_symbols_for(pool_size, watchlist, &strategy.filters)?;
+        for w in watchlist {
+            if !syms.contains(w) {
+                syms.push(w.clone());
+            }
+        }
+        syms
+    };
+    let _ = parallel_map(&symbols, 6, |s| svc.pit_financials(s, false));
+    let dataset = svc.dataset(&symbols, 420)?;
+    let cfg = BacktestConfig { strategy_id: strategy.id.clone(), ..config.clone() };
+    Ok(crate::backtest::walk_forward(&dataset, &cfg, windows))
+}
+
+fn factor_eval_dataset(svc: &MarketService, watchlist: &[String], use_watchlist: bool, pool_size: usize) -> Result<Dataset, String> {
     let symbols = if use_watchlist {
         watchlist.to_vec()
     } else {
@@ -254,18 +285,21 @@ pub fn factor_eval_live(
         }
         syms
     };
-    // 因子检验只需要历史价量，不拉取最新 F10，避免无谓网络请求与前视偏差。
-    let results = parallel_map(&symbols, 6, |s| svc.kline(s, Period::Daily, 420));
+    let results = parallel_map(&symbols, 6, |s| {
+        let bars = svc.kline(s, Period::Daily, 420);
+        let pit = svc.pit_financials(s, false).unwrap_or_default();
+        (bars, pit)
+    });
     let mut series: Vec<StockSeries> = Vec::new();
     let mut errors: Vec<String> = Vec::new();
     for (i, res) in results {
         match res {
-            Ok(bars) if bars.len() >= 80 => {
+            (Ok(bars), pit) if bars.len() >= 80 => {
                 let sym = symbols[i].clone();
-                series.push(StockSeries { symbol: sym.clone(), name: sym, bars, fundamentals: Fundamentals::default() });
+                series.push(StockSeries { symbol: sym.clone(), name: sym, bars, fundamentals: Fundamentals::default(), pit });
             }
-            Ok(bars) => errors.push(format!("{}: 日线样本不足({})", symbols[i], bars.len())),
-            Err(e) => errors.push(format!("{}: {e}", symbols[i])),
+            (Ok(bars), _) => errors.push(format!("{}: 日线样本不足({})", symbols[i], bars.len())),
+            (Err(e), _) => errors.push(format!("{}: {e}", symbols[i])),
         }
     }
     if series.len() < 5 {
@@ -274,14 +308,145 @@ pub fn factor_eval_live(
     let mut dates: Vec<String> = series.iter().flat_map(|s| s.bars.iter().map(|b| b.date.clone())).collect();
     dates.sort();
     dates.dedup();
-    let dataset = Dataset {
+    Ok(Dataset {
         id: "factor_eval".into(),
         name: format!("真实日线（{} 只，{} ~ {}）", series.len(), dates.first().cloned().unwrap_or_default(), dates.last().cloned().unwrap_or_default()),
-        source: "SQLite 历史行情数据库（前复权日线）".into(),
+        source: "SQLite 历史行情数据库（前复权日线）+ PIT 财务".into(),
         series,
         calendar: dates,
-    };
+    })
+}
+
+/// 因子截面检验：真实历史日线价量因子 + PIT 财务 → 未来 N 日收益 RankIC/ICIR/多空。
+pub fn factor_eval_live(
+    svc: &MarketService,
+    watchlist: &[String],
+    use_watchlist: bool,
+    pool_size: usize,
+    horizon: usize,
+) -> Result<crate::factor_eval::FactorEvalReport, String> {
+    let dataset = factor_eval_dataset(svc, watchlist, use_watchlist, pool_size)?;
     Ok(crate::factor_eval::evaluate(&dataset, horizon))
+}
+
+/// 因子研发闭环：训练期筛选 → 验证期确认 → 落盘实验记录。
+pub fn factor_research_live(
+    svc: &MarketService,
+    store: &Store,
+    watchlist: &[String],
+    use_watchlist: bool,
+    pool_size: usize,
+    horizon: usize,
+) -> Result<crate::factor_eval::FactorResearchReport, String> {
+    let dataset = factor_eval_dataset(svc, watchlist, use_watchlist, pool_size)?;
+    let report = crate::factor_eval::research(&dataset, horizon);
+    store.save_factor_experiment(&report);
+    Ok(report)
+}
+
+/// 组合优化：使用持仓或自选的真实日收益估计协方差并求解约束最小方差权重。
+pub fn optimize_live(svc: &MarketService, store: &Store, mode: &str, max_weight: f64, turnover_penalty: f64) -> Result<crate::optimizer::OptimizerResult, String> {
+    let ledger = store.ledger(store.settings().initial_cash);
+    let mut symbols: Vec<String> = if mode.starts_with("hold") || mode == "持仓" {
+        ledger.trades.iter().map(|t| t.symbol.clone()).collect()
+    } else {
+        let mut s = store.settings().watchlist;
+        s.extend(ledger.trades.iter().map(|t| t.symbol.clone()));
+        s
+    };
+    symbols.sort();
+    symbols.dedup();
+    if symbols.len() < 2 {
+        symbols = store.settings().watchlist;
+    }
+    if symbols.len() > 12 {
+        symbols.truncate(12);
+    }
+    if symbols.len() < 2 {
+        return Err("组合优化至少需要 2 只股票（请添加自选或持仓）".into());
+    }
+    let quotes = svc.quotes(&symbols).unwrap_or_default();
+    let names_map: HashMap<String, String> = quotes.iter().map(|q| (q.symbol.clone(), q.name.clone())).collect();
+    let prices: HashMap<String, f64> = quotes.iter().filter(|q| q.price > 0.0).map(|q| (q.symbol.clone(), q.price)).collect();
+    // 当前持仓权重（按持仓市值归一化；无持仓时等权）
+    let replay = replay_trades(&ledger.trades, &prices, &names_map, ledger.initial_cash);
+    let held_total: f64 = replay.holdings.iter().map(|h| h.market_value).sum();
+    let mut current = Vec::with_capacity(symbols.len());
+    for s in &symbols {
+        let w = replay.holdings.iter().find(|h| h.symbol == *s).map(|h| h.market_value).unwrap_or(0.0);
+        current.push(if held_total > 0.0 { w / held_total } else { 1.0 / symbols.len() as f64 });
+    }
+    let kline_results = parallel_map(&symbols, 6, |s| svc.kline(s, Period::Daily, 260));
+    let mut by_symbol: HashMap<String, HashMap<String, f64>> = HashMap::new();
+    let mut errors = Vec::new();
+    for (i, res) in kline_results {
+        match res {
+            Ok(bars) if bars.len() >= 40 => {
+                let mut closes = HashMap::new();
+                for w in bars.windows(2) {
+                    if w[0].close > 0.0 && w[1].close > 0.0 {
+                        closes.insert(w[1].date.clone(), w[1].close / w[0].close - 1.0);
+                    }
+                }
+                by_symbol.insert(symbols[i].clone(), closes);
+            }
+            Ok(bars) => errors.push(format!("{}: 日线不足({})", symbols[i], bars.len())),
+            Err(e) => errors.push(format!("{}: {e}", symbols[i])),
+        }
+    }
+    if by_symbol.len() < 2 {
+        return Err(format!("历史日线不足，无法估计协方差（{}）", errors.join("；")));
+    }
+    let mut common: Vec<String> = by_symbol.values().next().map(|m| m.keys().cloned().collect()).unwrap_or_default();
+    common.retain(|d| by_symbol.values().all(|m| m.contains_key(d)));
+    common.sort();
+    if common.len() < 30 {
+        return Err(format!("对齐后的共同交易日不足 30 日（{}）", common.len()));
+    }
+    let used: Vec<String> = symbols.iter().filter(|s| by_symbol.contains_key(*s)).cloned().collect();
+    let returns: Vec<Vec<f64>> = used.iter().map(|s| common.iter().map(|d| by_symbol[s][d]).collect()).collect();
+    let cur_used: Vec<f64> = {
+        let raw: Vec<f64> = used.iter().map(|s| {
+            let idx = symbols.iter().position(|x| x == s).unwrap_or(0);
+            current.get(idx).copied().unwrap_or(0.0)
+        }).collect();
+        let sum: f64 = raw.iter().sum();
+        raw.into_iter().map(|w| if sum > 1e-9 { w / sum } else { 1.0 / used.len() as f64 }).collect()
+    };
+    let input = crate::optimizer::OptimizerInput {
+        names: used.iter().map(|s| names_map.get(s).cloned().unwrap_or_else(|| s.clone())).collect(),
+        symbols: used,
+        returns,
+        current_weights: cur_used,
+        max_weight,
+        turnover_penalty,
+        shrinkage: 0.2,
+    };
+    let mut out = crate::optimizer::optimize(&input)?;
+    if !errors.is_empty() {
+        out.note.push_str(&format!("；已剔除数据不足标的：{}", errors.join("；")));
+    }
+    Ok(out)
+}
+
+/// 同步个股公告/新闻到本地知识库（真实文本，供 RAG 检索）。
+pub fn kb_sync_symbol_live(svc: &MarketService, store: &Store, symbol: &str) -> Result<usize, String> {
+    let s = crate::util::normalize_symbol(symbol);
+    if s.is_empty() {
+        return Err("无效股票代码".into());
+    }
+    let kb = store.kb()?;
+    let mut n = 0usize;
+    let news = svc.news(Some(&s)).unwrap_or_default();
+    for item in news.iter().take(60) {
+        let title = format!("{} {}", item.source, item.title);
+        let date = item.time.chars().take(10).collect::<String>();
+        let text = format!("{}\n{}\n来源：{}", item.title, item.summary, item.source);
+        if let Ok(c) = kb.ingest("news", &title, &s, &date, &text) {
+            n += c;
+        }
+    }
+    Ok(n)
 }
 
 /// RL 实验：使用真实流动性标的近期历史数据训练与评估。
@@ -378,6 +543,34 @@ pub fn portfolio_live(svc: &MarketService, ledger: &LedgerData) -> Result<Portfo
 }
 
 /// 多智能体分析工作流：真实及时数据 + 可选 DeepSeek 多角色分析 + 归档 + 决策记录。
+pub fn build_agent_memory(store: &Store, ctx: &StockContext) -> String {
+    let mut out = String::new();
+    let mut past: Vec<DecisionRecord> = store.decisions().into_iter().filter(|d| d.symbol == ctx.quote.symbol).collect();
+    past.sort_by(|a, b| b.date.cmp(&a.date));
+    if !past.is_empty() {
+        out.push_str("历史决策与结算反思：\n");
+        for d in past.iter().take(6) {
+            let outcome = match d.forward_5d_return {
+                Some(r) => format!("5日收益 {:+.2}%，超额 {:+.2}%", r, d.alpha_5d.unwrap_or(0.0)),
+                None => "尚未结算".into(),
+            };
+            out.push_str(&format!("- {} {}（{}）：{}\n", d.date, d.rating, outcome, if d.reflection.is_empty() { "无反思" } else { d.reflection.as_str() }));
+        }
+    }
+    if let Ok(kb) = store.kb() {
+        let q = format!("{} {}", ctx.quote.symbol, ctx.quote.name);
+        if let Ok(hits) = kb.search(&q, 3) {
+            if !hits.is_empty() {
+                out.push_str("本地知识库相关片段：\n");
+                for (i, h) in hits.iter().enumerate() {
+                    out.push_str(&format!("[K{}] {}：{}\n", i + 1, h.title, h.text.chars().take(180).collect::<String>()));
+                }
+            }
+        }
+    }
+    out
+}
+
 pub fn agents_live(
     svc: &MarketService,
     store: &Store,
@@ -386,7 +579,8 @@ pub fn agents_live(
     llm: Option<&LlmConfig>,
 ) -> Result<AgentAnalysis, String> {
     let ctx = svc.stock_context(symbol, sensitivity)?;
-    let analysis = run_agents(&ctx, llm);
+    let memory = build_agent_memory(store, &ctx);
+    let analysis = run_agents_with_memory(&ctx, llm, &memory);
     store.save_agents(&analysis);
     let rec = record_decision(&analysis, ctx.quote.price);
     let mut list = store.decisions();
@@ -407,6 +601,9 @@ pub fn research_live(
     let ctx = svc.stock_context(symbol, sensitivity)?;
     let report = run_research(&ctx, llm);
     let _ = store.save_research(&report);
+    if let Ok(kb) = store.kb() {
+        let _ = kb.ingest_research(&report);
+    }
     Ok(report)
 }
 

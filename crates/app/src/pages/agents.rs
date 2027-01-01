@@ -315,6 +315,21 @@ impl VernierApp {
                 for n in &a.quality_notes { qn = qn.child(div().text_size(px(11.)).text_color(rgb(t.muted)).child(format!("· {}", n))); }
                 root = root.child(card(t).child(section_header(t, "质量与记录", None)).child(qn));
             }
+            if !a.trace.is_empty() {
+                let mut rows = div().flex().flex_col().gap(px(1.)).w_full()
+                    .child(table_header(t, &[("阶段", 120.0, false), ("工具/数据", 170.0, false), ("状态", 64.0, false), ("明细", 0.0, true)]));
+                for (i, step) in a.trace.iter().enumerate() {
+                    let color = match step.status.as_str() { "ok" => t.good, "missing" | "fallback" => t.warn, _ => t.muted };
+                    let cells = vec![
+                        Cell::w(&step.stage, 120.),
+                        Cell::w(&step.tool, 170.).color(t.muted),
+                        Cell::w(&step.status, 64.).color(color),
+                        Cell::flex(&step.detail),
+                    ];
+                    rows = rows.child(table_row(t, &cells, i % 2 == 1));
+                }
+                root = root.child(card(t).child(section_header(t, "工具调用轨迹", Some("真实数据源与阶段状态 · 历史决策反思与知识库片段作为记忆注入")).child(tag(t, format!("{} 步", a.trace.len()), t.accent))).child(rows));
+            }
         }
 
         // 绩效

@@ -8,7 +8,7 @@
 //!
 //! 所有 K 线读写均走参数化预编译语句与事务；数据目录为 `data/vernier.db`。
 
-use crate::domain::Bar;
+use crate::domain::{Bar, PitFinancial};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -126,7 +126,17 @@ impl MarketDb {
              CREATE TABLE IF NOT EXISTS sync_meta (
                  key TEXT PRIMARY KEY,
                  value TEXT NOT NULL
-             ) WITHOUT ROWID;",
+             ) WITHOUT ROWID;
+             CREATE TABLE IF NOT EXISTS financial_reports (
+                 symbol TEXT NOT NULL,
+                 report_date TEXT NOT NULL,
+                 notice_date TEXT NOT NULL,
+                 report_type TEXT NOT NULL DEFAULT '',
+                 data TEXT NOT NULL,
+                 fetched_at TEXT NOT NULL,
+                 PRIMARY KEY (symbol, report_date)
+             ) WITHOUT ROWID;
+             CREATE INDEX IF NOT EXISTS idx_fin_notice ON financial_reports(symbol, notice_date);",
         )
         .map_err(err)?;
         Ok(Self { conn: Mutex::new(conn), path })
@@ -249,6 +259,64 @@ impl MarketDb {
             out.push(b.map_err(err)?);
         }
         Ok(out)
+    }
+
+    /// 写入 PIT 财务报告（按 symbol + report_date 覆盖）。
+    pub fn upsert_pit_financials(&self, symbol: &str, reports: &[PitFinancial]) -> Result<usize, String> {
+        if reports.is_empty() {
+            return Ok(0);
+        }
+        let now = crate::util::now_str();
+        let mut conn = self.lock();
+        let tx = conn.transaction().map_err(err)?;
+        {
+            let mut stmt = tx
+                .prepare_cached(
+                    "INSERT INTO financial_reports(symbol, report_date, notice_date, report_type, data, fetched_at)
+                     VALUES (?1,?2,?3,?4,?5,?6)
+                     ON CONFLICT(symbol, report_date) DO UPDATE SET
+                        notice_date=excluded.notice_date, report_type=excluded.report_type,
+                        data=excluded.data, fetched_at=excluded.fetched_at",
+                )
+                .map_err(err)?;
+            for r in reports {
+                let data = serde_json::to_string(r).map_err(err)?;
+                let notice = if r.notice_date.is_empty() { r.report_date.as_str() } else { r.notice_date.as_str() };
+                stmt.execute(params![symbol, r.report_date, notice, r.report_type, data, now]).map_err(err)?;
+            }
+        }
+        tx.commit().map_err(err)?;
+        Ok(reports.len())
+    }
+
+    /// 读取某只股票全部 PIT 报告（按报告期倒序）。
+    pub fn load_pit_financials(&self, symbol: &str, limit: usize) -> Result<Vec<PitFinancial>, String> {
+        let conn = self.lock();
+        let mut stmt = conn
+            .prepare("SELECT data FROM financial_reports WHERE symbol=?1 ORDER BY report_date DESC LIMIT ?2")
+            .map_err(err)?;
+        let rows = stmt.query_map(params![symbol, limit.max(1) as i64], |r| r.get::<_, String>(0)).map_err(err)?;
+        let mut out = Vec::new();
+        for row in rows {
+            let data = row.map_err(err)?;
+            if let Ok(r) = serde_json::from_str::<PitFinancial>(&data) {
+                out.push(r);
+            }
+        }
+        out.sort_by(|a, b| b.report_date.cmp(&a.report_date));
+        Ok(out)
+    }
+
+    /// 时点查询：返回公告日 <= date 的最新一份财务报告；尚无公告日时退回报告期。
+    pub fn pit_financial_asof(&self, symbol: &str, date: &str) -> Result<Option<PitFinancial>, String> {
+        let reports = self.load_pit_financials(symbol, 80)?;
+        Ok(reports
+            .into_iter()
+            .filter(|r| {
+                let notice = if r.notice_date.is_empty() { &r.report_date } else { &r.notice_date };
+                notice.as_str() <= date
+            })
+            .max_by(|a, b| a.report_date.cmp(&b.report_date)))
     }
 
     pub fn series_meta(&self, symbol: &str, period: &str) -> Result<Option<SeriesMeta>, String> {
@@ -503,6 +571,19 @@ mod tests {
         let stats = db.stats().unwrap();
         assert_eq!(stats.stock_count, 1);
         assert_eq!(stats.daily_bars, 2);
+    }
+
+    #[test]
+    fn pit_financials_respect_notice_date() {
+        let db = MarketDb::open_in_memory().unwrap();
+        let r1 = PitFinancial { symbol: "600519".into(), report_date: "2025-12-31".into(), notice_date: "2026-03-28".into(), revenue: 100.0, ..Default::default() };
+        let r2 = PitFinancial { symbol: "600519".into(), report_date: "2026-03-31".into(), notice_date: "2026-04-25".into(), revenue: 120.0, ..Default::default() };
+        db.upsert_pit_financials("600519", &[r2.clone(), r1.clone()]).unwrap();
+        let loaded = db.load_pit_financials("600519", 10).unwrap();
+        assert_eq!(loaded.len(), 2);
+        assert_eq!(db.pit_financial_asof("600519", "2026-03-27").unwrap().map(|r| r.report_date), None);
+        assert_eq!(db.pit_financial_asof("600519", "2026-03-28").unwrap().map(|r| r.report_date), Some("2025-12-31".into()));
+        assert_eq!(db.pit_financial_asof("600519", "2026-05-01").unwrap().map(|r| r.report_date), Some(r2.report_date));
     }
 
     #[test]

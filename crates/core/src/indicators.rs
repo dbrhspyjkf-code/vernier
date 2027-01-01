@@ -3,7 +3,7 @@
 //! 覆盖 go-stock 15+ 路信号所用指标、TradingAgents 技术面工具与 Vibe-Quant 因子计算。
 //! 所有函数对短序列安全（不足周期返回 NaN / 0），无外部依赖。
 
-use crate::domain::{Bar, ChipDistribution, FactorField, IndicatorSnapshot, StockSeries};
+use crate::domain::{Bar, ChipDistribution, FactorField, Fundamentals, IndicatorSnapshot, StockSeries};
 use crate::util::{corr, mean, stdev};
 
 pub fn sma(values: &[f64], n: usize) -> Vec<f64> {
@@ -542,13 +542,35 @@ pub fn chip_distribution(bars: &[Bar], bins: usize) -> ChipDistribution {
 }
 
 /// 计算因子字段在某只股票上的当前值（Vibe-Quant 因子体系）。idx 为 bar 下标。
+/// 返回截至 idx 当日已公告的 PIT 财务快照；无 PIT 数据时退回静态快照。
+pub fn fundamentals_asof(series: &StockSeries, idx: usize) -> Fundamentals {
+    let bars = &series.bars;
+    if series.pit.is_empty() || bars.is_empty() {
+        return series.fundamentals.clone();
+    }
+    let date = &bars[idx.min(bars.len() - 1)].date;
+    let report = series
+        .pit
+        .iter()
+        .filter(|r| {
+            let notice = if r.notice_date.is_empty() { &r.report_date } else { &r.notice_date };
+            notice.as_str() <= date.as_str()
+        })
+        .max_by(|a, b| a.report_date.cmp(&b.report_date));
+    match report {
+        Some(r) => r.apply_to(&series.fundamentals),
+        None => series.fundamentals.clone(),
+    }
+}
+
 pub fn factor_value(series: &StockSeries, idx: usize, field: FactorField) -> f64 {
     let bars = &series.bars;
     if bars.is_empty() {
         return f64::NAN;
     }
     let idx = idx.min(bars.len() - 1);
-    let f = &series.fundamentals;
+    let f_owned = fundamentals_asof(series, idx);
+    let f = &f_owned;
     let close = bars[idx].close;
     let slice = &bars[..=idx];
     let closes: Vec<f64> = slice.iter().map(|b| b.close).collect();

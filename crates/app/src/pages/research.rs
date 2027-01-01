@@ -19,6 +19,39 @@ impl VernierApp {
             .child(btn_icon(t, "rs-run", Icon::Play, if self.research.running { "研究中…" } else { "运行深度研究" }, true, self.research.running).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.run_research(cx))));
         root = root.child(page_title(t, "深度研究", "", Some(controls)));
         if let Some(e) = &self.research.error { root = root.child(banner(t, &format!("研究失败：{e}"), t.up)); }
+        // 本地 RAG 知识库：研究报告/公告/新闻切块入库，中英文分词检索 + 引用回答
+        let mut kb_card = card(t)
+            .child(section_header(t, "本地知识库问答", Some("RAG · SQLite 切块 · 研究报告/公告/新闻")).child(tag(t, if llm_ready { "LLM 总结可用" } else { "抽取式引用" }, if llm_ready { t.accent } else { t.muted })))
+            .child(div().flex().flex_row().items_end().gap(px(8.)).flex_wrap().w_full()
+                .child(div().flex_1().min_w(px(280.)).child(field(t, "问题（检索本地知识库并带引用回答）", self.kb_input.clone())))
+                .child(btn(t, "kb-ask", if self.research.kb_running { "检索中…" } else { "检索回答" }, true, self.research.kb_running).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.run_kb_answer(cx))))
+                .child(btn(t, "kb-sync", if self.research.kb_syncing { "同步中…" } else { "同步当前股票资讯" }, false, self.research.kb_syncing).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.sync_kb_symbol(cx)))));
+        if let Some(e) = &self.research.kb_error {
+            kb_card = kb_card.child(banner(t, &format!("知识库：{e}"), t.warn));
+        }
+        if let Some(ans) = &self.research.kb_answer {
+            kb_card = kb_card.child(divider(t))
+                .child(div().flex().flex_row().items_center().gap(px(6.)).flex_wrap()
+                    .child(tag(t, if ans.mode == "llm" { "LLM · 带引用" } else { "抽取式 · 带引用" }, t.accent))
+                    .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child(ans.note.clone())))
+                .child(div().text_size(px(12.)).line_height(px(19.)).text_color(rgb(t.text)).child(ans.answer.clone()));
+        }
+        if !self.research.kb_hits.is_empty() {
+            kb_card = kb_card.child(divider(t)).child(div().text_size(px(11.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.muted)).child(format!("引用片段（{}）", self.research.kb_hits.len())));
+            for (i, h) in self.research.kb_hits.iter().take(5).enumerate() {
+                kb_card = kb_card.child(
+                    div().flex().flex_col().gap(px(2.)).w_full().p(px(8.)).rounded(px(7.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border_soft))
+                        .child(div().flex().flex_row().items_center().gap(px(6.)).flex_wrap()
+                            .child(tag(t, format!("[{}]", i + 1), t.accent))
+                            .child(div().text_size(px(11.5)).font_weight(FontWeight::MEDIUM).text_color(rgb(t.text)).child(h.title.clone()))
+                            .child(div().text_size(px(10.)).text_color(rgb(t.faint)).child(format!("{} · {} · score {:.2}", h.source, h.date, h.score))))
+                        .child(div().text_size(px(11.)).text_color(rgb(t.muted)).child(h.text.chars().take(240).collect::<String>())),
+                );
+            }
+        } else if self.research.kb_answer.is_none() && !self.research.kb_running {
+            kb_card = kb_card.child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child("运行深度研究会自动把报告 Markdown 入库；也可同步当前股票真实公告与新闻。未配置 LLM 时返回检索片段与出处。"));
+        }
+        root = root.child(kb_card);
         if self.research.running {
             let steps = ["数据采集", "业务质量", "估值与预期", "资金筹码", "风险校验", "综合结论"];
             let mut list = div().flex().flex_col().gap(px(6.)).w_full();

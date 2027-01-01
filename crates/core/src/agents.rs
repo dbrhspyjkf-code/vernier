@@ -245,8 +245,13 @@ fn llm_verdict(cfg: &LlmConfig, role: &str, brief: &str, digest: &str, extra: &s
     cfg.complete_json::<LlmVerdictOut>(&system, &user)
 }
 
-/// 运行完整的多智能体工作流。
+/// 运行完整的多智能体工作流（无历史记忆）。
 pub fn run_agents(ctx: &StockContext, llm: Option<&LlmConfig>) -> AgentAnalysis {
+    run_agents_with_memory(ctx, llm, "")
+}
+
+/// 运行完整的多智能体工作流，并把历史决策反思 / 知识库摘要作为记忆注入提示词。
+pub fn run_agents_with_memory(ctx: &StockContext, llm: Option<&LlmConfig>, memory: &str) -> AgentAnalysis {
     let q = &ctx.quote;
     let ind = &ctx.indicators;
     let dash = &ctx.dashboard;
@@ -488,7 +493,10 @@ pub fn run_agents(ctx: &StockContext, llm: Option<&LlmConfig>) -> AgentAnalysis 
         if chip.histogram.is_empty() { 1 } else { 0 },
     ));
 
-    let brief = data_brief(ctx);
+    let mut brief = data_brief(ctx);
+    if !memory.trim().is_empty() {
+        brief.push_str(&format!("\n【历史决策记忆与本地知识库（仅作校准，不可编造）】\n{}\n", memory.trim()));
+    }
     let mut quality_notes = Vec::new();
     let mut llm_roles_ok = 0usize;
 
@@ -807,11 +815,50 @@ pub fn run_agents(ctx: &StockContext, llm: Option<&LlmConfig>) -> AgentAnalysis 
         }
     }
 
+    let trace = vec![
+        AgentTraceStep {
+            stage: "行情与K线".into(),
+            tool: format!("quote({}) + kline", q.source),
+            status: "ok".into(),
+            detail: format!("{} 根日K，现价 {:.2}，涨跌 {:+.2}%", bars.len(), q.price, q.change_pct),
+        },
+        AgentTraceStep {
+            stage: "19路信号/技术面".into(),
+            tool: "signal::evaluate + indicators".into(),
+            status: "ok".into(),
+            detail: format!("买入 {} / 卖出 {}，{}", sig.buy_score, sig.sell_score, sig.verdict),
+        },
+        AgentTraceStep {
+            stage: "资金与龙虎榜".into(),
+            tool: "money_flow/lhb".into(),
+            status: if ctx.flow.is_some() || ctx.lhb.is_some() { "ok".into() } else { "missing".into() },
+            detail: format!("资金流 {}，龙虎榜 {}", if ctx.flow.is_some() { "可用" } else { "缺失" }, if ctx.lhb.is_some() { "可用" } else { "缺失" }),
+        },
+        AgentTraceStep {
+            stage: "财务F10/PIT".into(),
+            tool: "f10 + financial_reports".into(),
+            status: if ctx.fundamentals.is_some() { "ok".into() } else { "missing".into() },
+            detail: ctx.fundamentals.as_ref().map(|f| format!("报告期 {} {}", f.report_date, f.report_type)).unwrap_or_else(|| "未获取".into()),
+        },
+        AgentTraceStep {
+            stage: "多角色LLM".into(),
+            tool: "chat/completions".into(),
+            status: if llm_roles_ok > 0 { "ok".into() } else if llm.map(|c| c.is_ready()).unwrap_or(false) { "fallback".into() } else { "skipped".into() },
+            detail: format!("LLM 覆盖 {}/7 角色；记忆 {} 字", llm_roles_ok, memory.chars().count()),
+        },
+        AgentTraceStep {
+            stage: "辩论与裁决".into(),
+            tool: "rule_engine + llm_verdict".into(),
+            status: "ok".into(),
+            detail: format!("最终评级 {}，质量 {}", final_decision.rating, quality_grade),
+        },
+    ];
     AgentAnalysis {
         symbol: q.symbol.clone(),
         name,
         generated_at: now_str(),
-        mode: if llm_roles_ok > 0 || llm_note.is_some() { "DeepSeek V4 Flash 多角色协同 + 规则校验".into() } else { "规则引擎（真实数据）".into() },
+        mode: if llm_roles_ok > 0 || llm_note.is_some() { format!("{} 多角色协同 + 规则校验", llm.map(|c| c.model.as_str()).unwrap_or("DeepSeek")) } else { "规则引擎（真实数据）".into() },
+        trace,
         analysts,
         debate,
         research_plan: Some(research_plan),
@@ -851,6 +898,7 @@ pub fn record_decision(analysis: &AgentAnalysis, price: f64) -> DecisionRecord {
         forward_5d_return: None,
         alpha_5d: None,
         resolved_date: None,
+        reflection: String::new(),
     }
 }
 
@@ -872,6 +920,19 @@ pub fn resolve_record(rec: &mut DecisionRecord, today: &str, price_lookup: impl 
             rec.forward_5d_return = Some(round2(ret));
             rec.alpha_5d = Some(round2(ret - bench_pct));
             rec.resolved_date = Some(today.to_string());
+            let bullish = rec.rating.contains("买入") || rec.rating.contains("增持") || rec.rating.contains("Buy") || rec.rating.contains("Overweight");
+            let bearish = rec.rating.contains("卖出") || rec.rating.contains("减持") || rec.rating.contains("Sell") || rec.rating.contains("Underweight");
+            let verdict = if bullish && ret > 0.0 || bearish && ret < 0.0 {
+                "方向判断正确：该评级在本次窗口有效，但需继续检验样本外稳定性"
+            } else if !bullish && !bearish {
+                "持有评级未获得方向收益；需结合趋势与量能再判断"
+            } else {
+                "方向判断错误：需复盘当时趋势/量能/事件权重是否失衡，避免重复同类错误"
+            };
+            rec.reflection = format!(
+                "{} 评级 {} 于 {} 入场 {:.2}，5 日后收益 {:+.2}%，相对沪深300超额 {:+.2}%；{}。",
+                rec.date, rec.rating, rec.symbol, rec.price, ret, ret - bench_pct, verdict
+            );
             return true;
         }
     }
@@ -941,6 +1002,8 @@ mod tests {
         let ctx = sample_stock_context();
         let out = run_agents(&ctx, None);
         assert_eq!(out.analysts.len(), 7);
+        assert!(!out.trace.is_empty());
+        assert!(out.trace.iter().any(|t| t.stage == "多角色LLM"));
         assert!(out.debate.len() >= 4);
         assert!(out.research_plan.is_some());
         assert!(out.trader.is_some());

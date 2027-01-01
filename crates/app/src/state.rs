@@ -37,12 +37,15 @@ use vernier_core::ai::{ChatTurn, NlScreenPlan};
 use vernier_core::alert::{AlertEvent, AlertRule};
 use vernier_core::config::Settings;
 use vernier_core::domain::*;
-use vernier_core::factor_eval::FactorEvalReport;
+use vernier_core::factor_eval::{FactorEvalReport, FactorResearchReport};
 use vernier_core::factor_lab::FactorRow;
 use vernier_core::providers::service::{MarketService, StockContext};
 use vernier_core::review::ReviewSnapshot;
 use vernier_core::screener::ScreenSummary;
 use vernier_core::storage::{JournalData, LedgerData, LocalApiInfo, Store};
+use vernier_core::optimizer::OptimizerResult;
+use vernier_core::kb::{KbChunk, RagAnswer};
+use vernier_core::schedule::ScheduledTask;
 use vernier_core::workflows::PortfolioCheck;
 use std::sync::{Arc, Mutex};
 
@@ -116,10 +119,11 @@ pub enum StockTab {
     News,
     Signals,
     Decisions,
+    Microstructure,
 }
 
 impl StockTab {
-    pub const ALL: [StockTab; 7] = [
+    pub const ALL: [StockTab; 8] = [
         StockTab::Overview,
         StockTab::Indicators,
         StockTab::Flow,
@@ -127,6 +131,7 @@ impl StockTab {
         StockTab::News,
         StockTab::Signals,
         StockTab::Decisions,
+        StockTab::Microstructure,
     ];
 
     pub fn label(self) -> &'static str {
@@ -138,6 +143,7 @@ impl StockTab {
             StockTab::News => "资讯研报",
             StockTab::Signals => "信号",
             StockTab::Decisions => "决策",
+            StockTab::Microstructure => "逐笔/竞价",
         }
     }
 }
@@ -179,6 +185,8 @@ pub struct DashboardData {
     pub errors: Vec<String>,
     pub index_sparks: Vec<Vec<f64>>,
     pub watch_sparks: HashMap<String, Vec<f64>>,
+    pub northbound: Option<NorthboundFlow>,
+    pub margin: Option<MarginSummary>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -319,6 +327,13 @@ pub struct StockState {
     pub draft: Option<ChartDrawing>,
     /// 拖拽平移状态：(起始 x, 起始 pan, 是否已移动)
     pub drag: Option<(f32, usize, bool)>,
+    /// PIT 财务历史（公告日可用）
+    pub pit_reports: Vec<PitFinancial>,
+    pub ticks: Option<TickList>,
+    pub auction: Option<AuctionData>,
+    pub margin_stock: Option<MarginStock>,
+    pub micro_loading: bool,
+    pub micro_error: Option<String>,
 }
 
 impl Default for StockState {
@@ -353,6 +368,12 @@ impl Default for StockState {
             drawings: Vec::new(),
             draft: None,
             drag: None,
+            pit_reports: Vec::new(),
+            ticks: None,
+            auction: None,
+            margin_stock: None,
+            micro_loading: false,
+            micro_error: None,
         }
     }
 }
@@ -400,6 +421,13 @@ pub struct QuantState {
     pub eval_pool: usize,
     pub eval_horizon: usize,
     pub eval_use_watchlist: bool,
+    pub research: Option<FactorResearchReport>,
+    pub research_running: bool,
+    pub research_error: Option<String>,
+    pub wf: Option<WalkForwardReport>,
+    pub wf_running: bool,
+    pub wf_error: Option<String>,
+    pub wf_windows: usize,
 }
 
 pub struct AgentsState {
@@ -427,11 +455,16 @@ pub struct ResearchState {
     pub running: bool,
     pub error: Option<String>,
     pub use_llm: bool,
+    pub kb_hits: Vec<KbChunk>,
+    pub kb_answer: Option<RagAnswer>,
+    pub kb_running: bool,
+    pub kb_syncing: bool,
+    pub kb_error: Option<String>,
 }
 
 impl Default for ResearchState {
     fn default() -> Self {
-        Self { symbol: "600519".into(), report: None, history: Vec::new(), running: false, error: None, use_llm: true }
+        Self { symbol: "600519".into(), report: None, history: Vec::new(), running: false, error: None, use_llm: true, kb_hits: Vec::new(), kb_answer: None, kb_running: false, kb_syncing: false, kb_error: None }
     }
 }
 
@@ -480,11 +513,15 @@ pub struct PortfolioState {
     pub ai_comment: Option<String>,
     pub ai_running: bool,
     pub ai_error: Option<String>,
+    pub opt: Option<OptimizerResult>,
+    pub opt_running: bool,
+    pub opt_error: Option<String>,
+    pub opt_max_weight: f64,
 }
 
 impl Default for PortfolioState {
     fn default() -> Self {
-        Self { tab: 0, check: None, ledger: LedgerData::default(), loading: false, error: None, side_buy: true, playbook_idx: 0, ai_comment: None, ai_running: false, ai_error: None }
+        Self { tab: 0, check: None, ledger: LedgerData::default(), loading: false, error: None, side_buy: true, playbook_idx: 0, ai_comment: None, ai_running: false, ai_error: None, opt: None, opt_running: false, opt_error: None, opt_max_weight: 0.35 }
     }
 }
 
@@ -565,6 +602,7 @@ pub struct SettingsState {
     pub update_message: Option<String>,
     pub webhook_testing: bool,
     pub webhook_message: Option<String>,
+    pub schedules: Vec<ScheduledTask>,
 }
 
 #[derive(Clone, Debug)]
@@ -1107,6 +1145,7 @@ pub struct VernierApp {
     pub root_focus: FocusHandle,
     pub search_input: Entity<TextInput>,
     pub stock_input: Entity<TextInput>,
+    pub kb_input: Entity<TextInput>,
     pub agents_input: Entity<TextInput>,
     pub research_input: Entity<TextInput>,
     pub journal_symbol_input: Entity<TextInput>,
@@ -1143,6 +1182,7 @@ pub struct VernierApp {
     pub drawer: Option<DrawerKind>,
     pub settings_search_input: Entity<TextInput>,
     pub scroll_handle: gpui::ScrollHandle,
+    pub schedule_running: std::collections::HashSet<String>,
 }
 
 pub fn make_input(cx: &mut Context<VernierApp>, placeholder: &str, initial: &str, password: bool) -> Entity<TextInput> {

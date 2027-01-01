@@ -460,6 +460,7 @@ pub fn demo_dataset() -> Dataset {
             name: name.to_string(),
             bars: demo_bars(code, 320),
             fundamentals: demo_fundamentals(code),
+            pit: Vec::new(),
         })
         .collect();
     let calendar = series

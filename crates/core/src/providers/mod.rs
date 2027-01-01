@@ -125,6 +125,24 @@ pub trait MarketDataProvider: Send + Sync {
     fn trade_date(&self) -> Result<String, String> {
         Err(format!("{} 不支持交易日历", self.name()))
     }
+    fn ticks(&self, _symbol: &str, _limit: usize) -> Result<TickList, String> {
+        Err(format!("{} 不支持逐笔成交", self.name()))
+    }
+    fn auction(&self, _symbol: &str) -> Result<AuctionData, String> {
+        Err(format!("{} 不支持集合竞价", self.name()))
+    }
+    fn northbound(&self) -> Result<NorthboundFlow, String> {
+        Err(format!("{} 不支持北向资金", self.name()))
+    }
+    fn margin_market(&self) -> Result<MarginSummary, String> {
+        Err(format!("{} 不支持两融汇总", self.name()))
+    }
+    fn margin_stock(&self, _symbol: &str) -> Result<MarginStock, String> {
+        Err(format!("{} 不支持个股两融", self.name()))
+    }
+    fn financial_history(&self, _symbol: &str, _limit: usize) -> Result<Vec<PitFinancial>, String> {
+        Err(format!("{} 不支持历史财务", self.name()))
+    }
 }
 
 /// 单能力降级链：按顺序尝试，失败记录熔断（60 秒内跳过）与健康状态。

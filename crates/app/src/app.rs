@@ -2,6 +2,8 @@
 
 use crate::icons::{icon, Icon};
 use crate::state::*;
+use vernier_core::kb;
+use vernier_core::schedule as sched;
 use crate::theme::{Theme, ThemeGlobal};
 use crate::widgets::*;
 use gpui::prelude::*;
@@ -22,7 +24,7 @@ use vernier_core::signal::{evaluate, Sensitivity};
 use vernier_core::storage::{import_trades_file, Store};
 use vernier_core::util::{normalize_symbol, now_str, now_ts, today_str};
 use vernier_core::workflows::{self, PortfolioCheck};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
@@ -114,6 +116,7 @@ impl VernierApp {
             cx.notify();
         });
         let stock_input = make_input(cx, "股票代码 / 名称", &stock_symbol, false);
+        let kb_input = make_input(cx, "问本地知识库：如 茅台 ROE 现金流", "", false);
         let agents_input = make_input(cx, "股票代码", &stock_symbol, false);
         let research_input = make_input(cx, "股票代码", &stock_symbol, false);
         let journal_symbol_input = make_input(cx, "股票代码", &stock_symbol, false);
@@ -150,6 +153,7 @@ impl VernierApp {
         signal_state.rules = store.alerts();
         signal_state.events = store.alert_events();
 
+        let schedules_init = store.schedules();
         let mut app = Self {
             store,
             svc,
@@ -172,6 +176,7 @@ impl VernierApp {
                 episodes: 50,
                 eval_pool: 20,
                 eval_horizon: 5,
+                wf_windows: 4,
                 ..Default::default()
             },
             agents: AgentsState { analysis: agent_latest, history: agent_history, use_llm: llm_ready, ..Default::default() },
@@ -180,7 +185,7 @@ impl VernierApp {
             portfolio: PortfolioState { ledger, ..Default::default() },
             news: NewsState { report_kind: "industry".into(), ..Default::default() },
             ai: AiState { messages: chat, ..Default::default() },
-            settings_state: SettingsState::default(),
+            settings_state: SettingsState { schedules: schedules_init, ..Default::default() },
             tick_seconds: 0,
             source_statuses: Vec::new(),
             history_status,
@@ -188,6 +193,7 @@ impl VernierApp {
             root_focus,
             search_input,
             stock_input,
+            kb_input,
             agents_input,
             research_input,
             journal_symbol_input,
@@ -224,6 +230,7 @@ impl VernierApp {
             drawer: None,
             settings_search_input,
             scroll_handle: gpui::ScrollHandle::new(),
+            schedule_running: HashSet::new(),
         };
         let mut subs = Vec::new();
         subs.push(cx.subscribe(&app.search_input, |this, _, ev: &InputEvent, cx| match ev {
@@ -233,6 +240,7 @@ impl VernierApp {
         subs.push(cx.subscribe(&app.stock_input, |this, _, ev: &InputEvent, cx| if matches!(ev, InputEvent::Submit) { this.on_load_stock_click(cx) }));
         subs.push(cx.subscribe(&app.agents_input, |this, _, ev: &InputEvent, cx| if matches!(ev, InputEvent::Submit) { this.run_agents(cx) }));
         subs.push(cx.subscribe(&app.research_input, |this, _, ev: &InputEvent, cx| if matches!(ev, InputEvent::Submit) { this.run_research(cx) }));
+        subs.push(cx.subscribe(&app.kb_input, |this, _, ev: &InputEvent, cx| if matches!(ev, InputEvent::Submit) { this.run_kb_answer(cx) }));
         subs.push(cx.subscribe(&app.ai_input, |this, _, ev: &InputEvent, cx| if matches!(ev, InputEvent::Submit) { this.send_ai(cx) }));
         subs.push(cx.subscribe(&app.nl_input, |this, _, ev: &InputEvent, cx| if matches!(ev, InputEvent::Submit) { this.run_nl_screen(cx) }));
         subs.push(cx.subscribe(&app.factor_input, |this, _, ev: &InputEvent, cx| if matches!(ev, InputEvent::Submit) { this.load_factors(cx) }));
@@ -357,6 +365,7 @@ impl VernierApp {
                 if this.page == Page::Settings {
                     cx.notify();
                 }
+                this.maybe_run_scheduled_tasks(cx);
                 let secs = this.settings.refresh_secs;
                 if secs == 0 {
                     return;
@@ -517,6 +526,8 @@ impl VernierApp {
             let boards = svc.boards().unwrap_or_else(|_| Vec::new());
             let news = svc.fast_news().unwrap_or_else(|e| { errors.push(format!("快讯：{e}")); Vec::new() });
             let lhb = svc.lhb(None).unwrap_or_else(|e| { errors.push(format!("龙虎榜：{e}")); Vec::new() });
+            let northbound = svc.northbound().ok();
+            let margin = svc.margin_summary().ok();
             let up_count = universe.iter().filter(|s| s.change_pct > 0.0).count() as u32;
             let down_count = universe.iter().filter(|s| s.change_pct < 0.0).count() as u32;
             let flat_count = universe.iter().filter(|s| s.change_pct == 0.0).count() as u32;
@@ -552,6 +563,8 @@ impl VernierApp {
                 errors,
                 index_sparks: Vec::new(),
                 watch_sparks: HashMap::new(),
+                northbound,
+                margin,
             }
         });
         cx.spawn(async move |this, cx| {
@@ -621,6 +634,11 @@ impl VernierApp {
         self.stock.error = None;
         self.stock.ai_comment = None;
         self.stock.ai_error = None;
+        self.stock.ticks = None;
+        self.stock.auction = None;
+        self.stock.margin_stock = None;
+        self.stock.micro_error = None;
+        self.stock.pit_reports.clear();
         // 切换标的时立即清空旧上下文，避免显示上一只股票的数据造成误读。
         self.stock.ctx = None;
         self.stock.chart_bars.clear();
@@ -630,12 +648,17 @@ impl VernierApp {
         cx.notify();
         let svc = self.svc.clone();
         let sens = self.sensitivity;
-        let task = cx.background_spawn(async move { svc.stock_context(&sym, sens) });
+        let task = cx.background_spawn(async move {
+            let ctx = svc.stock_context(&sym, sens);
+            let pit = svc.pit_financials(&sym, false).unwrap_or_default();
+            (ctx, pit)
+        });
         cx.spawn(async move |this, cx| {
             let res = task.await;
             let _ = this.update(cx, |this, cx| {
                 match res {
-                    Ok(ctx) => {
+                    (Ok(ctx), pit) => {
+                        this.stock.pit_reports = pit;
                         this.stock.symbol = ctx.quote.symbol.clone();
                         let bars = ctx.bars.clone();
                         let closes: Vec<f64> = bars.iter().map(|b| b.close).collect();
@@ -645,7 +668,8 @@ impl VernierApp {
                         this.stock.ctx = Some(ctx);
                         this.stock.error = None;
                     }
-                    Err(e) => {
+                    (Err(e), pit) => {
+                        this.stock.pit_reports = pit;
                         this.stock.ctx = None;
                         this.stock.chart_bars.clear();
                         this.stock.error = Some(e);
@@ -1212,6 +1236,262 @@ impl VernierApp {
                 }
                 this.quant.eval_running = false;
                 cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn load_microstructure(&mut self, cx: &mut Context<Self>) {
+        if self.stock.micro_loading {
+            return;
+        }
+        self.stock.micro_loading = true;
+        self.stock.micro_error = None;
+        cx.notify();
+        let svc = self.svc.clone();
+        let sym = self.stock.symbol.clone();
+        let task = cx.background_spawn(async move {
+            let ticks = svc.ticks(&sym, 200).ok();
+            let auction = svc.auction(&sym).ok();
+            let margin = svc.margin_stock(&sym).ok();
+            (ticks, auction, margin)
+        });
+        cx.spawn(async move |this, cx| {
+            let (ticks, auction, margin) = task.await;
+            let _ = this.update(cx, |this, cx| {
+                let mut errs = Vec::new();
+                if let Some(t) = ticks { this.stock.ticks = Some(t); } else { errs.push("逐笔成交暂不可用"); }
+                if let Some(a) = auction { this.stock.auction = Some(a); } else { errs.push("集合竞价暂不可用（非交易日或尚未开始）"); }
+                if let Some(m) = margin { this.stock.margin_stock = Some(m); } else { errs.push("个股两融数据暂不可用"); }
+                this.stock.micro_error = if this.stock.ticks.is_some() || this.stock.auction.is_some() || this.stock.margin_stock.is_some() { None } else { Some(errs.join("；")) };
+                this.stock.micro_loading = false;
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn run_factor_research(&mut self, cx: &mut Context<Self>) {
+        if self.quant.research_running {
+            return;
+        }
+        self.quant.research_running = true;
+        self.quant.research_error = None;
+        cx.notify();
+        let svc = self.svc.clone();
+        let store = self.store.clone();
+        let watch = self.settings.watchlist.clone();
+        let use_watch = self.quant.eval_use_watchlist;
+        let pool = self.quant.eval_pool.clamp(8, 24);
+        let horizon = self.quant.eval_horizon.clamp(1, 20);
+        let task = cx.background_spawn(async move { workflows::factor_research_live(&svc, &store, &watch, use_watch, pool, horizon) });
+        cx.spawn(async move |this, cx| {
+            let res = task.await;
+            let _ = this.update(cx, |this, cx| {
+                match res {
+                    Ok(r) => { this.quant.research = Some(r); this.quant.research_error = None; }
+                    Err(e) => this.quant.research_error = Some(e),
+                }
+                this.quant.research_running = false;
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn run_walk_forward(&mut self, cx: &mut Context<Self>) {
+        if self.quant.wf_running {
+            return;
+        }
+        let id = self.strategy_input.read(cx).text().trim().to_string();
+        if !id.is_empty() { self.quant.strategy = id.clone(); }
+        self.quant.wf_running = true;
+        self.quant.wf_error = None;
+        cx.notify();
+        let svc = self.svc.clone();
+        let watch = self.settings.watchlist.clone();
+        let use_watch = self.quant.use_watchlist;
+        let liquid = self.quant.liquid_count;
+        let windows = self.quant.wf_windows.clamp(2, 6);
+        let cfg = BacktestConfig { strategy_id: self.quant.strategy.clone(), initial_cash: self.settings.initial_cash, ..Default::default() };
+        let task = cx.background_spawn(async move { workflows::walk_forward_live(&svc, &cfg, &watch, use_watch, liquid, windows) });
+        cx.spawn(async move |this, cx| {
+            let res = task.await;
+            let _ = this.update(cx, |this, cx| {
+                match res {
+                    Ok(r) => { this.quant.wf = Some(r); this.quant.wf_error = None; }
+                    Err(e) => this.quant.wf_error = Some(e),
+                }
+                this.quant.wf_running = false;
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn run_optimize(&mut self, cx: &mut Context<Self>) {
+        if self.portfolio.opt_running {
+            return;
+        }
+        self.portfolio.opt_running = true;
+        self.portfolio.opt_error = None;
+        cx.notify();
+        let svc = self.svc.clone();
+        let store = self.store.clone();
+        let max_w = self.portfolio.opt_max_weight;
+        let task = cx.background_spawn(async move { workflows::optimize_live(&svc, &store, "holdings", max_w, 0.02) });
+        cx.spawn(async move |this, cx| {
+            let res = task.await;
+            let _ = this.update(cx, |this, cx| {
+                match res {
+                    Ok(r) => { this.portfolio.opt = Some(r); this.portfolio.opt_error = None; }
+                    Err(e) => this.portfolio.opt_error = Some(e),
+                }
+                this.portfolio.opt_running = false;
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn run_kb_answer(&mut self, cx: &mut Context<Self>) {
+        if self.research.kb_running {
+            return;
+        }
+        let q = self.kb_input.read(cx).text().trim().to_string();
+        if q.is_empty() {
+            self.set_toast("请输入知识库问题", cx);
+            return;
+        }
+        self.research.kb_running = true;
+        self.research.kb_error = None;
+        cx.notify();
+        let store = self.store.clone();
+        let task = cx.background_spawn(async move {
+            let kb = store.kb()?;
+            let cfg = store.settings().llm_with_proxy();
+            let llm = if cfg.is_ready() { Some(cfg) } else { None };
+            kb::answer(&kb, llm.as_ref(), &q)
+        });
+        cx.spawn(async move |this, cx| {
+            let res = task.await;
+            let _ = this.update(cx, |this, cx| {
+                match res {
+                    Ok(ans) => {
+                        this.research.kb_hits = ans.citations.clone();
+                        this.research.kb_answer = Some(ans);
+                        this.research.kb_error = None;
+                    }
+                    Err(e) => this.research.kb_error = Some(e),
+                }
+                this.research.kb_running = false;
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn sync_kb_symbol(&mut self, cx: &mut Context<Self>) {
+        if self.research.kb_syncing {
+            return;
+        }
+        self.research.kb_syncing = true;
+        cx.notify();
+        let svc = self.svc.clone();
+        let store = self.store.clone();
+        let sym = if self.research.symbol.trim().is_empty() { self.stock.symbol.clone() } else { self.research.symbol.clone() };
+        let task = cx.background_spawn(async move { workflows::kb_sync_symbol_live(&svc, &store, &sym) });
+        cx.spawn(async move |this, cx| {
+            let res = task.await;
+            let _ = this.update(cx, |this, cx| {
+                this.research.kb_syncing = false;
+                match res {
+                    Ok(n) => { this.research.kb_error = None; this.set_toast(format!("已同步 {n} 个真实文本片段到本地知识库"), cx); }
+                    Err(e) => this.research.kb_error = Some(e),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn toggle_schedule_task(&mut self, id: &str, cx: &mut Context<Self>) {
+        let mut tasks = self.store.schedules();
+        if let Some(on) = sched::toggle(&mut tasks, id) {
+            self.store.save_schedules(&tasks);
+            self.settings_state.schedules = tasks;
+            self.set_toast(format!("定时任务已{}", if on { "开启" } else { "关闭" }), cx);
+            cx.notify();
+        }
+    }
+
+    pub fn run_schedule_now(&mut self, id: &str, cx: &mut Context<Self>) {
+        self.spawn_schedule_task(id.to_string(), cx, true);
+    }
+
+    pub fn maybe_run_scheduled_tasks(&mut self, cx: &mut Context<Self>) {
+        let tasks = self.store.schedules();
+        let due = sched::due_tasks(&tasks, now_ts());
+        for id in due {
+            if !self.schedule_running.contains(&id) {
+                self.spawn_schedule_task(id, cx, false);
+            }
+        }
+    }
+
+    fn spawn_schedule_task(&mut self, id: String, cx: &mut Context<Self>, manual: bool) {
+        if self.schedule_running.contains(&id) {
+            if manual {
+                self.set_toast("任务正在运行中", cx);
+            }
+            return;
+        }
+        let Some(task) = self.store.schedules().into_iter().find(|t| t.id == id) else { return; };
+        self.schedule_running.insert(id.clone());
+        cx.notify();
+        let svc = self.svc.clone();
+        let store = self.store.clone();
+        let days = self.settings.history_days.clamp(30, 3650);
+        let kind = task.kind.clone();
+        let future = cx.background_spawn(async move {
+            let started = std::time::Instant::now();
+            let res: Result<String, String> = match kind.as_str() {
+                "resolve_decisions" => {
+                    let n = workflows::resolve_decisions_live(&svc, &store);
+                    Ok(format!("结算 {n} 条历史决策"))
+                }
+                "review_refresh" => workflows::review_live(&svc).map(|snap| format!("复盘快照已刷新（{}）", snap.date)),
+                "history_sync" => svc.sync_history(days, false).map(|st| format!("历史日线同步完成：{} 只", st.ok)),
+                _ => Err(format!("未知任务类型：{kind}")),
+            };
+            (res, started.elapsed().as_millis() as u64)
+        });
+        cx.spawn(async move |this, cx| {
+            let (res, ms) = future.await;
+            let _ = this.update(cx, |this, cx| {
+                let mut tasks = this.store.schedules();
+                match res {
+                    Ok(msg) => {
+                        sched::record_run(&mut tasks, &id, "ok", &msg, now_ts(), ms);
+                        if manual || this.page == Page::Settings {
+                            this.set_toast(msg, cx);
+                        }
+                    }
+                    Err(e) => {
+                        sched::record_run(&mut tasks, &id, "error", &e, now_ts(), ms);
+                        if manual || this.page == Page::Settings {
+                            this.set_toast(format!("定时任务失败：{e}"), cx);
+                        }
+                    }
+                }
+                this.store.save_schedules(&tasks);
+                this.settings_state.schedules = tasks;
+                this.schedule_running.remove(&id);
+                if manual && this.page == Page::Review {
+                    this.load_review(cx);
+                } else {
+                    cx.notify();
+                }
             });
         })
         .detach();

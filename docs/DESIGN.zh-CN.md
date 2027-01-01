@@ -2,7 +2,7 @@
 
 ## 1. 产品定位
 
-Vernier·微尔（曾用名 atw）是面向中国 A 股市场的原生桌面投研终端（Rust + GPUI），整合行情、专业 K 线、选股、信号预警、量化研究、智能体、深度研究、复盘、持仓风险与 AI 分析。
+Vernier·微尔是面向中国 A 股市场的原生桌面投研终端（Rust + GPUI），整合行情、专业 K 线、选股、信号预警、量化研究、智能体、深度研究、复盘、持仓风险与 AI 分析。
 
 设计原则：
 
@@ -97,9 +97,12 @@ DataHub（providers/mod.rs）8 条能力链
 
 - `data/`：`settings.json`、`ledger.json`、`journal.json`、`decisions.json`、`alerts.json`、`alert_events.json`、`chat.json`、`research/`、`reports/`、`vernier.db`、`local-api.json`；旧版 `cache/*.json` 自动迁移后清理。
 - SQLite 主表：`bars`、`bar_series`、`cache_entries`、`sync_meta`；依赖 `rusqlite = 0.32 (bundled)`，无需外部 SQLite 安装。
-- 本地 REST/MCP 只监听 `127.0.0.1`，Bearer / X-API-Key 鉴权，只读 44 工具；与 UI 共用 `workflows`。
+- 本地 REST/MCP 只监听 `127.0.0.1`，Bearer / X-API-Key 鉴权，56 工具；与 UI 共用 `workflows`。
 - 告警规则带 `cooldown_secs`（默认 300 秒）与 `last_triggered_ts`，冷却后可重新触发；触发事件可异步 POST 到用户配置的飞书 / 企业微信 / 钉钉 / 自定义 Webhook。
-- 单元测试：54 项，覆盖指标、19 路信号、策略、回测、RL、因子与截面检验、智能体、研究、组合、存储、三源解析、LLM 预设、通知载荷、SQLite K 线读写/缓存/清理等。
+- **微观与时点数据**：东财逐笔 `details`（含 09:15–09:25 集合竞价原始 f55=4 记录）、北向 `kamt` + 历史明细、两融 `RPTA_RZRQ_LSHJ` / `RPTA_WEB_RZRQ_GGMX`；`financial_reports` 表按公告日存 PIT 财务，`pit_financial_asof` 时点查询；因子/回测通过 `fundamentals_asof` 使用当日可见报告。
+- **严格验证**：沪深300真实交易日生成日历，`calendar::validate` 统计重复/乱序/非交易日 K 线；`walk_forward` 按扩展窗口重跑并统计 OOS 折收益/回撤/交易；`factor_eval::research` 做训练/验证切分，训练标签不跨切分日。
+- **组合与知识**：`optimizer` 使用真实日收益协方差（20% 对角收缩）求解 capped-simplex 约束最小方差权重（单票上限、换手惩罚）；`kb` 用 SQLite 存切块并做中文二元分词 + IDF 检索/带引用回答；`schedule` 持久化本地定时任务，应用运行期间每 5 秒检查到期。
+- 单元测试：67 项，覆盖指标、19 路信号、策略、回测与 Walk-forward、RL、因子与截面/研发检验、PIT 财务、智能体记忆/轨迹、研究、组合优化、本地 RAG、定时任务、存储、三源解析、LLM 预设、通知载荷、SQLite 读写/缓存/清理等。
 
 ## 9. 界面设计系统
 

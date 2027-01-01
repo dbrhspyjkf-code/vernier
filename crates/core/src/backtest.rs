@@ -141,7 +141,8 @@ pub fn strategy_by_id(id: &str) -> StrategySpec {
 }
 
 fn pass_filter(series: &StockSeries, idx: usize, rule: &FilterRule) -> bool {
-    let f = &series.fundamentals;
+    let f_owned = crate::indicators::fundamentals_asof(series, idx);
+    let f = &f_owned;
     let v = |field: FactorField| factor_value(series, idx, field);
     match rule {
         R::ExcludeSt => !f.st,
@@ -208,11 +209,20 @@ pub fn run_backtest(dataset: &Dataset, config: &BacktestConfig) -> BacktestRepor
         initial_cash: config.initial_cash,
         ..Default::default()
     };
-    let calendar = if !dataset.calendar.is_empty() {
+    let mut calendar = if !dataset.calendar.is_empty() {
         dataset.calendar.clone()
     } else {
         dataset.series.iter().map(|s| s.bars.len()).max().map(|_| dataset.series[0].bars.iter().map(|b| b.date.clone()).collect()).unwrap_or_default()
     };
+    calendar.sort();
+    calendar.dedup();
+    report.validation = crate::calendar::validate(dataset, None);
+    if report.validation.duplicate_bars > 0 || report.validation.unsorted_bars > 0 || report.validation.non_trading_bars > 0 {
+        report.warnings.push(format!(
+            "交易日历校验异常：重复K线 {}、乱序 {}、非交易日 {}",
+            report.validation.duplicate_bars, report.validation.unsorted_bars, report.validation.non_trading_bars
+        ));
+    }
     if calendar.len() < 40 || dataset.series.is_empty() {
         report.warnings.push("数据集过短，无法回测".into());
         report.warnings.push("至少需要 40 个交易日与 1 只股票".into());
@@ -505,6 +515,72 @@ pub fn run_backtest(dataset: &Dataset, config: &BacktestConfig) -> BacktestRepor
     report
 }
 
+/// 扩展窗口 Walk-forward / 分段样本外检验。
+/// 固定参数策略在前缀数据上重跑，只统计每个 OOS 窗口的收益、回撤与交易笔数。
+pub fn walk_forward(dataset: &Dataset, config: &BacktestConfig, windows: usize) -> WalkForwardReport {
+    let strategy = strategy_by_id(&config.strategy_id);
+    let mut rep = WalkForwardReport {
+        strategy_id: strategy.id.clone(),
+        strategy_name: strategy.name.clone(),
+        ..Default::default()
+    };
+    let mut cal = dataset.calendar.clone();
+    cal.sort();
+    cal.dedup();
+    let n = cal.len();
+    let folds = windows.clamp(2, 6);
+    let warmup = 60usize.min(n.saturating_sub(20)).max(40);
+    if n < warmup + folds * 5 {
+        rep.note = format!("交易日不足（{} 日），至少需要 {} 日才能做 {} 折 Walk-forward", n, warmup + folds * 5, folds);
+        return rep;
+    }
+    let span = (n - warmup) / folds;
+    rep.windows = folds;
+    let mut oos_nav = 1.0;
+    let mut bench_nav = 1.0;
+    for i in 0..folds {
+        let start_idx = warmup + i * span;
+        let end_idx = if i == folds - 1 { n - 1 } else { warmup + (i + 1) * span - 1 };
+        let sliced = crate::calendar::slice_dataset(dataset, &cal[end_idx]);
+        let fold_cfg = BacktestConfig { strategy_id: strategy.id.clone(), ..config.clone() };
+        let result = run_backtest(&sliced, &fold_cfg);
+        let nav_at = |date: &str| -> Option<f64> { result.curve.iter().find(|p| p.date == date).map(|p| p.nav) };
+        let start_nav = if start_idx == 0 { result.initial_cash } else { nav_at(&cal[start_idx - 1]).unwrap_or(result.initial_cash) };
+        let end_nav = nav_at(&cal[end_idx]).unwrap_or(start_nav);
+        let start_bench = if start_idx == 0 { result.initial_cash } else { result.curve.iter().find(|p| p.date == cal[start_idx - 1]).map(|p| p.benchmark).unwrap_or(result.initial_cash) };
+        let end_bench = result.curve.iter().find(|p| p.date == cal[end_idx]).map(|p| p.benchmark).unwrap_or(start_bench);
+        let ret = if start_nav > 0.0 { end_nav / start_nav - 1.0 } else { 0.0 };
+        let bench = if start_bench > 0.0 { end_bench / start_bench - 1.0 } else { 0.0 };
+        let mut peak = 1.0_f64;
+        let mut dd = 0.0_f64;
+        for p in result.curve.iter().filter(|p| p.date.as_str() >= cal[start_idx].as_str() && p.date.as_str() <= cal[end_idx].as_str()) {
+            let rel = if start_nav > 0.0 { p.nav / start_nav } else { 1.0 };
+            peak = peak.max(rel);
+            dd = dd.min(rel / peak - 1.0);
+        }
+        let trades = result.trades.iter().filter(|t| t.date.as_str() >= cal[start_idx].as_str() && t.date.as_str() <= cal[end_idx].as_str()).count();
+        oos_nav *= 1.0 + ret;
+        bench_nav *= 1.0 + bench;
+        rep.folds.push(WalkForwardFold {
+            index: i + 1,
+            test_start: cal[start_idx].clone(),
+            test_end: cal[end_idx].clone(),
+            return_pct: ret * 100.0,
+            benchmark_pct: bench * 100.0,
+            excess_pct: (ret - bench) * 100.0,
+            max_drawdown_pct: dd * 100.0,
+            trades,
+        });
+    }
+    rep.oos_return_pct = (oos_nav - 1.0) * 100.0;
+    rep.oos_benchmark_pct = (bench_nav - 1.0) * 100.0;
+    rep.oos_excess_pct = rep.oos_return_pct - rep.oos_benchmark_pct;
+    rep.positive_folds = rep.folds.iter().filter(|f| f.return_pct > 0.0).count();
+    rep.worst_fold_pct = rep.folds.iter().map(|f| f.return_pct).fold(0.0_f64, f64::min);
+    rep.note = "固定参数策略在前缀数据上扩展窗口重跑，仅统计各折 OOS 区间收益/回撤/交易；不含参数拟合与前视信息。".into();
+    rep
+}
+
 fn select_targets(
     dataset: &Dataset,
     index_maps: &[HashMap<String, usize>],
@@ -637,6 +713,17 @@ mod tests {
             }
         }
         panic!("expected at least one strategy to rotate positions and emit sells on demo dataset");
+    }
+
+    #[test]
+    fn walk_forward_produces_finite_oos_folds() {
+        let ds = demo_dataset();
+        let rep = walk_forward(&ds, &BacktestConfig { strategy_id: "vq01".into(), ..Default::default() }, 4);
+        assert_eq!(rep.folds.len(), 4);
+        assert_eq!(rep.windows, 4);
+        assert!(rep.oos_return_pct.is_finite());
+        assert!(rep.folds.iter().all(|f| f.test_start.as_str() < f.test_end.as_str()));
+        assert!(rep.positive_folds <= 4);
     }
 
     #[test]

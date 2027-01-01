@@ -54,7 +54,8 @@ impl VernierApp {
                 .child(div().w(px(150.)).child(field(t, "策略 ID", self.strategy_input.clone())))
                 .child(div().flex().flex_col().gap(px(4.)).child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child("股票池")).child(data_seg))
                 .child(div().flex().flex_col().gap(px(4.)).child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child("流动性池数量")).child(liq_seg))
-                .child(btn(t, "q-run", if self.quant.running { "回测中…" } else { "运行回测" }, true, self.quant.running).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.run_backtest(cx)))))
+                .child(btn(t, "q-run", if self.quant.running { "回测中…" } else { "运行回测" }, true, self.quant.running).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.run_backtest(cx))))
+                .child(btn(t, "q-wf", if self.quant.wf_running { "验证中…".to_string() } else { format!("{} 折样本外验证", self.quant.wf_windows) }, false, self.quant.wf_running || self.quant.running).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.run_walk_forward(cx)))))
             .child(
                 div().flex().flex_row().items_center().gap(px(6.)).flex_wrap().w_full()
                     .child(div().text_size(px(12.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(format!("{} · {}", current.name, current.category)))
@@ -64,6 +65,37 @@ impl VernierApp {
             )
             .child(div().text_size(px(11.)).text_color(rgb(t.muted)).child(current.description));
         let mut out = div().flex().flex_col().gap(px(14.)).w_full().child(controls);
+        if self.quant.wf_error.is_some() || self.quant.wf.is_some() || self.quant.wf_running {
+            let mut wf_card = card(t).child(section_header(t, "Walk-forward 样本外检验", Some("扩展窗口重跑 · 仅统计 OOS 区间")).child(tag(t, "固定参数策略", t.muted)));
+            if let Some(e) = &self.quant.wf_error {
+                wf_card = wf_card.child(banner(t, &format!("样本外验证失败：{e}"), t.up));
+            } else if let Some(w) = &self.quant.wf {
+                wf_card = wf_card.child(div().flex().flex_row().gap(px(6.)).flex_wrap().w_full()
+                    .child(stat(t, "样本外总收益", pct(w.oos_return_pct), Some(format!("{} 折复利", w.windows)), Some(t.change_color(w.oos_return_pct))))
+                    .child(stat(t, "样本外基准", pct(w.oos_benchmark_pct), Some("股票池等权".into()), Some(t.change_color(w.oos_benchmark_pct))))
+                    .child(stat(t, "样本外超额", pct(w.oos_excess_pct), Some(format!("胜出 {} / {} 折", w.positive_folds, w.windows)), Some(t.change_color(w.oos_excess_pct))))
+                    .child(stat(t, "最差折", pct(w.worst_fold_pct), Some("单折收益下限".into()), Some(t.change_color(w.worst_fold_pct)))));
+                let mut rows = div().flex().flex_col().gap(px(2.)).w_full()
+                    .child(table_header(t, &[("折", 40.0, false), ("OOS 区间", 0.0, true), ("策略收益", 82.0, false), ("基准", 76.0, false), ("超额", 76.0, false), ("最大回撤", 80.0, false), ("交易", 52.0, false)]));
+                for (i, f) in w.folds.iter().enumerate() {
+                    let cells = vec![
+                        Cell::w(format!("#{}", f.index), 40.),
+                        Cell::flex(format!("{} → {}", f.test_start, f.test_end)),
+                        Cell::w(pct(f.return_pct), 82.).color(t.change_color(f.return_pct)),
+                        Cell::w(pct(f.benchmark_pct), 76.).color(t.change_color(f.benchmark_pct)),
+                        Cell::w(pct(f.excess_pct), 76.).color(t.change_color(f.excess_pct)),
+                        Cell::w(format!("{:.2}%", f.max_drawdown_pct), 80.).color(t.down),
+                        Cell::w(format!("{}", f.trades), 52.),
+                    ];
+                    rows = rows.child(table_row(t, &cells, i % 2 == 1));
+                }
+                wf_card = wf_card.child(rows);
+                if !w.note.is_empty() { wf_card = wf_card.child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child(w.note.clone())); }
+            } else {
+                wf_card = wf_card.child(empty_state(t, "正在按扩展窗口重跑回测并统计 OOS 区间…"));
+            }
+            out = out.child(wf_card);
+        }
         if let Some(e) = &self.quant.error {
             return out.child(banner(t, &format!("回测失败：{e}"), t.up));
         }
@@ -243,13 +275,16 @@ impl VernierApp {
         for h in [5usize, 10, 20] {
             eval_h_seg = eval_h_seg.child(seg_btn(t, format!("eval-h-{h}"), format!("{h}日"), self.quant.eval_horizon == h).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| { this.quant.eval_horizon = h; cx.notify(); })));
         }
+        let mut eval_controls = div().flex().flex_row().items_end().gap(px(8.)).flex_wrap().w_full();
+        eval_controls = eval_controls
+            .child(div().flex().flex_col().gap(px(4.)).child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child("股票池")).child(eval_watch_seg))
+            .child(div().flex().flex_col().gap(px(4.)).child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child("池规模")).child(eval_pool_seg))
+            .child(div().flex().flex_col().gap(px(4.)).child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child("未来收益窗口")).child(eval_h_seg))
+            .child(btn(t, "eval-run", if self.quant.eval_running { "检验中…" } else { "运行因子检验" }, true, self.quant.eval_running).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.run_factor_eval(cx))));
+        eval_controls = eval_controls.child(btn(t, "eval-research", if self.quant.research_running { "研发中…" } else { "因子研发闭环" }, false, self.quant.research_running).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.run_factor_research(cx))));
         let mut eval = card(t)
             .child(section_header(t, "因子截面检验", None).child(tag(t, "RankIC · ICIR · 多空", t.accent)))
-            .child(div().flex().flex_row().items_end().gap(px(8.)).flex_wrap().w_full()
-                .child(div().flex().flex_col().gap(px(4.)).child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child("股票池")).child(eval_watch_seg))
-                .child(div().flex().flex_col().gap(px(4.)).child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child("池规模")).child(eval_pool_seg))
-                .child(div().flex().flex_col().gap(px(4.)).child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child("未来收益窗口")).child(eval_h_seg))
-                .child(btn(t, "eval-run", if self.quant.eval_running { "检验中…" } else { "运行因子检验" }, true, self.quant.eval_running).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.run_factor_eval(cx)))));
+            .child(eval_controls);
         if let Some(e) = &self.quant.eval_error {
             eval = eval.child(banner(t, &format!("因子检验失败：{e}"), t.up));
         }
@@ -286,6 +321,39 @@ impl VernierApp {
             eval = eval.child(empty_state(t, "正在读取历史日线并计算截面 RankIC…"));
         } else {
             eval = eval.child(empty_state(t, "选择股票池与未来收益窗口，运行因子截面检验。"));
+        }
+        if let Some(e) = &self.quant.research_error {
+            eval = eval.child(banner(t, &format!("因子研发失败：{e}"), t.up));
+        }
+        if let Some(r) = &self.quant.research {
+            let passed = r.selected.iter().filter(|f| f.passed).count();
+            eval = eval.child(divider(t))
+                .child(section_header(t, "因子研发闭环（训练 → 验证）", Some("72% 训练 / 28% 验证 · 训练标签不跨切分日")).child(tag(t, format!("通过 {}/{}", passed, r.selected.len()), if passed > 0 { t.good } else { t.warn })))
+                .child(div().flex().flex_row().gap(px(6.)).flex_wrap().w_full()
+                    .child(tag(t, format!("切分日 {}", r.split_date), t.muted))
+                    .child(tag(t, format!("训练期 {} 段", r.train_periods), t.muted))
+                    .child(tag(t, format!("验证期 {} 段", r.test_periods), t.muted))
+                    .child(tag(t, format!("候选 {}", r.candidates_evaluated), t.muted)));
+            if r.selected.is_empty() {
+                eval = eval.child(empty_state(t, if r.note.is_empty() { "训练或验证样本不足" } else { &r.note }));
+            } else {
+                let mut rows = div().flex().flex_col().gap(px(2.)).w_full()
+                    .child(table_header(t, &[("因子", 120.0, false), ("训练RankIC", 88.0, false), ("训练ICIR", 78.0, false), ("验证RankIC", 88.0, false), ("验证ICIR", 78.0, false), ("IC衰减", 66.0, false), ("结论", 0.0, true)]));
+                for (i, f) in r.selected.iter().enumerate() {
+                    let cells = vec![
+                        Cell::w(format!("{} · {}", f.label, f.category), 120.),
+                        Cell::w(format!("{:+.3}", f.train_rank_ic), 88.).color(t.change_color(f.train_rank_ic)),
+                        Cell::w(format!("{:.2}", f.train_icir), 78.),
+                        Cell::w(if f.test_rank_ic.is_finite() { format!("{:+.3}", f.test_rank_ic) } else { "缺失".into() }, 88.).color(if f.test_rank_ic.is_finite() { t.change_color(f.test_rank_ic) } else { t.muted }),
+                        Cell::w(format!("{:.2}", f.test_icir), 78.),
+                        Cell::w(format!("{:.0}%", f.ic_decay * 100.0), 66.),
+                        Cell::flex(if f.passed { "通过样本外确认".to_string() } else { "未通过（方向反转/幅度不足）".to_string() }).color(if f.passed { t.good } else { t.warn }),
+                    ];
+                    rows = rows.child(table_row(t, &cells, i % 2 == 1));
+                }
+                eval = eval.child(rows);
+            }
+            if !r.note.is_empty() { eval = eval.child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child(r.note.clone())); }
         }
         root = root.child(eval);
         // 因子实验室（真实计算）

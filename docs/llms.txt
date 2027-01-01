@@ -1,4 +1,4 @@
-# Vernier·微尔 (formerly ATW) — A-share research terminal
+# Vernier·微尔 — A-share research terminal
 
 > Native Windows and Linux A-share research terminal built with Rust, GPUI and SQLite. Real A-share market data, SQLite history, optional DeepSeek AI, local REST and 43-tool MCP server.
 

@@ -37,7 +37,7 @@ impl VernierApp {
             (0, "通用", Icon::Settings, "自动刷新 信号 敏感度 间隔 启动 初始资金 通用"),
             (1, "外观", Icon::Sun, "主题 浅色 深色 跟随系统 涨跌配色 密度 字体 外观"),
             (2, "行情", Icon::Activity, "代理 行情 数据源 连接 健康 缓存"),
-            (3, "数据", Icon::Database, "历史 数据库 sqlite 同步 K线 缓存"),
+            (3, "数据", Icon::Database, "历史 数据库 sqlite 同步 K线 缓存 定时任务 调度"),
             (4, "AI 模型", Icon::Sparkles, "deepseek api key 模型 连接 测试 明文"),
             (5, "API / MCP", Icon::Zap, "api mcp 端口 端点 本地服务"),
             (6, "通知", Icon::Bell, "预警 通知 提醒 价格 涨跌幅 量比 信号"),
@@ -381,6 +381,32 @@ impl VernierApp {
                             d.child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child(st.message.clone()))
                         }),
                 );
+                let tasks = self.store.schedules();
+                let mut sched_list = div().flex().flex_col().gap(px(6.)).w_full();
+                for task in &tasks {
+                    let id_on = task.id.clone();
+                    let id_run = task.id.clone();
+                    let running = self.schedule_running.contains(&task.id);
+                    let on = task.enabled;
+                    let last = if task.last_run_at.is_empty() { "尚未运行".to_string() } else { format!("{} · {} · {}ms", task.last_run_at, if task.last_status == "ok" { "成功" } else { "失败" }, task.last_duration_ms) };
+                    let status_color = if task.last_status == "ok" { t.good } else if task.last_status == "error" { t.up } else { t.muted };
+                    let detail = if task.last_message.is_empty() { format!("每 {} 分钟 · {}", (task.interval_secs / 60).max(1), last) } else { format!("每 {} 分钟 · {} · {}", (task.interval_secs / 60).max(1), last, task.last_message) };
+                    sched_list = sched_list.child(
+                        div().flex().flex_row().items_center().justify_between().gap(px(8.)).flex_wrap().w_full().px(px(10.)).py(px(8.)).rounded(px(8.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border_soft))
+                            .child(div().flex().flex_col().gap(px(2.)).flex_1().min_w(px(260.))
+                                .child(div().flex().flex_row().items_center().gap(px(6.)).flex_wrap()
+                                    .child(div().text_size(px(12.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(task.name.clone()))
+                                    .child(tag(t, task.kind.clone(), t.muted)))
+                                .child(div().text_size(px(10.5)).text_color(rgb(status_color)).child(detail)))
+                            .child(div().flex().flex_row().items_center().gap(px(5.))
+                                .child(chip_btn(t, eid(format!("sched-toggle-{}", task.id)), if on { "已启用" } else { "已停用" }, on).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.toggle_schedule_task(&id_on, cx))))
+                                .child(btn(t, eid(format!("sched-run-{}", task.id)), if running { "运行中…" } else { "立即执行" }, false, running).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.run_schedule_now(&id_run, cx))))),
+                    );
+                }
+                content = content.child(card(t)
+                    .child(section_header(t, "定时任务", Some("应用运行期间每 5 秒检查到期任务；结果写入 data/schedules.json")).child(tag(t, format!("{} 项", tasks.len()), t.accent)))
+                    .child(sched_list)
+                    .child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child("默认开启「结算历史决策」；复盘刷新与全市场历史同步默认关闭，可按需开启。任务在本地执行，关闭应用后不会触发。")));
                 content = content.child(card(t).child(section_header(t, "数据说明", None)).child(div().flex().flex_col().gap(px(6.)).w_full()
                     .child(seg_row(t, "复权方式", "日 K 线使用前复权，回测与指标基于同一份 SQLite 历史数据。", tag(t, "前复权", t.muted)))
                     .child(seg_row(t, "回测数据范围", "回测读取最近 420 个交易日；股票池不足时自动扩充候选池，避免退化为单股买入持有。", tag(t, "真实历史", t.good)))
@@ -430,7 +456,7 @@ impl VernierApp {
                     None => (self.settings.api_port, "<启动后生成>".to_string(), false),
                 };
                 let auto_api = self.settings.auto_start_api;
-                let endpoints = "GET  /health\nGET  /api/v1/quote?codes=600519,000001\nGET  /api/v1/kline?code=600519&period=daily&limit=250\nGET  /api/v1/intraday?code=600519\nGET  /api/v1/f10?code=600519\nGET  /api/v1/market/snapshot?limit=100\nGET  /api/v1/limit_pools\nGET  /api/v1/boards?kind=industry\nGET  /api/v1/flow?code=600519\nGET  /api/v1/lhb\nGET  /api/v1/fast_news\nGET  /api/v1/reports?kind=industry\nGET  /api/v1/factor_lab?code=600519\nGET  /api/v1/factor_eval?horizon=5&liquid_count=20\nGET  /api/v1/screen?strategy=balanced_alpha\nPOST /api/v1/nl_screen?query=...\nPOST /api/v1/ai/test\nPOST /api/v1/ai/chat";
+                let endpoints = "GET  /health\nGET  /api/v1/quote?codes=600519,000001\nGET  /api/v1/kline?code=600519&period=daily&limit=250\nGET  /api/v1/intraday?code=600519\nGET  /api/v1/ticks?code=600519&limit=100\nGET  /api/v1/auction?code=600519\nGET  /api/v1/northbound\nGET  /api/v1/margin?code=600519\nGET  /api/v1/f10?code=600519\nGET  /api/v1/pit_financials?code=600519\nGET  /api/v1/market/snapshot?limit=100\nGET  /api/v1/limit_pools\nGET  /api/v1/boards?kind=industry\nGET  /api/v1/flow?code=600519\nGET  /api/v1/lhb\nGET  /api/v1/fast_news\nGET  /api/v1/reports?kind=industry\nGET  /api/v1/factor_lab?code=600519\nGET  /api/v1/factor_eval?horizon=5&liquid_count=20\nGET  /api/v1/factor_research?horizon=5&liquid_count=20\nPOST /api/v1/backtest?strategy=vq01\nPOST /api/v1/walk_forward?strategy=vq01&windows=4\nGET  /api/v1/portfolio_optimize\nGET  /api/v1/schedules\nGET  /api/v1/kb/search?query=茅台\nPOST /api/v1/kb/answer?query=茅台\nPOST /api/v1/screen?strategy=balanced_alpha\nPOST /api/v1/nl_screen?query=...\nPOST /api/v1/ai/test\nPOST /api/v1/ai/chat";
                 let mcp = format!("{{\n  \"mcpServers\": {{\n    \"vernier\": {{\n      \"type\": \"http\",\n      \"url\": \"http://127.0.0.1:{port}/mcp\",\n      \"headers\": {{ \"Authorization\": \"Bearer {token}\" }}\n    }}\n  }}\n}}");
                 let ep_copy = endpoints.to_string();
                 let mcp_copy = mcp.clone();

@@ -610,6 +610,18 @@ pub struct AgentAnalysis {
     pub quality_grade: String,
     pub quality_notes: Vec<String>,
     pub llm_note: Option<String>,
+    /// 工具/数据调用轨迹（真实数据源与阶段状态）。
+    #[serde(default)]
+    pub trace: Vec<AgentTraceStep>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, Default)]
+pub struct AgentTraceStep {
+    pub stage: String,
+    pub tool: String,
+    pub status: String,
+    #[serde(default)]
+    pub detail: String,
 }
 
 /// 决策绩效记录（对应 TradingAgents-astock performance）。
@@ -623,6 +635,9 @@ pub struct DecisionRecord {
     pub forward_5d_return: Option<f64>,
     pub alpha_5d: Option<f64>,
     pub resolved_date: Option<String>,
+    /// 结算后的规则化反思，后续多智能体分析会作为记忆注入。
+    #[serde(default)]
+    pub reflection: String,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Default)]
@@ -868,12 +883,76 @@ pub struct Fundamentals {
     pub float_shares: f64,
 }
 
+/// 时点（Point-in-Time）财务报告：`notice_date` 为公告日，只能在该日之后用于因子/估值。
+#[derive(Clone, Debug, Serialize, Deserialize, Default)]
+pub struct PitFinancial {
+    pub symbol: String,
+    pub report_date: String,
+    pub notice_date: String,
+    pub report_type: String,
+    pub revenue: f64,
+    pub net_profit: f64,
+    pub deducted_profit: f64,
+    pub eps: f64,
+    pub bvps: f64,
+    pub roe: f64,
+    pub gross_margin: f64,
+    pub net_margin: f64,
+    pub debt_ratio: f64,
+    pub revenue_yoy: f64,
+    pub profit_yoy: f64,
+    pub ocf_ps: f64,
+    pub total_shares: f64,
+    pub float_shares: f64,
+    #[serde(default)]
+    pub source: String,
+}
+
+impl PitFinancial {
+    /// 将 PIT 报告覆盖到静态快照上；静态快照仅提供行业等非报告字段。
+    pub fn apply_to(&self, base: &Fundamentals) -> Fundamentals {
+        let mut f = base.clone();
+        f.report_date = self.report_date.clone();
+        f.report_type = self.report_type.clone();
+        f.revenue_ttm = self.revenue;
+        f.net_profit = self.net_profit;
+        f.deducted_profit = self.deducted_profit;
+        f.profit_ttm = self.net_profit;
+        f.eps = self.eps;
+        f.bvps = self.bvps;
+        f.roe = self.roe;
+        f.gross_margin = self.gross_margin;
+        f.net_margin = self.net_margin;
+        f.sales_yoy = self.revenue_yoy;
+        f.profit_yoy = self.profit_yoy;
+        if self.total_shares > 0.0 {
+            f.total_shares = self.total_shares;
+        }
+        if self.float_shares > 0.0 {
+            f.float_shares = self.float_shares;
+        }
+        if self.total_shares > 0.0 && self.ocf_ps != 0.0 {
+            f.ocf_ttm = self.ocf_ps * self.total_shares;
+            if self.revenue > 0.0 {
+                f.ocf_margin = f.ocf_ttm / self.revenue * 100.0;
+            }
+        }
+        if self.debt_ratio > 0.0 && f.assets > 0.0 {
+            f.liabilities = f.assets * self.debt_ratio / 100.0;
+        }
+        f
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, Default)]
 pub struct StockSeries {
     pub symbol: Symbol,
     pub name: String,
     pub bars: Vec<Bar>,
     pub fundamentals: Fundamentals,
+    /// 按公告日排序的 PIT 财务报告；因子/回测按 K 线日期取 as-of 报告。
+    #[serde(default)]
+    pub pit: Vec<PitFinancial>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Default)]
@@ -1113,6 +1192,159 @@ pub struct BacktestReport {
     pub unfilled: Vec<String>,
     pub warnings: Vec<String>,
     pub monthly: Vec<(String, f64)>,
+    /// 严格交易日历校验结果。
+    #[serde(default)]
+    pub validation: crate::calendar::CalendarValidation,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, Default)]
+pub struct WalkForwardFold {
+    pub index: usize,
+    pub test_start: String,
+    pub test_end: String,
+    pub return_pct: f64,
+    pub benchmark_pct: f64,
+    pub excess_pct: f64,
+    pub max_drawdown_pct: f64,
+    pub trades: usize,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, Default)]
+pub struct WalkForwardReport {
+    pub strategy_id: String,
+    pub strategy_name: String,
+    pub windows: usize,
+    pub folds: Vec<WalkForwardFold>,
+    /// 各折收益复利后的样本外总收益（%）。
+    pub oos_return_pct: f64,
+    pub oos_benchmark_pct: f64,
+    pub oos_excess_pct: f64,
+    pub positive_folds: usize,
+    pub worst_fold_pct: f64,
+    pub note: String,
+}
+
+/// 时点逐笔成交（东财 details，f55=1 买 / 2 卖 / 4 集合竞价）。
+#[derive(Clone, Debug, Serialize, Deserialize, Default)]
+pub struct Tick {
+    pub time: String,
+    pub price: f64,
+    /// 股数（原始手数 × 100）。
+    pub volume: f64,
+    /// 估算成交额 = 价格 × 股数（交易所字段未单列成交额）。
+    pub amount: f64,
+    /// "buy" | "sell" | "neutral"
+    pub side: String,
+    /// 笔数（东财 f54）。
+    #[serde(default)]
+    pub trades: u32,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, Default)]
+pub struct TickList {
+    pub symbol: String,
+    pub date: String,
+    pub pre_close: f64,
+    pub ticks: Vec<Tick>,
+    pub source: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, Default)]
+pub struct AuctionData {
+    pub symbol: String,
+    pub date: String,
+    /// 09:15-09:25 集合竞价虚拟撮合快照（原始 f55=4）。
+    pub ticks: Vec<Tick>,
+    /// 09:25 最终竞价撮合价与量。
+    pub final_price: f64,
+    pub final_volume: f64,
+    pub source: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, Default)]
+pub struct NorthboundFlow {
+    pub date: String,
+    /// 沪股通净流入（万元，东财 kamt 原始单位）。
+    pub hk2sh: f64,
+    /// 深股通净流入（万元）。
+    pub hk2sz: f64,
+    /// 北向合计（万元）。
+    pub total: f64,
+    #[serde(default)]
+    pub hk2sh_balance: f64,
+    #[serde(default)]
+    pub hk2sz_balance: f64,
+    #[serde(default)]
+    pub hk2sh_threshold: f64,
+    #[serde(default)]
+    pub hk2sz_threshold: f64,
+    #[serde(default)]
+    pub history: Vec<NorthboundDay>,
+    #[serde(default)]
+    pub history_note: String,
+    pub source: String,
+    pub fetched_at: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, Default)]
+pub struct NorthboundDay {
+    pub date: String,
+    pub fund_inflow: f64,
+    pub net_deal_amt: f64,
+    pub buy_amt: f64,
+    pub sell_amt: f64,
+    #[serde(default)]
+    pub hold_market_cap: f64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, Default)]
+pub struct MarginSummary {
+    pub date: String,
+    /// 融资余额（元）。
+    pub financing_balance: f64,
+    /// 融资买入额（元）。
+    pub financing_buy: f64,
+    /// 融券余额（元）。
+    pub securities_lending_balance: f64,
+    /// 融资融券余额（元）。
+    pub total_balance: f64,
+    #[serde(default)]
+    pub buy_amount: f64,
+    #[serde(default)]
+    pub lending_volume: f64,
+    #[serde(default)]
+    pub financing_net_buy: f64,
+    #[serde(default)]
+    pub balance_change_pct: f64,
+    pub source: String,
+    pub fetched_at: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, Default)]
+pub struct MarginStock {
+    pub symbol: String,
+    pub name: String,
+    pub date: String,
+    /// 融资余额（元）。
+    pub financing_balance: f64,
+    /// 融资买入额（元）。
+    pub financing_buy: f64,
+    /// 融资净买入（元）。
+    pub financing_net_buy: f64,
+    /// 融资余额占流通市值比（%）。
+    pub financing_balance_ratio: f64,
+    /// 融券余额（元）。
+    pub securities_lending_balance: f64,
+    /// 两融余额（元）。
+    pub total_balance: f64,
+    #[serde(default)]
+    pub close: f64,
+    #[serde(default)]
+    pub change_pct: f64,
+    #[serde(default)]
+    pub market: String,
+    pub source: String,
+    pub fetched_at: String,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Default)]

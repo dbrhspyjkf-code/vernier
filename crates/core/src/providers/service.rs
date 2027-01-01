@@ -53,6 +53,12 @@ pub struct MarketService {
     f10_cache: Mutex<HashMap<String, (i64, F10Snapshot)>>,
     flow_cache: Mutex<HashMap<String, (i64, MoneyFlow)>>,
     trade_date_cache: Mutex<Option<(i64, String)>>,
+    pit_cache: Mutex<HashMap<String, (i64, Vec<PitFinancial>)>>,
+    ticks_cache: Mutex<HashMap<String, (i64, TickList)>>,
+    auction_cache: Mutex<HashMap<String, (i64, AuctionData)>>,
+    north_cache: Mutex<Option<(i64, NorthboundFlow)>>,
+    margin_cache: Mutex<Option<(i64, MarginSummary)>>,
+    margin_stock_cache: Mutex<HashMap<String, (i64, MarginStock)>>,
     history_status: Mutex<HistorySyncStatus>,
 }
 
@@ -65,6 +71,11 @@ const F10_TTL: i64 = 6 * 3600;
 const FLOW_TTL: i64 = 60;
 const REPORT_TTL: i64 = 1800;
 const LHB_TTL: i64 = 300;
+const PIT_TTL: i64 = 6 * 3600;
+const TICKS_TTL: i64 = 10;
+const AUCTION_TTL: i64 = 20;
+const NORTH_TTL: i64 = 60;
+const MARGIN_TTL: i64 = 300;
 
 fn tail_bars(bars: &[Bar], n: usize) -> Vec<Bar> {
     if bars.len() <= n {
@@ -144,6 +155,12 @@ impl MarketService {
             f10_cache: Mutex::new(HashMap::new()),
             flow_cache: Mutex::new(HashMap::new()),
             trade_date_cache: Mutex::new(None),
+            pit_cache: Mutex::new(HashMap::new()),
+            ticks_cache: Mutex::new(HashMap::new()),
+            auction_cache: Mutex::new(HashMap::new()),
+            north_cache: Mutex::new(None),
+            margin_cache: Mutex::new(None),
+            margin_stock_cache: Mutex::new(HashMap::new()),
             history_status: Mutex::new(history_status),
         }
     }
@@ -170,6 +187,12 @@ impl MarketService {
         self.intraday_cache.lock().unwrap_or_else(|e| e.into_inner()).clear();
         self.f10_cache.lock().unwrap_or_else(|e| e.into_inner()).clear();
         self.flow_cache.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        self.pit_cache.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        self.ticks_cache.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        self.auction_cache.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        self.north_cache.lock().unwrap_or_else(|e| e.into_inner()).take();
+        self.margin_cache.lock().unwrap_or_else(|e| e.into_inner()).take();
+        self.margin_stock_cache.lock().unwrap_or_else(|e| e.into_inner()).clear();
         Ok(n)
     }
 
@@ -619,6 +642,146 @@ impl MarketService {
         self.f10(symbol)?.fundamentals.ok_or_else(|| "F10 未返回基本面数据".to_string())
     }
 
+    // ------------------------------------------------------------- PIT 财务 / 逐笔 / 竞价 / 北向 / 两融
+    /// 历史财务报告（PIT）：SQLite 优先，缺失或过期时从东财拉取并入库。
+    pub fn pit_financials(&self, symbol: &str, force: bool) -> Result<Vec<PitFinancial>, String> {
+        let s = normalize_symbol(symbol);
+        if s.is_empty() {
+            return Err("无效股票代码".into());
+        }
+        let now = crate::util::now_ts();
+        if !force {
+            if let Some((ts, data)) = self.pit_cache.lock().unwrap_or_else(|e| e.into_inner()).get(&s).cloned() {
+                if now - ts < PIT_TTL {
+                    return Ok(data);
+                }
+            }
+            if let Some((ts, data)) = self.disk_get::<Vec<PitFinancial>>(&format!("pit_v1_{s}")) {
+                if now - ts < PIT_TTL * 4 {
+                    self.pit_cache.lock().unwrap_or_else(|e| e.into_inner()).insert(s.clone(), (now, data.clone()));
+                    return Ok(data);
+                }
+            }
+            let stored = self.db.load_pit_financials(&s, 60).unwrap_or_default();
+            if !stored.is_empty() {
+                self.pit_cache.lock().unwrap_or_else(|e| e.into_inner()).insert(s.clone(), (now - PIT_TTL + 120, stored.clone()));
+                return Ok(stored);
+            }
+        }
+        let fetched = self.hub.fundamentals.call(|p| p.financial_history(&s, 40))?;
+        let _ = self.db.upsert_pit_financials(&s, &fetched);
+        self.disk_put(&format!("pit_v1_{s}"), now, &fetched);
+        self.pit_cache.lock().unwrap_or_else(|e| e.into_inner()).insert(s.clone(), (now, fetched.clone()));
+        Ok(fetched)
+    }
+
+    /// 只读 SQLite 的 PIT 财务（不发起网络），用于回测数据集构建。
+    pub fn pit_financials_cached(&self, symbol: &str) -> Vec<PitFinancial> {
+        let s = normalize_symbol(symbol);
+        if let Some((_, data)) = self.pit_cache.lock().unwrap_or_else(|e| e.into_inner()).get(&s).cloned() {
+            if !data.is_empty() {
+                return data;
+            }
+        }
+        self.db.load_pit_financials(&s, 60).unwrap_or_default()
+    }
+
+    /// 时点查询：返回 date 当日可见的最新财务报告。
+    pub fn pit_asof(&self, symbol: &str, date: &str) -> Result<Option<PitFinancial>, String> {
+        let s = normalize_symbol(symbol);
+        let reports = self.db.load_pit_financials(&s, 80)?;
+        Ok(reports
+            .into_iter()
+            .filter(|r| {
+                let notice = if r.notice_date.is_empty() { &r.report_date } else { &r.notice_date };
+                notice.as_str() <= date
+            })
+            .max_by(|a, b| a.report_date.cmp(&b.report_date)))
+    }
+
+    /// 当日逐笔成交（最新 limit 笔）。
+    pub fn ticks(&self, symbol: &str, limit: usize) -> Result<TickList, String> {
+        let s = normalize_symbol(symbol);
+        if s.is_empty() {
+            return Err("无效股票代码".into());
+        }
+        let now = crate::util::now_ts();
+        if let Some((ts, data)) = self.ticks_cache.lock().unwrap_or_else(|e| e.into_inner()).get(&s).cloned() {
+            if now - ts < TICKS_TTL && data.ticks.len() >= limit.min(10000) {
+                let mut trimmed = data;
+                let start = trimmed.ticks.len().saturating_sub(limit.max(1));
+                trimmed.ticks = trimmed.ticks[start..].to_vec();
+                return Ok(trimmed);
+            }
+        }
+        let data = self.hub.market.call(|p| p.ticks(&s, limit))?;
+        let start = data.ticks.len().saturating_sub(limit.max(1));
+        let cached = data.clone();
+        let result = TickList { ticks: data.ticks[start..].to_vec(), ..data };
+        self.ticks_cache.lock().unwrap_or_else(|e| e.into_inner()).insert(s, (now, cached));
+        Ok(result)
+    }
+
+    /// 当日集合竞价快照（09:15-09:25）。
+    pub fn auction(&self, symbol: &str) -> Result<AuctionData, String> {
+        let s = normalize_symbol(symbol);
+        if s.is_empty() {
+            return Err("无效股票代码".into());
+        }
+        let now = crate::util::now_ts();
+        if let Some((ts, data)) = self.auction_cache.lock().unwrap_or_else(|e| e.into_inner()).get(&s).cloned() {
+            if now - ts < AUCTION_TTL {
+                return Ok(data);
+            }
+        }
+        let data = self.hub.market.call(|p| p.auction(&s))?;
+        self.auction_cache.lock().unwrap_or_else(|e| e.into_inner()).insert(s, (now, data.clone()));
+        Ok(data)
+    }
+
+    /// 北向资金（沪股通 + 深股通实时净流入与历史明细）。
+    pub fn northbound(&self) -> Result<NorthboundFlow, String> {
+        let now = crate::util::now_ts();
+        if let Some((ts, data)) = self.north_cache.lock().unwrap_or_else(|e| e.into_inner()).clone() {
+            if now - ts < NORTH_TTL {
+                return Ok(data);
+            }
+        }
+        let data = self.hub.market.call(|p| p.northbound())?;
+        *self.north_cache.lock().unwrap_or_else(|e| e.into_inner()) = Some((now, data.clone()));
+        Ok(data)
+    }
+
+    /// 全市场两融汇总。
+    pub fn margin_summary(&self) -> Result<MarginSummary, String> {
+        let now = crate::util::now_ts();
+        if let Some((ts, data)) = self.margin_cache.lock().unwrap_or_else(|e| e.into_inner()).clone() {
+            if now - ts < MARGIN_TTL {
+                return Ok(data);
+            }
+        }
+        let data = self.hub.market.call(|p| p.margin_market())?;
+        *self.margin_cache.lock().unwrap_or_else(|e| e.into_inner()) = Some((now, data.clone()));
+        Ok(data)
+    }
+
+    /// 个股两融数据。
+    pub fn margin_stock(&self, symbol: &str) -> Result<MarginStock, String> {
+        let s = normalize_symbol(symbol);
+        if s.is_empty() {
+            return Err("无效股票代码".into());
+        }
+        let now = crate::util::now_ts();
+        if let Some((ts, data)) = self.margin_stock_cache.lock().unwrap_or_else(|e| e.into_inner()).get(&s).cloned() {
+            if now - ts < MARGIN_TTL {
+                return Ok(data);
+            }
+        }
+        let data = self.hub.market.call(|p| p.margin_stock(&s))?;
+        self.margin_stock_cache.lock().unwrap_or_else(|e| e.into_inner()).insert(s, (now, data.clone()));
+        Ok(data)
+    }
+
     pub fn search_stocks(&self, query: &str) -> Result<Vec<StockSnapshot>, String> {
         let q = query.trim();
         let qn = normalize_symbol(q);
@@ -978,7 +1141,9 @@ impl MarketService {
                     if fundamentals.industry.is_empty() {
                         fundamentals.industry = f10.profile.as_ref().map(|p| p.industry.clone()).unwrap_or_default();
                     }
-                    Ok(StockSeries { symbol: sym, name, bars, fundamentals })
+                    let pit = self.pit_financials_cached(&sym);
+                    let series_symbol = sym;
+                    Ok(StockSeries { symbol: series_symbol, name, bars, fundamentals, pit })
                 }));
             }
             handles.into_iter().map(|h| h.join().unwrap_or_else(|_| Err("数据线程异常".into()))).collect()

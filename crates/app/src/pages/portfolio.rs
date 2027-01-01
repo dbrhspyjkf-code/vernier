@@ -26,7 +26,8 @@ impl VernierApp {
             .child(tab_btn(t, "pf-tab-overview", "持仓概览", tab == 0).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.portfolio.tab = 0; cx.notify(); })))
             .child(tab_btn(t, "pf-tab-risk", "风险体检", tab == 1).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.portfolio.tab = 1; cx.notify(); })))
             .child(tab_btn(t, "pf-tab-stress", "压力测试", tab == 2).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.portfolio.tab = 2; cx.notify(); })))
-            .child(tab_btn(t, "pf-tab-trades", format!("交易流水 {}", trade_count), tab == 3).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.portfolio.tab = 3; cx.notify(); })));
+            .child(tab_btn(t, "pf-tab-trades", format!("交易流水 {}", trade_count), tab == 3).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.portfolio.tab = 3; cx.notify(); })))
+            .child(tab_btn(t, "pf-tab-opt", "组合优化", tab == 4).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.portfolio.tab = 4; cx.notify(); })));
         root = root.child(tabs);
 
         match tab {
@@ -227,7 +228,7 @@ impl VernierApp {
                 }
                 root = root.child(card(t).child(section_header(t, "压力测试", None).child(tag(t, format!("{} 个情景", check.scenarios.len()), t.muted))).child(sc_rows));
             }
-            _ => {
+            3 => {
                 let mut play_chips = div().flex().flex_row().gap(px(5.)).flex_wrap();
                 for (i, p) in PLAYBOOKS.iter().enumerate() {
                     let active = self.portfolio.playbook_idx % PLAYBOOKS.len() == i;
@@ -283,6 +284,48 @@ impl VernierApp {
                 root = root.child(card(t).child(section_header(t, "交易流水", None).child(div().flex().flex_row().items_center().gap(px(5.))
                     .child(tag(t, format!("{} 笔", self.portfolio.ledger.trades.len()), t.accent))
                     .child(btn_icon(t, "pf-export-csv", Icon::Download, "导出 CSV", false, self.portfolio.ledger.trades.is_empty()).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.export_trades_csv(cx)))))).child(trows));
+            }
+            _ => {
+                let mut cap_seg = seg_group(t);
+                for w in [0.25f64, 0.35, 0.50] {
+                    cap_seg = cap_seg.child(seg_btn(t, format!("pf-opt-cap-{}", (w * 100.0) as i32), format!("单票≤{:.0}%", w * 100.0), (self.portfolio.opt_max_weight - w).abs() < 1e-6).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| { this.portfolio.opt_max_weight = w; cx.notify(); })));
+                }
+                root = root.child(card(t)
+                    .child(section_header(t, "组合优化", Some("真实历史日收益协方差 · 对角收缩 20% · 最小方差 + 换手惩罚")).child(tag(t, format!("目标函数 min wᵀΣw · 单票≤{:.0}%", self.portfolio.opt_max_weight * 100.0), t.accent)))
+                    .child(div().flex().flex_row().items_end().gap(px(8.)).flex_wrap().w_full()
+                        .child(div().flex().flex_col().gap(px(4.)).child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child("单票权重上限")).child(cap_seg))
+                        .child(btn(t, "pf-opt-run", if self.portfolio.opt_running { "优化中…" } else { "生成优化权重" }, true, self.portfolio.opt_running).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.run_optimize(cx)))))
+                    .child(div().text_size(px(11.)).text_color(rgb(t.muted)).child("使用持仓（无持仓时用自选）真实日线估计协方差，在仅做多与单票上限约束下求解最小方差权重；不预测收益，不构成投资建议。")));
+                if let Some(e) = &self.portfolio.opt_error {
+                    root = root.child(banner(t, &format!("组合优化失败：{e}"), t.up));
+                }
+                if self.portfolio.opt_running && self.portfolio.opt.is_none() {
+                    root = root.child(card(t).child(empty_state(t, "正在读取真实日收益、估计协方差并求解约束权重…")));
+                }
+                if let Some(o) = &self.portfolio.opt {
+                    root = root.child(card(t)
+                        .child(section_header(t, "优化结果", None).child(tag(t, format!("{} 日样本 · 迭代 {} 次", o.days, o.iterations), t.muted)))
+                        .child(div().flex().flex_row().gap(px(6.)).flex_wrap().w_full()
+                            .child(stat(t, "目标年化波动", format!("{:.2}%", o.annual_vol), Some(format!("当前 {:.2}%", o.current_annual_vol)), Some(t.good)))
+                            .child(stat(t, "预期年化收益", format!("{:+.2}%", o.expected_return), Some("历史均值估计（非预测）".into()), None))
+                            .child(stat(t, "有效持仓数", format!("{:.1}", o.effective_n), Some(format!("分散度 {:.2}", o.diversification)), None))
+                            .child(stat(t, "单边换手", format!("{:.1}%", o.turnover), Some(format!("单票上限 {:.0}%", o.max_weight)), None))
+                            .child(stat(t, "夏普估计", format!("{:.2}", o.sharpe), Some("无风险利率 2%".into()), None)))
+                        .child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child(o.note.clone())));
+                    let mut rows = div().flex().flex_col().gap(px(1.)).w_full()
+                        .child(table_header(t, &[("股票", 0.0, true), ("当前权重", 82.0, false), ("目标权重", 82.0, false), ("调整", 76.0, false), ("日波动%", 76.0, false)]));
+                    for (i, h) in o.holdings.iter().enumerate() {
+                        let cells = vec![
+                            Cell::flex(format!("{} {}", h.symbol, h.name)).bold(),
+                            Cell::w(format!("{:.1}%", h.current_weight), 82.),
+                            Cell::w(format!("{:.1}%", h.target_weight), 82.).color(t.accent),
+                            Cell::w(format!("{:+.1}%", h.change), 76.).color(t.change_color(h.change)),
+                            Cell::w(format!("{:.2}%", h.daily_vol), 76.).color(t.muted),
+                        ];
+                        rows = rows.child(table_row(t, &cells, i % 2 == 1));
+                    }
+                    root = root.child(card(t).child(section_header(t, "目标权重", None).child(tag(t, format!("{} 只", o.holdings.len()), t.accent))).child(rows));
+                }
             }
         }
         root

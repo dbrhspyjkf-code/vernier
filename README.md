@@ -3,11 +3,11 @@
 
 # Vernier·微尔
 
-**Vernier·微尔 (formerly ATW) is a native A-share research terminal for Windows and Linux, built from scratch in Rust + GPUI.**
+**Vernier·微尔 is a native A-share research terminal for Windows and Linux, built from scratch in Rust + GPUI.**
 
 **量出零头看清市场 · Measure every tick. See the market clearly.**
 
-Formerly ATW (Astock Trading Workbench). Live A-share data. One portable binary.<br>
+Live A-share data. One portable binary.<br>
 Live quotes · K-line workspace · screening · 41 backtests · multi-model AI research · local MCP.
 
 <a href="https://github.com/yaoyue123/vernier/releases/latest/download/vernier-portable-win64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-2563eb?style=for-the-badge&logo=windows&logoColor=white" alt="Download Vernier portable Windows x64" height="40"></a>
@@ -29,7 +29,7 @@ Live quotes · K-line workspace · screening · 41 backtests · multi-model AI r
 ![Downloads](https://img.shields.io/github/downloads/yaoyue123/vernier/total?label=downloads&color=22c55e)
 [![Vernier MCP server](https://glama.ai/mcp/servers/yaoyue123/vernier/badges/score.svg)](https://glama.ai/mcp/servers/yaoyue123/vernier)
 
-<sub>5,500+ symbols · 41 backtest strategies · 65 factors · 19 technical indicators · 44 MCP tools</sub>
+<sub>5,500+ symbols · 41 backtest strategies · 65 factors · 19 technical indicators · 56 MCP tools</sub>
 
 </div>
 
@@ -41,7 +41,8 @@ Live quotes · K-line workspace · screening · 41 backtests · multi-model AI r
 - **A serious K-line workspace.** Daily, weekly, monthly and 5/15/30/60-minute bars with MA5/10/20/60, volume, MACD, KDJ, RSI, crosshair OHLC, intraday chart, 19 technical indicators and a decision panel.
 - **Screening to backtest in one place.** 12 screener strategies over a full-market snapshot, 9-factor scoring, 41 backtest strategies, 65 factors, cross-sectional factor evaluation (RankIC/ICIR/long-short) and reinforcement-learning experiments on local SQLite history.
 - **Multi-model AI when you want it.** DeepSeek, OpenAI, Qwen, OpenRouter, SiliconFlow and local Ollama presets with fallback model and backoff retries. Optional AI chat, natural-language screening, multi-agent research, six-stage deep reports and portfolio/review diagnosis. Rule-based features work without a key.
-- **Built for automation.** A read-only local REST API and a 44-tool MCP server expose the same workflows as the desktop UI; alerts support cooldown re-arming and Feishu / WeCom / DingTalk / custom webhooks.
+- **Deeper market data.** Tick-by-tick prints, 09:15–09:25 call-auction snaps, northbound flows, margin balances and PIT financial reports stored in SQLite by announcement date.
+- **Built for automation.** A read-only local REST API and a 56-tool MCP server expose the same workflows as the desktop UI; alerts support cooldown re-arming and Feishu / WeCom / DingTalk / custom webhooks.
 
 
 ## How Vernier compares
@@ -54,7 +55,7 @@ Live quotes · K-line workspace · screening · 41 backtests · multi-model AI r
 | Screening | 12 built-in strategies, 9-factor scoring | Factor/model research workflows | Strategy modules | Built-in screeners (some paid) |
 | Backtesting | 41 strategies, 65 factors, local SQLite history | ML-oriented backtesting | Event-driven backtesting | Limited / paid tiers |
 | AI agents | Optional multi-model multi-agent research | Model research, bring your own stack | Bring your own | Built-in AI features |
-| MCP for AI coding tools | 44-tool local MCP server | No | No | No |
+| MCP for AI coding tools | 56-tool local MCP server | No | No | No |
 | License | MIT, open source | MIT, open source | MIT, open source | Proprietary |
 
 Qlib and vn.py are excellent if you want a Python quant stack; 同花顺/通达信 are mature commercial terminals. Vernier is for people who want screening, backtesting and AI research in one native app without setting up Python.
@@ -73,18 +74,18 @@ More views: [AI assistant](docs/screenshots/06_ai.png) · [multi-agent research]
 
 | Module | Capabilities |
 |---|---|
-| Market Overview | Major indices, market breadth and turnover, watchlist, sentiment, limit-up ladder, top gainers/losers, most active stocks, hot sectors, main capital flow, Dragon-Tiger list, 7×24 news |
-| Stock Workspace | Intraday/daily/weekly/monthly/5m/15m/30m/60m K-lines, wheel zoom, drag pan, double-click fullscreen, trendline/horizontal/Fibonacci/rectangle/text/eraser drawing tools, MA5/10/20/60, volume, MACD/KDJ/RSI, crosshair OHLC, 5-level order book, 19 indicators, capital & chips, F10, reports, signals and decision dashboard |
+| Market Overview | Major indices, market breadth and turnover, watchlist, sentiment, limit-up ladder, top gainers/losers, most active stocks, hot sectors, main capital flow, northbound flows, margin balances, Dragon-Tiger list, 7×24 news |
+| Stock Workspace | Intraday/daily/weekly/monthly/5m/15m/30m/60m K-lines, wheel zoom, drag pan, double-click fullscreen, trendline/horizontal/Fibonacci/rectangle/text/eraser drawing tools, MA5/10/20/60, volume, MACD/KDJ/RSI, crosshair OHLC, 5-level order book, 19 indicators, capital & chips, F10, PIT financial history, reports, signals, tick prints / 09:15–09:25 call auction / stock margin, decision dashboard |
 | Smart Screener | 12 built-in strategies, full-market snapshot, technical filters, F10 verification, 9-factor scoring, risk controls, AI re-ranking and natural-language screening |
 | AI Assistant | Research Q&A grounded in live stock/market context with multi-model streaming and stop control, natural-language stock screening (问财) and chat export |
 | Signal & Alerts | Price, change %, volume ratio and signal alerts with trigger history, configurable sensitivity, cooldown re-arming and webhook delivery |
-| Quant Lab | 41 backtest strategies, 65 factors, cross-sectional factor evaluation (RankIC/ICIR/long-short/coverage) and reinforcement-learning experiments, using the SQLite history database and cached fundamentals |
-| Multi-Agent Research | Parallel analysts, bull/bear debate, risk control and manager decision; historical calls scored against 5-day returns |
-| Deep Research | Six-stage research reports with evidence ledger, calculations, conflicts and data gaps; archived as JSON/Markdown |
+| Quant Lab | 41 backtest strategies, 65 factors, cross-sectional factor evaluation (RankIC/ICIR/long-short/coverage), factor research loop (train select → validate → persist), walk-forward out-of-sample validation, constrained min-variance optimizer and reinforcement learning, using SQLite history and PIT financials |
+| Multi-Agent Research | Parallel analysts, bull/bear debate, risk control and manager decision; 5-day outcome settlement, rule-based reflection memory and tool-call trace |
+| Deep Research | Six-stage research reports with evidence ledger, calculations, conflicts and data gaps; archived as JSON/Markdown and ingested into the local RAG knowledge base |
 | Short-Term Review | Limit-up, failed-board, limit-down and previous-day limit-up pools, sentiment cycle, consecutive-board ladder, sector rotation, Dragon-Tiger list, news, journal and next-day verification |
-| Portfolio & Journal | Trade replay, holdings, returns, drawdown, VaR/ES, risk contribution, correlations, stress tests, AI diagnosis |
-| News Center | 7×24 flash news, announcements, industry/macro research and Dragon-Tiger list |
-| Settings | Light theme by default (dark optional), settings search, proxy and refresh interval, SQLite history status and retention, provider health, multi-model AI, local REST/MCP and webhooks; confirm dialogs, alert drawer and shortcut panel |
+| Portfolio & Journal | Trade replay, holdings, returns, drawdown, VaR/ES, risk contribution, correlations, stress tests, AI diagnosis, constrained min-variance optimizer (weight cap / turnover penalty) |
+| News Center | 7×24 flash news, announcements, industry/macro research, Dragon-Tiger list; local RAG Q&A with cited snippets and optional LLM synthesis |
+| Settings | Light theme by default (dark optional), settings search, proxy and refresh interval, SQLite history status and retention, provider health, multi-model AI, local REST/MCP, webhooks and a local scheduled-task runner; confirm dialogs, alert drawer and shortcut panel |
 
 ## Quick Start
 
@@ -175,7 +176,7 @@ The token is generated in `data/local-api.json` and shown in **Settings → Loca
 ```
 
 
-### MCP tool categories (44 tools)
+### MCP tool categories (56 tools)
 
 | Category | What AI clients can query |
 |---|---|
@@ -184,7 +185,9 @@ The token is generated in `data/local-api.json` and shown in **Settings → Loca
 | Screening | 12 screener strategies, factor scoring, natural-language screening |
 | Backtesting & factors | 41 backtest strategies, 65 factors, cross-sectional RankIC/ICIR evaluation on local SQLite history |
 | AI research | Multi-agent analysis, deep research reports, portfolio/review diagnosis |
-| Portfolio & alerts | Holdings, risk metrics, signal and price alerts |
+| Portfolio & alerts | Holdings, risk metrics, portfolio optimizer, signal/price alerts, scheduled-task status |
+| PIT & microstructure | Tick prints, call auction, northbound flows, margin summary/stock, PIT financial reports |
+| Research & knowledge | Factor research loop, walk-forward validation, local RAG search/cited answers, news ingestion into the knowledge base |
 
 Works with Claude Code, Cursor, Cline and any MCP client that supports HTTP transport — see the configuration above. Also listed on [Glama](https://glama.ai/mcp/servers/yaoyue123/vernier).
 
@@ -223,7 +226,7 @@ cargo test -p vernier-core
 cargo build --release -p vernier
 ```
 
-Test fixtures are compiled only under `#[cfg(test)]`. Current test suite: **54 tests** covering indicators, signals, strategies, backtesting, RL, factors and cross-sectional evaluation, agents, research, portfolio, storage, multi-provider parsers, LLM presets, notifications and SQLite history operations.
+Test fixtures are compiled only under `#[cfg(test)]`. Current test suite: **67 tests** covering indicators, signals, strategies, backtesting and walk-forward validation, RL, factors and cross-sectional evaluation, PIT reports, agents, research, portfolio optimization, local RAG, scheduler, storage, multi-provider parsers, LLM presets, notifications and SQLite history operations.
 
 UI regression is repeatable on Windows: `powershell -ExecutionPolicy Bypass -File scripts/ui_audit.ps1` launches `vernier`, captures all 12 pages by keyboard shortcut, writes a contact sheet and `ui-audit.md` density report to `%TEMP%\vernier-ui-audit`, and stops the app. Pass `-Exe <path>` or `-LeaveOpen` when iterating locally.
 

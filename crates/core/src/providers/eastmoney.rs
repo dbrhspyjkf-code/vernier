@@ -1468,6 +1468,252 @@ impl MarketDataProvider for EastmoneyProvider {
     fn trade_date(&self) -> Result<String, String> {
         self.latest_trade_date()
     }
+
+    fn ticks(&self, symbol: &str, limit: usize) -> Result<TickList, String> {
+        let s = normalize_symbol(symbol);
+        if s.is_empty() {
+            return Err("无效代码".into());
+        }
+        let path = format!("/api/qt/stock/details/get?secid={}&fields1=f1,f2,f3,f4&fields2=f51,f52,f53,f54,f55&pos=0", secid(&s));
+        let json = self.push_json(&path)?;
+        let data = json.get("data").ok_or_else(|| "东财逐笔为空".to_string())?;
+        let pre_close = num(data, "prePrice");
+        let lines: Vec<&str> = data
+            .get("details")
+            .and_then(|d| d.as_array())
+            .map(|a| a.iter().filter_map(|x| x.as_str()).collect())
+            .unwrap_or_default();
+        let ticks = parse_tick_lines(&lines);
+        if ticks.is_empty() {
+            return Err("东财逐笔解析为空".into());
+        }
+        let take = limit.clamp(1, 10000);
+        let start = ticks.len().saturating_sub(take);
+        Ok(TickList {
+            symbol: s,
+            date: self.latest_trade_date().unwrap_or_else(|_| today_str()),
+            pre_close,
+            ticks: ticks[start..].to_vec(),
+            source: "eastmoney".into(),
+        })
+    }
+
+    fn auction(&self, symbol: &str) -> Result<AuctionData, String> {
+        let s = normalize_symbol(symbol);
+        if s.is_empty() {
+            return Err("无效代码".into());
+        }
+        let path = format!("/api/qt/stock/details/get?secid={}&fields1=f1,f2,f3,f4&fields2=f51,f52,f53,f54,f55&pos=0", secid(&s));
+        let json = self.push_json(&path)?;
+        let data = json.get("data").ok_or_else(|| "东财集合竞价为空".to_string())?;
+        let lines: Vec<&str> = data
+            .get("details")
+            .and_then(|d| d.as_array())
+            .map(|a| a.iter().filter_map(|x| x.as_str()).collect())
+            .unwrap_or_default();
+        let ticks: Vec<Tick> = parse_tick_lines(&lines)
+            .into_iter()
+            .filter(|t| t.time.as_str() >= "09:15:00" && t.time.as_str() < "09:30:00")
+            .collect();
+        let last = ticks.last().cloned().unwrap_or_default();
+        if ticks.is_empty() {
+            return Err("当日集合竞价区间 09:15-09:30 无成交/撮合数据（非交易日或尚未开始）".into());
+        }
+        Ok(AuctionData {
+            symbol: s,
+            date: self.latest_trade_date().unwrap_or_else(|_| today_str()),
+            ticks,
+            final_price: last.price,
+            final_volume: last.volume,
+            source: "eastmoney".into(),
+        })
+    }
+
+    fn northbound(&self) -> Result<NorthboundFlow, String> {
+        let path = "/api/qt/kamt/get?fields1=f1,f2,f3,f4&fields2=f51,f52,f53,f54,f55&ut=b2884a393a59ad64002292a3e90d46a5";
+        let json = self.push_json(path)?;
+        let data = json.get("data").ok_or_else(|| "东财北向资金为空".to_string())?;
+        let hk2sh = data.get("hk2sh").cloned().unwrap_or(Value::Null);
+        let hk2sz = data.get("hk2sz").cloned().unwrap_or(Value::Null);
+        let hk2sh_net = num(&hk2sh, "dayNetAmtIn");
+        let hk2sz_net = num(&hk2sz, "dayNetAmtIn");
+        let date = latest_trade_date_fallback(self);
+        let history_rows = self.dc_web("RPT_MUTUAL_DEAL_HISTORY", "ALL", "", "TRADE_DATE", "-1", 20).unwrap_or_default();
+        let history: Vec<NorthboundDay> = history_rows
+            .iter()
+            .filter_map(|r| {
+                let d = text(r, "TRADE_DATE");
+                if d.is_empty() {
+                    return None;
+                }
+                Some(NorthboundDay {
+                    date: d.chars().take(10).collect(),
+                    fund_inflow: num(r, "FUND_INFLOW"),
+                    net_deal_amt: num(r, "NET_DEAL_AMT"),
+                    buy_amt: num(r, "BUY_AMT"),
+                    sell_amt: num(r, "SELL_AMT"),
+                    hold_market_cap: num(r, "HOLD_MARKET_CAP"),
+                })
+            })
+            .collect();
+        let any_hist = history.iter().any(|h| h.fund_inflow != 0.0 || h.net_deal_amt != 0.0 || h.buy_amt != 0.0);
+        Ok(NorthboundFlow {
+            date,
+            hk2sh: hk2sh_net,
+            hk2sz: hk2sz_net,
+            total: hk2sh_net + hk2sz_net,
+            hk2sh_balance: num(&hk2sh, "dayAmtRemain"),
+            hk2sz_balance: num(&hk2sz, "dayAmtRemain"),
+            hk2sh_threshold: num(&hk2sh, "dayAmtThreshold"),
+            hk2sz_threshold: num(&hk2sz, "dayAmtThreshold"),
+            history,
+            history_note: if any_hist || !history_rows.is_empty() { String::new() } else { "东财历史北向明细接口暂无字段值".into() },
+            source: "eastmoney:push2.kamt + datacenter".into(),
+            fetched_at: now_str(),
+        })
+    }
+
+    fn margin_market(&self) -> Result<MarginSummary, String> {
+        let rows = self.dc_web("RPTA_RZRQ_LSHJ", "ALL", "", "DIM_DATE", "-1", 5)?;
+        let row = rows.first().ok_or_else(|| "东财两融汇总为空".to_string())?;
+        Ok(MarginSummary {
+            date: text(row, "DIM_DATE").chars().take(10).collect(),
+            financing_balance: num(row, "RZYE"),
+            financing_buy: num(row, "RZMRE"),
+            securities_lending_balance: num(row, "RQYE"),
+            total_balance: num(row, "RZRQYE"),
+            buy_amount: num(row, "RZJME"),
+            lending_volume: num(row, "RQYL"),
+            financing_net_buy: num(row, "RZJME"),
+            balance_change_pct: num(row, "RZRQYECZ"),
+            source: "eastmoney:datacenter(RPTA_RZRQ_LSHJ)".into(),
+            fetched_at: now_str(),
+        })
+    }
+
+    fn margin_stock(&self, symbol: &str) -> Result<MarginStock, String> {
+        let s = normalize_symbol(symbol);
+        if s.is_empty() {
+            return Err("无效代码".into());
+        }
+        let filter = format!("(SCODE=\"{s}\")");
+        let rows = self.dc_web("RPTA_WEB_RZRQ_GGMX", "ALL", &filter, "DATE", "-1", 5)?;
+        let row = rows.first().ok_or_else(|| format!("{s} 无两融数据（可能不是两融标的）"))?;
+        Ok(MarginStock {
+            symbol: s,
+            name: text(row, "SECNAME"),
+            date: text(row, "DATE").chars().take(10).collect(),
+            financing_balance: num(row, "RZYE"),
+            financing_buy: num(row, "RZMRE"),
+            financing_net_buy: num(row, "RZJME"),
+            financing_balance_ratio: num(row, "RZYEZB"),
+            securities_lending_balance: num(row, "RQYE"),
+            total_balance: num(row, "RZRQYE"),
+            close: num(row, "SPJ"),
+            change_pct: num(row, "ZDF"),
+            market: text(row, "MARKET"),
+            source: "eastmoney:datacenter(RPTA_WEB_RZRQ_GGMX)".into(),
+            fetched_at: now_str(),
+        })
+    }
+
+    fn financial_history(&self, symbol: &str, limit: usize) -> Result<Vec<PitFinancial>, String> {
+        let s = normalize_symbol(symbol);
+        if s.is_empty() {
+            return Err("无效代码".into());
+        }
+        let sec = format!("{}.{}", s, if s.starts_with('6') { "SH" } else if s.starts_with('4') || s.starts_with('8') || s.starts_with('9') { "BJ" } else { "SZ" });
+        let filter = format!("(SECUCODE=\"{sec}\")");
+        let rows = self.dc_f10("RPT_F10_FINANCE_MAINFINADATA", "ALL", &filter, Some("REPORT_DATE"), limit.clamp(4, 60))?;
+        let mut out = Vec::new();
+        for row in &rows {
+            let report_date = text(row, "REPORT_DATE").chars().take(10).collect::<String>();
+            if report_date.is_empty() {
+                continue;
+            }
+            let notice_date = text(row, "NOTICE_DATE").chars().take(10).collect::<String>();
+            let revenue = {
+                let v = num(row, "TOTALOPERATEREVE");
+                if v != 0.0 { v } else { num(row, "TOTAL_OPERATEINCOME") }
+            };
+            let net_profit = {
+                let v = num(row, "PARENTNETPROFIT");
+                if v != 0.0 { v } else { num(row, "PARENT_NETPROFIT") }
+            };
+            let net_margin = {
+                let x = num(row, "XSJLL");
+                if x != 0.0 {
+                    x
+                } else if revenue > 0.0 {
+                    net_profit / revenue * 100.0
+                } else {
+                    0.0
+                }
+            };
+            out.push(PitFinancial {
+                symbol: s.clone(),
+                notice_date: if notice_date.is_empty() { report_date.clone() } else { notice_date },
+                report_date,
+                report_type: text(row, "REPORT_TYPE"),
+                revenue,
+                net_profit,
+                deducted_profit: num(row, "KCFJCXSYJLR"),
+                eps: num(row, "EPSJB"),
+                bvps: num(row, "BPS"),
+                roe: num(row, "ROEJQ"),
+                gross_margin: num(row, "XSMLL"),
+                net_margin,
+                debt_ratio: num(row, "ZCFZL"),
+                revenue_yoy: num(row, "TOTALOPERATEREVETZ"),
+                profit_yoy: num(row, "PARENTNETPROFITTZ"),
+                ocf_ps: num(row, "MGJYXJJE"),
+                total_shares: num(row, "TOTAL_SHARE"),
+                float_shares: num(row, "A_FREE_SHARE").max(num(row, "FREE_SHARE")),
+                source: "eastmoney:datacenter(RPT_F10_FINANCE_MAINFINADATA)".into(),
+            });
+        }
+        if out.is_empty() {
+            return Err(format!("{s} 历史财务为空"));
+        }
+        Ok(out)
+    }
+}
+
+fn latest_trade_date_fallback(p: &EastmoneyProvider) -> String {
+    let today = today_str();
+    p.latest_trade_date().unwrap_or(today)
+}
+
+/// 解析东财逐笔：`时间,价格,手数,笔数,方向(1买/2卖/4集合竞价)`。
+pub fn parse_tick_lines(lines: &[&str]) -> Vec<Tick> {
+    let mut out = Vec::new();
+    for line in lines {
+        let p: Vec<&str> = line.split(',').collect();
+        if p.len() < 5 {
+            continue;
+        }
+        let price = p[1].parse::<f64>().unwrap_or(0.0);
+        let lots = p[2].parse::<f64>().unwrap_or(0.0);
+        let trades = p[3].parse::<u32>().unwrap_or(0);
+        let side = match p[4] {
+            "1" => "buy",
+            "2" => "sell",
+            _ => "neutral",
+        };
+        if price <= 0.0 || lots <= 0.0 {
+            continue;
+        }
+        let volume = lots * 100.0;
+        out.push(Tick {
+            time: p[0].to_string(),
+            price,
+            volume,
+            amount: price * volume,
+            side: side.to_string(),
+            trades,
+        });
+    }
+    out
 }
 
 impl EastmoneyProvider {
@@ -1528,6 +1774,25 @@ mod tests {
         assert!((s.main_net + 1.318379744e9).abs() < 1.0);
         assert!((s.change_60d + 58.11).abs() < 1e-9);
         assert!(s.ma20 == 0.0, "未获取K线前不得生成技术字段");
+    }
+
+    #[test]
+    fn tick_lines_parse_auction_and_sides() {
+        let lines = vec![
+            "09:15:02,1568.00,20,0,4",
+            "09:25:02,1567.90,151,1,4",
+            "09:30:05,1568.50,10,3,1",
+            "09:31:01,1567.20,5,2,2",
+        ];
+        let ticks = parse_tick_lines(&lines);
+        assert_eq!(ticks.len(), 4);
+        assert_eq!(ticks[0].time, "09:15:02");
+        assert_eq!(ticks[0].side, "neutral");
+        assert!((ticks[0].volume - 2000.0).abs() < 1e-6);
+        assert!((ticks[0].amount - 1568.0 * 2000.0).abs() < 1e-3);
+        assert_eq!(ticks[2].side, "buy");
+        assert_eq!(ticks[2].trades, 3);
+        assert_eq!(ticks[3].side, "sell");
     }
 
     #[test]

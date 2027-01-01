@@ -211,6 +211,10 @@ fn route(req: &Request, svc: &Arc<MarketService>, store: &Arc<Store>) -> (u16, V
         ("GET", "/api/v1/quote") => ("quote", 200),
         ("GET", "/api/v1/kline") => ("kline", 200),
         ("GET", "/api/v1/intraday") => ("intraday", 200),
+        ("GET", "/api/v1/ticks") => ("ticks", 200),
+        ("GET", "/api/v1/auction") => ("auction", 200),
+        ("GET", "/api/v1/northbound") => ("northbound", 200),
+        ("GET", "/api/v1/margin") => ("margin", 200),
         ("GET", "/api/v1/indices") => ("indices", 200),
         ("GET", "/api/v1/market/snapshot") | ("GET", "/api/v1/market_snapshot") | ("GET", "/api/v1/universe") => ("market_snapshot", 200),
         ("GET", "/api/v1/limit_up") => ("limit_up", 200),
@@ -224,6 +228,7 @@ fn route(req: &Request, svc: &Arc<MarketService>, store: &Arc<Store>) -> (u16, V
         ("GET", "/api/v1/announcements") => ("announcements", 200),
         ("GET", "/api/v1/reports") => ("reports", 200),
         ("GET", "/api/v1/f10") => ("f10", 200),
+        ("GET", "/api/v1/pit_financials") => ("pit_financials", 200),
         ("GET", "/api/v1/search") => ("search", 200),
         ("GET", "/api/v1/data/status") => ("data_status", 200),
         ("GET", "/api/v1/indicators") => ("indicators", 200),
@@ -233,6 +238,8 @@ fn route(req: &Request, svc: &Arc<MarketService>, store: &Arc<Store>) -> (u16, V
         ("POST", "/api/v1/screen/ai") | ("GET", "/api/v1/screen/ai") => ("screen_ai", 200),
         ("POST", "/api/v1/nl_screen") | ("GET", "/api/v1/nl_screen") => ("nl_screen", 200),
         ("POST", "/api/v1/backtest") | ("GET", "/api/v1/backtest") => ("backtest", 200),
+        ("POST", "/api/v1/walk_forward") | ("GET", "/api/v1/walk_forward") => ("walk_forward", 200),
+        ("GET", "/api/v1/factor_research") | ("POST", "/api/v1/factor_research") => ("factor_research", 200),
         ("POST", "/api/v1/rl") | ("GET", "/api/v1/rl") => ("rl", 200),
         ("POST", "/api/v1/agents") | ("GET", "/api/v1/agents") => ("agents", 200),
         ("POST", "/api/v1/research") | ("GET", "/api/v1/research") => ("research", 200),
@@ -240,9 +247,14 @@ fn route(req: &Request, svc: &Arc<MarketService>, store: &Arc<Store>) -> (u16, V
         ("GET", "/api/v1/factor_lab") => ("factor_lab", 200),
         ("GET", "/api/v1/factor_eval") => ("factor_eval", 200),
         ("GET", "/api/v1/portfolio") => ("portfolio", 200),
+        ("GET", "/api/v1/portfolio_optimize") | ("POST", "/api/v1/portfolio_optimize") => ("portfolio_optimize", 200),
         ("GET", "/api/v1/journal") => ("journal", 200),
         ("GET", "/api/v1/performance") => ("performance", 200),
         ("GET", "/api/v1/alerts") => ("alerts", 200),
+        ("GET", "/api/v1/schedules") => ("schedules", 200),
+        ("GET", "/api/v1/kb/search") | ("GET", "/api/v1/kb_search") => ("kb_search", 200),
+        ("POST", "/api/v1/kb/answer") | ("GET", "/api/v1/kb/answer") | ("POST", "/api/v1/kb_answer") | ("GET", "/api/v1/kb_answer") => ("kb_answer", 200),
+        ("POST", "/api/v1/kb/sync") | ("GET", "/api/v1/kb/sync") => ("kb_sync", 200),
         ("POST", "/api/v1/ai/chat") | ("GET", "/api/v1/ai/chat") => ("ai_chat", 200),
         ("POST", "/api/v1/ai/nl_screen") | ("GET", "/api/v1/ai/nl_screen") => ("ai_nl_screen", 200),
         ("POST", "/api/v1/ai/stock_comment") | ("GET", "/api/v1/ai/stock_comment") => ("ai_stock_comment", 200),
@@ -427,6 +439,24 @@ pub fn dispatch_tool(name: &str, args: &Value, svc: &Arc<MarketService>, store: 
             let code = code_or_default(args, store);
             Ok(json!(svc.intraday(&code)?))
         }
+        "ticks" => {
+            let code = code_or_default(args, store);
+            let limit = arg_u32(args, "limit", 100).clamp(1, 2000) as usize;
+            Ok(json!(svc.ticks(&code, limit)?))
+        }
+        "auction" => {
+            let code = code_or_default(args, store);
+            Ok(json!(svc.auction(&code)?))
+        }
+        "northbound" => Ok(json!(svc.northbound()?)),
+        "margin" => {
+            let market = svc.margin_summary()?;
+            if let Some(code) = arg_str(args, "code").or_else(|| arg_str(args, "symbol")) {
+                Ok(json!({"market": market, "stock": svc.margin_stock(&code)?}))
+            } else {
+                Ok(json!({"market": market}))
+            }
+        }
         "indices" => Ok(json!({"indices": svc.indices()?})),
         "market_snapshot" => {
             let list = svc.universe()?;
@@ -474,6 +504,18 @@ pub fn dispatch_tool(name: &str, args: &Value, svc: &Arc<MarketService>, store: 
         "f10" => {
             let code = code_or_default(args, store);
             Ok(json!(svc.f10(&code)?))
+        }
+        "pit_financials" => {
+            let code = code_or_default(args, store);
+            let limit = arg_u32(args, "limit", 12).clamp(1, 60) as usize;
+            let force = confirm_bool(args, "force", false);
+            let reports = svc.pit_financials(&code, force)?;
+            let date = arg_str(args, "date");
+            let asof = match date {
+                Some(d) => svc.pit_asof(&code, &d)?,
+                None => reports.first().cloned(),
+            };
+            Ok(json!({"code": code, "count": reports.len(), "reports": reports.into_iter().take(limit).collect::<Vec<_>>(), "asof": asof}))
         }
         "search" => {
             let q = arg_str(args, "q").or_else(|| arg_str(args, "query")).unwrap_or_default();
@@ -530,6 +572,13 @@ pub fn dispatch_tool(name: &str, args: &Value, svc: &Arc<MarketService>, store: 
             let rep = workflows::factor_eval_live(svc, &settings.watchlist, use_watch, pool, horizon)?;
             Ok(json!(rep))
         }
+        "factor_research" => {
+            let use_watch = matches!(arg_str(args, "dataset").unwrap_or_default().as_str(), "watchlist" | "自选");
+            let pool = arg_u32(args, "liquid_count", 20) as usize;
+            let horizon = arg_u32(args, "horizon", 5) as usize;
+            let rep = workflows::factor_research_live(svc, store, &settings.watchlist, use_watch, pool, horizon)?;
+            Ok(json!(rep))
+        }
         "backtest" => {
             let strategy = arg_str(args, "strategy").unwrap_or_else(|| "vq01".into());
             let use_watch = matches!(arg_str(args, "dataset").unwrap_or_default().as_str(), "watchlist" | "自选");
@@ -537,6 +586,16 @@ pub fn dispatch_tool(name: &str, args: &Value, svc: &Arc<MarketService>, store: 
             let cash = arg_str(args, "initial_cash").and_then(|s| s.parse::<f64>().ok()).unwrap_or(settings.initial_cash);
             let cfg = BacktestConfig { strategy_id: strategy, initial_cash: cash, ..Default::default() };
             let rep = workflows::backtest_live(svc, &cfg, &settings.watchlist, use_watch, liquid)?;
+            Ok(json!(rep))
+        }
+        "walk_forward" => {
+            let strategy = arg_str(args, "strategy").unwrap_or_else(|| "vq01".into());
+            let use_watch = matches!(arg_str(args, "dataset").unwrap_or_default().as_str(), "watchlist" | "自选");
+            let liquid = arg_u32(args, "liquid_count", 12) as usize;
+            let windows = arg_u32(args, "windows", 4) as usize;
+            let cash = arg_str(args, "initial_cash").and_then(|s| s.parse::<f64>().ok()).unwrap_or(settings.initial_cash);
+            let cfg = BacktestConfig { strategy_id: strategy, initial_cash: cash, ..Default::default() };
+            let rep = workflows::walk_forward_live(svc, &cfg, &settings.watchlist, use_watch, liquid, windows)?;
             Ok(json!(rep))
         }
         "rl" => {
@@ -566,6 +625,12 @@ pub fn dispatch_tool(name: &str, args: &Value, svc: &Arc<MarketService>, store: 
             let check = workflows::portfolio_live(svc, &ledger)?;
             Ok(json!({"ledger": check.ledger, "metrics": check.metrics, "scenarios": check.scenarios, "notes": check.notes}))
         }
+        "portfolio_optimize" => {
+            let mode = arg_str(args, "mode").unwrap_or_else(|| "holdings".into());
+            let max_weight = arg_str(args, "max_weight").and_then(|s| s.parse::<f64>().ok()).unwrap_or(0.35).clamp(0.05, 1.0);
+            let penalty = arg_str(args, "turnover_penalty").and_then(|s| s.parse::<f64>().ok()).unwrap_or(0.02).clamp(0.0, 1.0);
+            Ok(json!(workflows::optimize_live(svc, store, &mode, max_weight, penalty)?))
+        }
         "journal" => {
             let data = store.journal();
             let playbook = crate::journal::playbook_stats(&data.entries);
@@ -577,6 +642,24 @@ pub fn dispatch_tool(name: &str, args: &Value, svc: &Arc<MarketService>, store: 
             Ok(json!(stats))
         }
         "alerts" => Ok(json!({"rules": store.alerts(), "events": store.alert_events()})),
+        "schedules" => Ok(json!({"tasks": store.schedules()})),
+        "kb_search" => {
+            let q = arg_str(args, "query").or_else(|| arg_str(args, "q")).ok_or_else(|| "缺少 query 参数".to_string())?;
+            let limit = arg_u32(args, "limit", 6).clamp(1, 20) as usize;
+            let kb = store.kb()?;
+            Ok(json!({"stats": kb.stats()?, "hits": kb.search(&q, limit)?}))
+        }
+        "kb_answer" => {
+            let q = arg_str(args, "query").or_else(|| arg_str(args, "q")).ok_or_else(|| "缺少 query 参数".to_string())?;
+            let kb = store.kb()?;
+            let llm = llm_from(args, store);
+            Ok(json!(crate::kb::answer(&kb, llm.as_ref(), &q)?))
+        }
+        "kb_sync" => {
+            let code = code_or_default(args, store);
+            let chunks = workflows::kb_sync_symbol_live(svc, store, &code)?;
+            Ok(json!({"code": code, "chunks": chunks, "stats": store.kb()?.stats()?}))
+        }
         "ai_chat" => {
             let msg = arg_str(args, "message").or_else(|| arg_str(args, "query")).or_else(|| arg_str(args, "q")).ok_or_else(|| "缺少 message 参数".to_string())?;
             let mut history = store.chat();

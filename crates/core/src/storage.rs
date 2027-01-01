@@ -196,6 +196,33 @@ impl Store {
         self.write("local-api.json", info);
     }
 
+    /// 本地 RAG 知识库（独立 SQLite `data/kb.db`）。
+    pub fn kb(&self) -> Result<crate::kb::KnowledgeBase, String> {
+        crate::kb::KnowledgeBase::open(self.root.join("kb.db"))
+    }
+
+    pub fn schedules(&self) -> Vec<crate::schedule::ScheduledTask> {
+        let tasks: Vec<crate::schedule::ScheduledTask> = self.read("schedules.json");
+        crate::schedule::normalize_tasks(tasks)
+    }
+
+    pub fn save_schedules(&self, tasks: &[crate::schedule::ScheduledTask]) {
+        self.write("schedules.json", tasks);
+    }
+
+    /// 因子研发实验记录（最近 40 条，最新在前）。
+    pub fn factor_experiments(&self) -> Vec<crate::factor_eval::FactorResearchReport> {
+        self.read("factor_experiments.json")
+    }
+
+    pub fn save_factor_experiment(&self, report: &crate::factor_eval::FactorResearchReport) {
+        let mut list = self.factor_experiments();
+        list.retain(|r| !(r.dataset == report.dataset && r.horizon == report.horizon && r.split_date == report.split_date && r.selected.len() == report.selected.len() && r.selected.iter().zip(&report.selected).all(|(a, b)| a.name == b.name && (a.train_rank_ic - b.train_rank_ic).abs() < 1e-12)));
+        list.insert(0, report.clone());
+        list.truncate(40);
+        self.write("factor_experiments.json", &list);
+    }
+
     /// 生成并持久化本地 API 令牌（首次启动时，类似 go-stock 的 local-api.json）。
     pub fn ensure_api_token(&self) -> (u16, String) {
         let settings = self.settings();

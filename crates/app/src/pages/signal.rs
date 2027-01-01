@@ -77,7 +77,7 @@ impl VernierApp {
                 let triggered: Vec<String> = it.signal.buy_routes.iter().filter(|r| r.triggered).map(|r| format!("买入 · {}", r.name)).chain(it.signal.sell_routes.iter().filter(|r| r.triggered).map(|r| format!("卖出 · {}", r.name))).collect();
                 let mut chips = div().flex().flex_row().gap(px(5.)).flex_wrap().flex_1();
                 if triggered.is_empty() {
-                    chips = chips.child(div().text_size(px(11.)).text_color(rgb(t.faint)).child("无触发路线"));
+                    chips = chips.child(div().text_size(t.fs(11.)).text_color(rgb(t.faint)).child("无触发路线"));
                 } else {
                     for name in triggered {
                         chips = chips.child(tag(t, &name, if name.starts_with("买入") { t.up } else { t.down }));
@@ -91,8 +91,8 @@ impl VernierApp {
                         .hover(move |s| s.bg(rgb(t.surface2)))
                         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.open_stock(sym.clone(), cx)))
                         .child(div().w(px(152.)).flex_none().child(div().flex().flex_col().gap(px(1.))
-                            .child(div().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(format!("{} {}", it.symbol, it.name)))
-                            .child(div().text_size(px(10.5)).text_color(rgb(t.change_color(it.change_pct))).child(format!("{:.2} {:+.2}%", it.price, it.change_pct)))))
+                            .child(div().text_size(t.fs(12.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(format!("{} {}", it.symbol, it.name)))
+                            .child(div().text_size(t.fs(10.5)).text_color(rgb(t.change_color(it.change_pct))).child(format!("{:.2} {:+.2}%", it.price, it.change_pct)))))
                         .child(tag(t, &it.signal.verdict, verdict_color))
                         .child(div().w(px(1.)).h(px(20.)).bg(rgb(t.border_soft)))
                         .child(chips),
@@ -108,7 +108,7 @@ impl VernierApp {
             .child(div().flex().flex_row().items_end().gap(px(8.)).flex_wrap().w_full()
                 .child(div().w(px(150.)).child(field(t, "股票代码", self.alert_symbol_input.clone())))
                 .child(div().flex().flex_col().gap(px(4.)).w(px(130.))
-                    .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child("条件"))
+                    .child(div().text_size(t.fs(10.5)).text_color(rgb(t.muted)).child("条件"))
                     .child(chip_btn(t, "alert-kind", format!("{} ▼", kind.label()), false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.cycle_alert_kind(cx)))))
                 .child(div().w(px(170.)).child(field(t, "阈值", self.alert_threshold_input.clone())))
                 .child(btn(t, "alert-add", "添加预警", true, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.add_alert(cx))))
@@ -126,11 +126,11 @@ impl VernierApp {
             let state_color = if r.triggered { t.warn } else if r.enabled { t.good } else { t.muted };
             rule_rows = rule_rows.child(
                 div().flex().flex_row().items_center().w_full().px(px(10.)).py(px(5.5)).rounded(px(6.)).when(i % 2 == 1, |d| d.bg(rgb(t.row_alt)))
-                    .child(div().w(px(110.)).flex_none().text_size(px(12.)).font_weight(FontWeight::MEDIUM).text_color(rgb(t.text)).whitespace_nowrap().child(format!("{} {}", r.symbol, r.name)))
-                    .child(div().flex_1().text_size(px(12.)).text_color(rgb(t.text)).child(rule_description(r)))
+                    .child(div().w(px(110.)).flex_none().text_size(t.fs(12.)).font_weight(FontWeight::MEDIUM).text_color(rgb(t.text)).whitespace_nowrap().child(format!("{} {}", r.symbol, r.name)))
+                    .child(div().flex_1().text_size(t.fs(12.)).text_color(rgb(t.text)).child(rule_description(r)))
                     .child(div().w(px(74.)).flex_none().child(tag(t, if r.triggered { "已触发" } else if r.enabled { "监视中" } else { "停用" }, state_color)))
-                    .child(div().w(px(132.)).flex_none().text_size(px(11.)).text_color(rgb(t.muted)).child(if r.triggered_at.is_empty() { "--".into() } else { r.triggered_at.clone() }))
-                    .child(div().w(px(132.)).flex_none().text_size(px(11.)).text_color(rgb(t.muted)).child(r.created_at.clone()))
+                    .child(div().w(px(132.)).flex_none().text_size(t.fs(11.)).text_color(rgb(t.muted)).child(if r.triggered_at.is_empty() { "--".into() } else { r.triggered_at.clone() }))
+                    .child(div().w(px(132.)).flex_none().text_size(t.fs(11.)).text_color(rgb(t.muted)).child(r.created_at.clone()))
                     .child(div().w(px(104.)).flex_none().flex().flex_row().justify_end().gap(px(4.))
                         .child(chip_btn(t, eid(format!("alert-reset-{}", r.id)), "重置", false).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.reset_alert(id_reset.clone(), cx))))
                         .child(chip_btn(t, eid(format!("alert-del-{}", r.id)), "删除", false).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.delete_alert(id_del.clone(), cx))))),
@@ -143,7 +143,7 @@ impl VernierApp {
             ev_box = ev_box.child(empty_state(t, "暂无触发记录"));
         }
         for (i, e) in self.signal.events.iter().take(20).enumerate() {
-            ev_box = ev_box.child(div().flex().flex_row().items_center().gap(px(8.)).px(px(8.)).py(px(6.)).rounded(px(7.)).when(i % 2 == 1, |d| d.bg(rgb(t.row_alt))).child(div().w(px(5.)).h(px(5.)).rounded(px(99.)).bg(rgb(t.warn))).child(div().w(px(136.)).flex_none().text_size(px(10.5)).text_color(rgb(t.faint)).child(e.time.clone())).child(div().flex_1().text_size(px(12.)).text_color(rgb(t.text)).child(e.message.clone())));
+            ev_box = ev_box.child(div().flex().flex_row().items_center().gap(px(8.)).px(px(8.)).py(px(6.)).rounded(px(7.)).when(i % 2 == 1, |d| d.bg(rgb(t.row_alt))).child(div().w(px(5.)).h(px(5.)).rounded(px(99.)).bg(rgb(t.warn))).child(div().w(px(136.)).flex_none().text_size(t.fs(10.5)).text_color(rgb(t.faint)).child(e.time.clone())).child(div().flex_1().text_size(t.fs(12.)).text_color(rgb(t.text)).child(e.message.clone())));
         }
         root = root.child(card(t)
             .child(section_header(t, "触发记录", None).child(div().flex().flex_row().items_center().gap(px(6.))

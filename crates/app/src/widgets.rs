@@ -54,8 +54,8 @@ pub fn section_header(t: Theme, title: &str, sub: Option<&str>) -> Div {
                 .flex_row()
                 .items_baseline()
                 .gap(px(9.))
-                .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).text_color(rgb(t.text)).child(title.to_string()))
-                .when_some(sub, |d, s| d.child(div().text_size(px(12.)).text_color(rgb(t.faint)).child(s.to_string()))),
+                .child(div().text_size(t.fs(15.)).font_weight(FontWeight::BOLD).text_color(rgb(t.text)).child(title.to_string()))
+                .when_some(sub, |d, s| d.child(div().text_size(t.fs(12.)).text_color(rgb(t.faint)).child(s.to_string()))),
         )
 }
 
@@ -74,8 +74,8 @@ pub fn page_title(t: Theme, title: &str, sub: &str, right: Option<Div>) -> Div {
                 .flex_row()
                 .items_baseline()
                 .gap(px(12.))
-        .child(div().text_size(px(21.)).font_weight(FontWeight::BOLD).text_color(rgb(t.text)).child(title.to_string()))
-        .when(!sub.is_empty(), |d| d.child(div().text_size(px(12.5)).text_color(rgb(t.muted)).child(sub.to_string()))),
+        .child(div().text_size(t.fs(21.)).font_weight(FontWeight::BOLD).text_color(rgb(t.text)).child(title.to_string()))
+        .when(!sub.is_empty(), |d| d.child(div().text_size(t.fs(12.5)).text_color(rgb(t.muted)).child(sub.to_string()))),
         )
         .when_some(right, |d, r| d.child(r))
 }
@@ -99,7 +99,7 @@ pub fn btn(t: Theme, id: impl Into<SharedString>, label: impl Into<SharedString>
         .bg(rgb(bg))
         .border_1()
         .border_color(rgb(border))
-        .text_size(px(12.5))
+        .text_size(t.fs(12.5))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(rgb(fg))
         .whitespace_nowrap()
@@ -128,7 +128,7 @@ pub fn icon_btn(t: Theme, id: impl Into<SharedString>, glyph: impl Into<SharedSt
         .bg(rgb(t.surface2))
         .border_1()
         .border_color(rgb(t.border_soft))
-        .text_size(px(14.))
+        .text_size(t.fs(14.))
         .text_color(rgb(t.muted))
         .cursor_pointer()
         .hover(move |s| s.bg(rgb(t.surface3)).text_color(rgb(t.text)).border_color(rgb(t.border)))
@@ -151,7 +151,7 @@ pub fn chip_btn(t: Theme, id: impl Into<SharedString>, label: impl Into<SharedSt
         .bg(rgb(if active { t.accent_soft } else { t.surface2 }))
         .border_1()
         .border_color(rgb(if active { t.accent } else { t.border_soft }))
-        .text_size(px(11.5))
+        .text_size(t.fs(11.5))
         .font_weight(FontWeight::MEDIUM)
         .text_color(rgb(if active { t.accent_text } else { t.muted }))
         .whitespace_nowrap()
@@ -189,7 +189,7 @@ pub fn tab_btn(t: Theme, id: impl Into<SharedString>, label: impl Into<SharedStr
         .bg(rgb(if active { if t.is_dark() { t.surface3 } else { t.surface } } else { t.surface2 }))
         .border_1()
         .border_color(rgb(if active { t.accent } else { t.surface2 }))
-        .text_size(px(11.5))
+        .text_size(t.fs(11.5))
         .font_weight(if active { FontWeight::SEMIBOLD } else { FontWeight::NORMAL })
         .text_color(rgb(if active { t.accent_text } else { t.muted }))
         .whitespace_nowrap()
@@ -224,7 +224,7 @@ pub fn seg_btn(t: Theme, id: impl Into<SharedString>, label: impl Into<SharedStr
         .py(px(3.5))
         .rounded(px(6.))
         .bg(rgb(if active { t.accent } else { t.surface2 }))
-        .text_size(px(11.))
+        .text_size(t.fs(11.))
         .font_weight(if active { FontWeight::SEMIBOLD } else { FontWeight::MEDIUM })
         .text_color(rgb(if active { 0xFFFFFF } else { t.muted }))
         .whitespace_nowrap()
@@ -244,7 +244,7 @@ pub fn tag(t: Theme, text: impl AsRef<str>, color: u32) -> impl IntoElement {
         .px(px(7.))
         .py(px(2.5))
         .rounded(px(6.))
-        .text_size(px(11.))
+        .text_size(t.fs(11.))
         .font_weight(FontWeight::MEDIUM)
         .whitespace_nowrap()
         .child(text.as_ref().to_string())
@@ -262,9 +262,9 @@ pub fn stat(t: Theme, label: &str, value: impl Into<String>, sub: Option<String>
         .bg(rgb(t.surface2))
         .border_1()
         .border_color(rgb(t.border_soft))
-        .child(div().text_size(px(11.5)).text_color(rgb(t.muted)).child(label.to_string()))
-        .child(div().text_size(px(19.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(color.unwrap_or(t.text))).child(value.into()))
-        .when_some(sub, |d, s| d.child(div().text_size(px(11.)).text_color(rgb(t.muted)).child(s)))
+        .child(div().text_size(t.fs(11.5)).text_color(rgb(t.muted)).child(label.to_string()))
+        .child(div().text_size(t.fs(19.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(color.unwrap_or(t.text))).child(value.into()))
+        .when_some(sub, |d, s| d.child(div().text_size(t.fs(11.)).text_color(rgb(t.muted)).child(s)))
 }
 
 /// 扁平指标：放在卡片内，无嵌套卡片边框。
@@ -277,9 +277,9 @@ pub fn metric(t: Theme, label: &str, value: impl Into<String>, sub: Option<Strin
         .min_w(px(96.))
         .px(px(10.))
         .py(px(4.))
-        .child(div().text_size(px(11.5)).text_color(rgb(t.muted)).child(label.to_string()))
-        .child(div().text_size(px(20.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(color.unwrap_or(t.text))).child(value.into()))
-        .when_some(sub, |d, s| d.child(div().text_size(px(11.)).text_color(rgb(t.muted)).child(s)))
+        .child(div().text_size(t.fs(11.5)).text_color(rgb(t.muted)).child(label.to_string()))
+        .child(div().text_size(t.fs(20.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(color.unwrap_or(t.text))).child(value.into()))
+        .when_some(sub, |d, s| d.child(div().text_size(t.fs(11.)).text_color(rgb(t.muted)).child(s)))
 }
 
 pub fn kv(t: Theme, k: &str, v: String, color: Option<u32>) -> Div {
@@ -290,8 +290,8 @@ pub fn kv(t: Theme, k: &str, v: String, color: Option<u32>) -> Div {
         .items_center()
         .w_full()
         .py(px(3.))
-        .child(div().text_size(px(11.5)).text_color(rgb(t.muted)).child(k.to_string()))
-        .child(div().text_size(px(12.5)).text_color(rgb(color.unwrap_or(t.text))).child(v))
+        .child(div().text_size(t.fs(11.5)).text_color(rgb(t.muted)).child(k.to_string()))
+        .child(div().text_size(t.fs(12.5)).text_color(rgb(color.unwrap_or(t.text))).child(v))
 }
 
 pub fn progress(t: Theme, pct: f64, color: u32) -> Div {
@@ -312,9 +312,9 @@ pub fn bar_row(t: Theme, label: &str, value_text: &str, pct: f64, color: u32) ->
         .items_center()
         .gap(px(8.))
         .w_full()
-        .child(div().w(px(108.)).flex_none().text_size(px(11.5)).text_color(rgb(t.muted)).whitespace_nowrap().child(label.to_string()))
+        .child(div().w(px(108.)).flex_none().text_size(t.fs(11.5)).text_color(rgb(t.muted)).whitespace_nowrap().child(label.to_string()))
         .child(div().flex_1().min_w(px(40.)).child(progress(t, pct.clamp(0.0, 100.0), color)))
-        .child(div().w(px(96.)).flex_none().flex().justify_end().text_size(px(11.)).text_color(rgb(t.text)).whitespace_nowrap().child(value_text.to_string()))
+        .child(div().w(px(96.)).flex_none().flex().justify_end().text_size(t.fs(11.)).text_color(rgb(t.text)).whitespace_nowrap().child(value_text.to_string()))
 }
 
 #[derive(Clone, Debug)]
@@ -354,7 +354,7 @@ pub fn table_header(t: Theme, cols: &[(&str, f32, bool)]) -> Div {
         .rounded(px(7.))
         .bg(rgb(t.surface2));
     for (name, width, flex) in cols {
-        let mut c = div().text_size(px(11.)).text_color(rgb(t.muted)).font_weight(FontWeight::SEMIBOLD).whitespace_nowrap().child(name.to_string());
+        let mut c = div().text_size(t.fs(11.)).text_color(rgb(t.muted)).font_weight(FontWeight::SEMIBOLD).whitespace_nowrap().child(name.to_string());
         c = if *flex { c.flex_1() } else { c.w(px(*width)).flex_none() };
         row = row.child(c);
     }
@@ -373,7 +373,7 @@ fn cells_row(t: Theme, cells: &[Cell], zebra: bool) -> Div {
         .when(zebra, |d| d.bg(rgb(t.row_alt)));
     for c in cells {
         let mut el = div()
-            .text_size(px(12.5))
+            .text_size(t.fs(12.5))
             .text_color(rgb(c.color.unwrap_or(t.text)))
             .when(c.bold, |d| d.font_weight(FontWeight::SEMIBOLD))
             .when(!c.flex, |d| d.whitespace_nowrap())
@@ -407,7 +407,7 @@ pub fn field(t: Theme, label: &str, input: gpui::Entity<crate::state::TextInput>
         .gap(px(4.))
         .flex_1()
         .min_w(px(140.))
-        .child(div().text_size(px(11.)).text_color(rgb(t.muted)).child(label.to_string()))
+        .child(div().text_size(t.fs(11.)).text_color(rgb(t.muted)).child(label.to_string()))
         .child(input)
 }
 
@@ -419,7 +419,7 @@ pub fn code_block(t: Theme, text: &str) -> Div {
         .bg(rgb(t.surface2))
         .border_1()
         .border_color(rgb(t.border))
-        .text_size(px(11.5))
+        .text_size(t.fs(11.5))
         .line_height(px(18.))
         .text_color(rgb(t.text))
         .child(text.to_string())
@@ -445,11 +445,11 @@ pub fn empty_state(t: Theme, msg: &str) -> Div {
                 .bg(rgb(t.surface2))
                 .border_1()
                 .border_color(rgb(t.border_soft))
-                .text_size(px(13.))
+                .text_size(t.fs(13.))
                 .text_color(rgb(t.muted))
                 .child("◇"),
         )
-        .child(div().text_size(px(12.5)).text_color(rgb(t.muted)).child(msg.to_string()))
+        .child(div().text_size(t.fs(12.5)).text_color(rgb(t.muted)).child(msg.to_string()))
 }
 
 // ---------------------------------------------------------------------------
@@ -457,6 +457,7 @@ pub fn empty_state(t: Theme, msg: &str) -> Div {
 // ---------------------------------------------------------------------------
 
 fn paint_chart_text(window: &mut Window, cx: &mut App, text: &str, x: f32, y: f32, color: u32, size_px: f32) {
+    let size_px = size_px * cx.global::<crate::theme::ThemeGlobal>().0.font_scale;
     let run = TextRun {
         len: text.len(),
         font: font("Manrope"),
@@ -730,7 +731,7 @@ pub fn hbar_list(t: Theme, items: Vec<(String, f64, Option<String>)>, max: f64, 
                 .items_center()
                 .gap(px(6.))
                 .w_full()
-                .child(div().w(px(58.)).flex_none().text_size(px(11.)).text_color(rgb(t.muted)).child(label))
+                .child(div().w(px(58.)).flex_none().text_size(t.fs(11.)).text_color(rgb(t.muted)).child(label))
                 .child(
                     div()
                         .flex_1()
@@ -739,7 +740,7 @@ pub fn hbar_list(t: Theme, items: Vec<(String, f64, Option<String>)>, max: f64, 
                         .bg(rgb(t.surface2))
                         .child(div().h_full().w(gpui::relative((pct / 100.0) as f32)).rounded(px(4.)).bg(rgb(color))),
                 )
-                .child(div().w(px(52.)).flex_none().text_size(px(11.)).text_color(rgb(t.text)).child(note_text)),
+                .child(div().w(px(52.)).flex_none().text_size(t.fs(11.)).text_color(rgb(t.text)).child(note_text)),
         );
     }
     col
@@ -787,8 +788,8 @@ pub fn score_gauge(t: Theme, score: f64, label: &str, sub: &str) -> Div {
                         .flex_row()
                         .items_baseline()
                         .gap(px(4.))
-                        .child(div().text_size(px(30.)).font_weight(FontWeight::BOLD).text_color(rgb(color)).child(format!("{:.0}", score)))
-                        .child(div().text_size(px(11.)).text_color(rgb(t.muted)).child("/ 100")),
+                        .child(div().text_size(t.fs(30.)).font_weight(FontWeight::BOLD).text_color(rgb(color)).child(format!("{:.0}", score)))
+                        .child(div().text_size(t.fs(11.)).text_color(rgb(t.muted)).child("/ 100")),
                 )
                 .child(
                     div()
@@ -796,8 +797,8 @@ pub fn score_gauge(t: Theme, score: f64, label: &str, sub: &str) -> Div {
                         .flex_col()
                         .items_end()
                         .gap(px(1.))
-                        .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(color)).child(label.to_string()))
-                        .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child(sub.to_string())),
+                        .child(div().text_size(t.fs(13.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(color)).child(label.to_string()))
+                        .child(div().text_size(t.fs(10.5)).text_color(rgb(t.muted)).child(sub.to_string())),
                 ),
         )
         .child(track)
@@ -806,7 +807,7 @@ pub fn score_gauge(t: Theme, score: f64, label: &str, sub: &str) -> Div {
                 .flex()
                 .justify_between()
                 .w_full()
-                .text_size(px(9.5))
+                .text_size(t.fs(9.5))
                 .text_color(rgb(t.muted))
                 .child("0 冰点")
                 .child("20")
@@ -854,7 +855,7 @@ pub fn banner(t: Theme, text: &str, color: u32) -> Div {
         .bg(bg)
         .border_1()
         .border_color(border)
-        .text_size(px(11.5))
+        .text_size(t.fs(11.5))
         .text_color(rgb(color))
         .child(text.to_string())
 }
@@ -870,7 +871,7 @@ pub fn legend(t: Theme, items: &[(&str, u32)]) -> Div {
                 .items_center()
                 .gap(px(4.))
                 .child(div().w(px(8.)).h(px(8.)).rounded(px(2.)).bg(rgb(*color)))
-                .child(div().text_size(px(11.)).text_color(rgb(t.muted)).child(name.to_string())),
+                .child(div().text_size(t.fs(11.)).text_color(rgb(t.muted)).child(name.to_string())),
         );
     }
     row
@@ -920,7 +921,7 @@ pub fn btn_icon(t: Theme, id: impl Into<SharedString>, kind: Icon, label: impl I
         .bg(rgb(bg))
         .border_1()
         .border_color(rgb(border))
-        .text_size(px(12.5))
+        .text_size(t.fs(12.5))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(rgb(fg))
         .whitespace_nowrap()
@@ -942,7 +943,7 @@ pub fn kbd(t: Theme, label: &str) -> impl IntoElement {
         .bg(rgb(t.surface2))
         .border_1()
         .border_color(rgb(t.border))
-        .text_size(px(10.))
+        .text_size(t.fs(10.))
         .font_family("JetBrains Mono")
         .text_color(rgb(t.muted))
 }
@@ -995,7 +996,7 @@ pub fn underline_tab(t: Theme, id: impl Into<SharedString>, label: impl Into<Sha
         .pt(px(6.))
         .pb(px(0.))
         .cursor_pointer()
-        .child(div().text_size(px(12.5)).font_weight(if active { FontWeight::SEMIBOLD } else { FontWeight::MEDIUM }).text_color(rgb(if active { t.text } else { t.muted })).child(label))
+        .child(div().text_size(t.fs(12.5)).font_weight(if active { FontWeight::SEMIBOLD } else { FontWeight::MEDIUM }).text_color(rgb(if active { t.text } else { t.muted })).child(label))
         .child(div().w_full().h(px(2.)).rounded(px(99.)).bg(rgb(if active { t.accent } else { t.surface })))
 }
 
@@ -1155,8 +1156,8 @@ pub fn ring_gauge(t: Theme, score: f64, size: f32, color: u32, caption: &str) ->
             .size_full(),
         ))
         .child(div().flex().flex_col().gap(px(2.))
-            .child(div().text_size(px(11.)).text_color(rgb(muted)).child(cap))
-            .child(div().text_size(px(11.)).text_color(rgb(color)).font_weight(FontWeight::SEMIBOLD).child("0–100 综合分")))
+            .child(div().text_size(t.fs(11.)).text_color(rgb(muted)).child(cap))
+            .child(div().text_size(t.fs(11.)).text_color(rgb(color)).font_weight(FontWeight::SEMIBOLD).child("0–100 综合分")))
 }
 
 /// 因子雷达图。
@@ -1335,8 +1336,8 @@ pub fn donut_chart(t: Theme, items: Vec<(String, f64, u32)>, size: f32) -> Div {
             col = col.child(
                 div().flex().flex_row().items_center().gap(px(6.))
                     .child(div().w(px(8.)).h(px(8.)).rounded(px(2.)).flex_none().bg(rgb(*c)))
-                    .child(div().flex_1().min_w(px(0.)).text_size(px(11.)).text_color(rgb(t.text)).whitespace_nowrap().child(name.clone()))
-                    .child(div().font_family("JetBrains Mono").text_size(px(11.)).text_color(rgb(t.muted)).child(format!("{:.1}%", v / total * 100.0))),
+                    .child(div().flex_1().min_w(px(0.)).text_size(t.fs(11.)).text_color(rgb(t.text)).whitespace_nowrap().child(name.clone()))
+                    .child(div().font_family("JetBrains Mono").text_size(t.fs(11.)).text_color(rgb(t.muted)).child(format!("{:.1}%", v / total * 100.0))),
             );
         }
         col
@@ -1377,6 +1378,7 @@ pub fn donut_chart(t: Theme, items: Vec<(String, f64, u32)>, size: f32) -> Div {
                     }
                     if !center_pct.is_empty() {
                         let mut draw = |text: &str, size_px: f32, color: u32, dy: f32| {
+                            let size_px = size_px * cx.global::<crate::theme::ThemeGlobal>().0.font_scale;
                             let run = TextRun {
                                 len: text.len(),
                                 font: font("Manrope"),

@@ -9,10 +9,10 @@ use vernier_core::util::pct;
 
 fn flow_step(t: crate::theme::Theme, idx: &str, title: &str, desc: &str) -> Div {
     div().flex().flex_row().items_center().gap(px(8.)).w_full()
-        .child(div().w(px(24.)).h(px(24.)).flex_none().flex().items_center().justify_center().rounded(px(6.)).bg(rgb(t.accent_soft)).border_1().border_color(rgb(t.border)).text_size(px(10.)).font_family("JetBrains Mono").font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.accent_text)).child(idx.to_string()))
+        .child(div().w(px(24.)).h(px(24.)).flex_none().flex().items_center().justify_center().rounded(px(6.)).bg(rgb(t.accent_soft)).border_1().border_color(rgb(t.border)).text_size(t.fs(10.)).font_family("JetBrains Mono").font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.accent_text)).child(idx.to_string()))
         .child(div().flex().flex_col().gap(px(0.)).flex_1().min_w(px(0.))
-            .child(div().text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(title.to_string()))
-            .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child(desc.to_string())))
+            .child(div().text_size(t.fs(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(title.to_string()))
+            .child(div().text_size(t.fs(10.5)).text_color(rgb(t.muted)).child(desc.to_string())))
 }
 
 impl VernierApp {
@@ -27,8 +27,8 @@ impl VernierApp {
         if !llm.is_ready() {
             root = root.child(div().flex().flex_row().items_center().justify_between().gap(px(8.)).w_full().px(px(13.)).py(px(9.)).rounded(px(9.)).bg(rgb(t.surface)).border_1().border_color(rgb(t.warn))
                 .child(div().flex().flex_col().gap(px(2.))
-                    .child(div().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child("尚未配置 DeepSeek API Key"))
-                    .child(div().text_size(px(11.)).text_color(rgb(t.muted)).child("配置后可启用 AI 问答、问财选股与多智能体研究；不配置时仍可使用智能选股、回测、信号与复盘等规则功能。")))
+                    .child(div().text_size(t.fs(12.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child("尚未配置 DeepSeek API Key"))
+                    .child(div().text_size(t.fs(11.)).text_color(rgb(t.muted)).child("配置后可启用 AI 问答、问财选股与多智能体研究；不配置时仍可使用智能选股、回测、信号与复盘等规则功能。")))
                 .child(btn(t, "ai-go-settings", "去配置 DeepSeek", true, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.settings_state.tab = 4; this.navigate(Page::Settings, cx); }))));
         }
 
@@ -40,10 +40,10 @@ impl VernierApp {
                     .child(
                         div().flex().items_center().justify_center().w(px(42.)).h(px(42.)).rounded(px(12.))
                             .bg(linear_gradient(135., linear_color_stop(rgb(t.accent), 0.), linear_color_stop(rgb(t.accent2), 1.)))
-                            .text_color(rgb(0xFFFFFF)).text_size(px(19.)).child("✦"),
+                            .text_color(rgb(0xFFFFFF)).text_size(t.fs(19.)).child("✦"),
                     )
-                    .child(div().text_size(px(13.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child("DeepSeek 投研助手"))
-                    .when(!llm.is_ready(), |d| d.child(div().text_size(px(11.5)).text_color(rgb(t.muted)).child("配置 API Key 后即可提问个股、涨停与主线"))
+                    .child(div().text_size(t.fs(13.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child("DeepSeek 投研助手"))
+                    .when(!llm.is_ready(), |d| d.child(div().text_size(t.fs(11.5)).text_color(rgb(t.muted)).child("配置 API Key 后即可提问个股、涨停与主线"))
                         .child(btn_icon(t, "ai-empty-config", crate::icons::Icon::Sparkles, "配置 DeepSeek Key", true, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.settings_state.tab = 4; this.navigate(Page::Settings, cx); })))),
             );
         }
@@ -57,30 +57,30 @@ impl VernierApp {
             if is_user {
                 chat_box = chat_box.child(
                     div().flex().flex_col().items_end().gap(px(3.)).w_full()
-                        .child(div().text_size(px(9.5)).text_color(rgb(t.faint)).child(m.time.clone()))
+                        .child(div().text_size(t.fs(9.5)).text_color(rgb(t.faint)).child(m.time.clone()))
                         .child(
                             div().max_w(gpui::relative(0.86)).p(px(10.)).rounded(px(10.)).bg(rgb(t.accent_soft)).border_1().border_color(rgb(t.accent))
-                                .text_size(px(12.)).text_color(rgb(t.accent_text)).child(m.content.clone()),
+                                .text_size(t.fs(12.)).text_color(rgb(t.accent_text)).child(m.content.clone()),
                         ),
                 );
             } else {
                 chat_box = chat_box.child(
                     div().flex().flex_row().items_start().gap(px(8.)).w_full()
-                        .child(div().flex().items_center().justify_center().w(px(24.)).h(px(24.)).flex_none().rounded(px(7.)).bg(rgb(t.accent_soft)).text_color(rgb(t.accent_text)).text_size(px(10.)).font_weight(FontWeight::BOLD).child("AI"))
+                        .child(div().flex().items_center().justify_center().w(px(24.)).h(px(24.)).flex_none().rounded(px(7.)).bg(rgb(t.accent_soft)).text_color(rgb(t.accent_text)).text_size(t.fs(10.)).font_weight(FontWeight::BOLD).child("AI"))
                         .child(
                             div().flex().flex_col().gap(px(4.)).flex_1().min_w(px(0.))
                                 .child(div().flex().flex_row().items_center().gap(px(6.))
-                                    .child(div().text_size(px(11.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.accent_text)).child("DeepSeek"))
-                                    .child(div().text_size(px(9.5)).text_color(rgb(t.faint)).child(m.time.clone())))
+                                    .child(div().text_size(t.fs(11.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.accent_text)).child("DeepSeek"))
+                                    .child(div().text_size(t.fs(9.5)).text_color(rgb(t.faint)).child(m.time.clone())))
                                 .child(div().w_full().p(px(10.)).rounded(px(10.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border_soft))
-                                    .text_size(px(12.)).line_height(px(19.)).text_color(rgb(t.text)).child(if m.content.is_empty() && self.ai.sending && is_last { "正在生成…".to_string() } else if self.ai.sending && is_last { format!("{}▍", m.content) } else { m.content.clone() })),
+                                    .text_size(t.fs(12.)).line_height(px(19.)).text_color(rgb(t.text)).child(if m.content.is_empty() && self.ai.sending && is_last { "正在生成…".to_string() } else if self.ai.sending && is_last { format!("{}▍", m.content) } else { m.content.clone() })),
                         ),
                 );
             }
         }
         if self.ai.sending && self.ai.messages.iter().rev().find(|m| m.role == "assistant").map(|m| m.content.is_empty()).unwrap_or(true) {
             let mut sk = div().flex().flex_col().gap(px(6.)).w_full().p(px(10.)).rounded(px(10.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border_soft));
-            sk = sk.child(div().text_size(px(11.)).text_color(rgb(t.muted)).child("正在读取真实行情与财务数据，流式生成中…"));
+            sk = sk.child(div().text_size(t.fs(11.)).text_color(rgb(t.muted)).child("正在读取真实行情与财务数据，流式生成中…"));
             for w in [0.92_f32, 0.78, 0.86, 0.6] {
                 sk = sk.child(div().h(px(9.)).w(gpui::relative(w)).rounded(px(99.)).bg(rgb(t.surface3)));
             }
@@ -140,7 +140,7 @@ impl VernierApp {
         }
         if self.ai.nl_running {
             let mut sk = div().flex().flex_col().gap(px(6.)).w_full().p(px(10.)).rounded(px(10.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border_soft));
-            sk = sk.child(div().text_size(px(11.)).text_color(rgb(t.muted)).child("正在用 DeepSeek 解析条件，随后抓取全市场快照并筛选（最长等待 25 秒）…"));
+            sk = sk.child(div().text_size(t.fs(11.)).text_color(rgb(t.muted)).child("正在用 DeepSeek 解析条件，随后抓取全市场快照并筛选（最长等待 25 秒）…"));
             for w in [0.95_f32, 0.8, 0.65] {
                 sk = sk.child(div().h(px(9.)).w(gpui::relative(w)).rounded(px(99.)).bg(rgb(t.surface3)));
             }
@@ -156,7 +156,7 @@ impl VernierApp {
             }
             nl_box = nl_box.child(
                 div().flex().flex_col().gap(px(5.)).p(px(9.)).rounded(px(8.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border_soft))
-                    .child(div().text_size(px(11.5)).text_color(rgb(t.text)).child(plan.explanation.clone()))
+                    .child(div().text_size(t.fs(11.5)).text_color(rgb(t.text)).child(plan.explanation.clone()))
                     .child(div().flex().flex_row().items_center().gap(px(5.)).flex_wrap()
                         .child(tag(t, format!("策略 {}", plan.strategy_id.clone().unwrap_or_else(|| "默认".into())), t.muted))
                         .when(!plan.keywords.is_empty(), |d| d.child(kw))
@@ -202,7 +202,7 @@ impl VernierApp {
             .when(nl_idle, |d| {
                 d.child(divider(t)).child(
                     div().flex().flex_col().gap(px(6.)).w_full()
-                        .child(div().text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.muted)).child("执行链路"))
+                        .child(div().text_size(t.fs(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.muted)).child("执行链路"))
                         .child(flow_step(t, "01", "解析条件", "DeepSeek 把自然语言转换为策略、行业与阈值"))
                         .child(flow_step(t, "02", "真实数据硬过滤", "全市场快照 → 9 因子评分 → 风险与集中度扣分"))
                         .child(flow_step(t, "03", "输出与复核", "最多 12 只候选，可点击进入个股 K 线与决策页")),
@@ -215,13 +215,13 @@ impl VernierApp {
             source_pills = source_pills.child(
                 div().flex().flex_row().items_center().gap(px(4.)).px(px(7.)).py(px(3.5)).rounded(px(6.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border_soft))
                     .child(div().w(px(5.)).h(px(5.)).rounded(px(99.)).bg(rgb(t.good)).flex_none())
-                    .child(div().text_size(px(11.)).text_color(rgb(t.text)).whitespace_nowrap().child(name)),
+                    .child(div().text_size(t.fs(11.)).text_color(rgb(t.text)).whitespace_nowrap().child(name)),
             );
         }
         let recent_questions: Vec<String> = self.ai.messages.iter().filter(|m| m.role == "user").rev().take(3).map(|m| m.content.clone()).collect();
         let mut q_rows = div().flex().flex_col().gap(px(4.)).w_full();
         if recent_questions.is_empty() {
-            q_rows = q_rows.child(div().text_size(px(11.)).text_color(rgb(t.faint)).child("暂无提问，从左侧示例开始。"));
+            q_rows = q_rows.child(div().text_size(t.fs(11.)).text_color(rgb(t.faint)).child("暂无提问，从左侧示例开始。"));
         }
         for (i, q) in recent_questions.iter().enumerate() {
             let text = q.clone();
@@ -233,7 +233,7 @@ impl VernierApp {
                         cx.notify();
                     }))
                     .child(icon(t, Icon::Search, 12.0, t.faint))
-                    .child(div().flex_1().min_w(px(0.)).text_size(px(11.)).text_color(rgb(t.text)).whitespace_nowrap().overflow_hidden().child(q.chars().take(34).collect::<String>())),
+                    .child(div().flex_1().min_w(px(0.)).text_size(t.fs(11.)).text_color(rgb(t.text)).whitespace_nowrap().overflow_hidden().child(q.chars().take(34).collect::<String>())),
             );
         }
         let msg_count = self.ai.messages.len();
@@ -247,11 +247,11 @@ impl VernierApp {
                 })))))
             .child(div().flex().flex_col().gap(px(8.)).w_full()
                 .child(div().flex().flex_col().gap(px(5.)).w_full()
-                    .child(div().flex().flex_row().items_center().gap(px(5.)).child(icon(t, Icon::Database, 12.0, t.muted)).child(div().text_size(px(11.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.muted)).child("可引用数据")))
+                    .child(div().flex().flex_row().items_center().gap(px(5.)).child(icon(t, Icon::Database, 12.0, t.muted)).child(div().text_size(t.fs(11.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.muted)).child("可引用数据")))
                     .child(source_pills))
                 .child(divider(t))
                 .child(div().flex().flex_col().gap(px(5.)).w_full()
-                    .child(div().flex().flex_row().items_center().gap(px(5.)).child(icon(t, Icon::Clock, 12.0, t.muted)).child(div().text_size(px(11.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.muted)).child("最近提问")))
+                    .child(div().flex().flex_row().items_center().gap(px(5.)).child(icon(t, Icon::Clock, 12.0, t.muted)).child(div().text_size(t.fs(11.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.muted)).child("最近提问")))
                     .child(q_rows))
                 .child(divider(t))
                 .child(div().flex().flex_row().items_end().gap(px(2.)).w_full()

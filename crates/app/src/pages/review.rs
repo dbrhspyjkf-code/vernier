@@ -33,7 +33,7 @@ impl VernierApp {
                     let emotion_card = card(t)
                         .child(section_header(t, "市场情绪", None).child(tag(t, date_display, t.muted)))
                         .child(score_gauge(t, emo.score, &emo.phase, &format!("涨停 {} · 炸板 {} · 跌停 {} · 最高 {} 板", emo.limit_up, emo.broken, emo.limit_down, emo.max_streak)))
-                        .child(div().text_size(px(10.)).text_color(rgb(t.faint)).child("口径：35% 热度 + 40% 赚钱效应 + 25% 结构 − 25% 跌停压力（0–100，与行情总览一致）"))
+                        .child(div().text_size(t.fs(10.)).text_color(rgb(t.faint)).child("口径：35% 热度 + 40% 赚钱效应 + 25% 结构 − 25% 跌停压力（0–100，与行情总览一致）"))
                         .child(divider(t))
                         .child(div().flex().flex_row().gap(px(2.)).flex_wrap().w_full()
                             .child(metric(t, "昨日涨停溢价", format!("{:+.2}%", emo.yesterday_premium), Some(format!("{} 只", snap.yesterday_pool.len())), Some(t.change_color(emo.yesterday_premium))))
@@ -66,7 +66,7 @@ impl VernierApp {
                     // AI 复盘
                     let mut ai_box = div().flex().flex_col().gap(px(6.)).w_full();
                     if self.review.ai_running { ai_box = ai_box.child(empty_state(t, "DeepSeek 正在撰写复盘…")); }
-                    else if let Some(c) = &self.review.ai_comment { ai_box = ai_box.child(div().text_size(px(12.)).line_height(px(19.)).text_color(rgb(t.text)).child(c.clone())); }
+                    else if let Some(c) = &self.review.ai_comment { ai_box = ai_box.child(div().text_size(t.fs(12.)).line_height(px(19.)).text_color(rgb(t.text)).child(c.clone())); }
                     else if let Some(e) = &self.review.ai_error { ai_box = ai_box.child(banner(t, &format!("AI 复盘失败：{e}"), t.warn)); }
                     else { ai_box = ai_box.child(div().flex().flex_row().items_center().gap(px(8.)).py(px(6.)).child(btn(t, "rev-ai-empty", "生成复盘点评", false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.run_review_ai(cx))))); }
                     root = root.child(card(t).child(section_header(t, "AI 复盘", None)).child(ai_box));
@@ -82,8 +82,8 @@ impl VernierApp {
                                 div().id(eid(format!("rev-lu-{}", s.symbol))).flex().flex_col().gap(px(2.)).px(px(9.)).py(px(5.)).rounded(px(8.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border_soft)).cursor_pointer()
                                     .hover(move |st| st.bg(rgb(t.accent_soft)).border_color(rgb(t.accent)))
                                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.open_stock(sym.clone(), cx)))
-                                    .child(div().flex().flex_row().items_center().gap(px(5.)).child(div().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(format!("{} {}", s.symbol, s.name))).child(div().text_size(px(11.)).text_color(rgb(t.up)).child(format!("{:+.1}%", s.change_pct))))
-                                    .child(div().text_size(px(10.)).text_color(rgb(t.muted)).child(format!("{} · {} · 封{} · 开板{}次", if s.reason.is_empty() { &s.industry } else { &s.reason }, if s.boards.is_empty() { s.industry.clone() } else { s.boards.clone() }, money(s.seal_amount), s.open_times))),
+                                    .child(div().flex().flex_row().items_center().gap(px(5.)).child(div().text_size(t.fs(12.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(format!("{} {}", s.symbol, s.name))).child(div().text_size(t.fs(11.)).text_color(rgb(t.up)).child(format!("{:+.1}%", s.change_pct))))
+                                    .child(div().text_size(t.fs(10.)).text_color(rgb(t.muted)).child(format!("{} · {} · 封{} · 开板{}次", if s.reason.is_empty() { &s.industry } else { &s.reason }, if s.boards.is_empty() { s.industry.clone() } else { s.boards.clone() }, money(s.seal_amount), s.open_times))),
                             );
                         }
                         ladder = ladder.child(div().flex().flex_row().gap(px(6.)).items_start().w_full().child(div().w(px(62.)).flex_none().child(tag(t, format!("{}连板", streak), if *streak >= 3 { t.up } else { t.warn }))).child(chips));
@@ -123,7 +123,7 @@ impl VernierApp {
                     let lhb_card = card(t).flex_1().min_w(px(350.)).child(section_header(t, "龙虎榜", None)).child(lhb_rows);
                     let mut news_rows = div().flex().flex_col().gap(px(7.)).w_full();
                     for n in snap.news.iter().take(10) {
-                        news_rows = news_rows.child(div().flex().flex_row().items_start().gap(px(6.)).w_full().child(div().mt(px(5.)).w(px(4.)).h(px(4.)).flex_none().rounded(px(99.)).bg(rgb(t.accent))).child(div().flex().flex_col().gap(px(2.)).flex_1().min_w(px(0.)).child(div().text_size(px(11.5)).text_color(rgb(t.text)).child(n.title.clone())).child(div().text_size(px(10.)).text_color(rgb(t.faint)).child(format!("{} · {}", n.source, n.time)))));
+                        news_rows = news_rows.child(div().flex().flex_row().items_start().gap(px(6.)).w_full().child(div().mt(px(5.)).w(px(4.)).h(px(4.)).flex_none().rounded(px(99.)).bg(rgb(t.accent))).child(div().flex().flex_col().gap(px(2.)).flex_1().min_w(px(0.)).child(div().text_size(t.fs(11.5)).text_color(rgb(t.text)).child(n.title.clone())).child(div().text_size(t.fs(10.)).text_color(rgb(t.faint)).child(format!("{} · {}", n.source, n.time)))));
                     }
                     let news_card = card(t).flex_1().min_w(px(310.)).child(section_header(t, "快讯", None)).child(news_rows);
                     root = root.child(div().flex().flex_row().flex_wrap().gap(px(14.)).items_start().w_full().child(theme_card).child(lhb_card).child(news_card));
@@ -144,11 +144,11 @@ impl VernierApp {
                         .child(field(t, "交易计划 / 复盘笔记", self.journal_plan_input.clone()))
                         .child(btn(t, "rev-journal-add", "保存日志", true, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.add_journal_entry(cx)))))
                     .child(div().flex().flex_row().items_center().gap(px(8.)).flex_wrap()
-                        .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child("方向"))
+                        .child(div().text_size(t.fs(10.5)).text_color(rgb(t.muted)).child("方向"))
                         .child(chip_btn(t, "rev-side-buy", "做多", self.review.side_buy).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.review.side_buy = true; cx.notify(); })))
                         .child(chip_btn(t, "rev-side-sell", "做空 / 回避", !self.review.side_buy).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.review.side_buy = false; cx.notify(); })))
                         .child(div().w(px(1.)).h(px(16.)).bg(rgb(t.border_soft)))
-                        .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child("玩法"))
+                        .child(div().text_size(t.fs(10.5)).text_color(rgb(t.muted)).child("玩法"))
                         .child(play_chips));
                 root = root.child(form);
                 let entries = self.review.journal.entries.clone();

@@ -68,7 +68,7 @@ impl VernierApp {
                 .child(div().w(px(150.)).child(field(t, "市值下限（亿）", self.screen_cap_min_input.clone())))
                 .child(div().w(px(130.)).child(field(t, "涨幅下限（%）", self.screen_chg_min_input.clone()))))
             .child(div().flex().flex_row().items_center().gap(px(5.)).flex_wrap().w_full()
-                .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child("行业"))
+                .child(div().text_size(t.fs(10.5)).text_color(rgb(t.muted)).child("行业"))
                 .child(ind_chips));
         if !self.screen.picks.is_empty() {
             root = root.child(filter_card);
@@ -102,8 +102,8 @@ impl VernierApp {
                             .child(tag(t, vernier_core::util::now_str().chars().skip(11).collect::<String>(), t.faint)),
                     ),
             )
-            .child(div().text_size(px(11.5)).text_color(rgb(t.muted)).child(st.description))
-            .child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child("最终分 = 规则多因子分 − 风险/集中度扣分；因子分按全市场横截面百分位计算（0–100）。"))
+            .child(div().text_size(t.fs(11.5)).text_color(rgb(t.muted)).child(st.description))
+            .child(div().text_size(t.fs(10.5)).text_color(rgb(t.faint)).child("最终分 = 规则多因子分 − 风险/集中度扣分；因子分按全市场横截面百分位计算（0–100）。"))
             .child(
                 div().flex().flex_row().flex_wrap().w_full().gap(px(2.))
                     .child(metric(t, "全市场样本", format!("{}", summary.evaluated), None, None))
@@ -160,14 +160,14 @@ impl VernierApp {
             ] {
                 let max_v = selected.iter().map(|p| get(p)).fold(0.0_f64, f64::max).max(1.0);
                 let mut row = div().flex().flex_row().items_center().gap(px(8.)).w_full()
-                    .child(div().w(px(48.)).flex_none().text_size(px(10.5)).text_color(rgb(t.muted)).child(label));
+                    .child(div().w(px(48.)).flex_none().text_size(t.fs(10.5)).text_color(rgb(t.muted)).child(label));
                 for p in &selected {
                     let v = get(p);
                     let w = (v / 100.0).clamp(0.0, 1.0) as f32;
                     row = row.child(div().flex().flex_row().items_center().gap(px(4.)).flex_1().min_w(px(0.))
                         .child(div().flex_1().h(px(6.)).rounded(px(99.)).bg(rgb(t.surface3))
                             .child(div().h_full().w(gpui::relative(w)).rounded(px(99.)).bg(rgb(if v >= 0.99 * max_v { t.accent } else { t.muted }))))
-                        .child(div().font_family("JetBrains Mono").text_size(px(9.5)).text_color(rgb(t.muted)).child(format!("{:.0}", v))));
+                        .child(div().font_family("JetBrains Mono").text_size(t.fs(9.5)).text_color(rgb(t.muted)).child(format!("{:.0}", v))));
                 }
                 factor_cmp = factor_cmp.child(row);
             }
@@ -177,7 +177,7 @@ impl VernierApp {
                     .child(chip_btn(t, "sc-compare-clear", "清空对比", false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.screen.compare.clear(); cx.notify(); })))))
                 .child(cmp_rows)
                 .child(divider(t))
-                .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child("归一化因子条：同一因子在全市场横截面分位（0–100），高亮为该组最高。"))
+                .child(div().text_size(t.fs(10.5)).text_color(rgb(t.muted)).child("归一化因子条：同一因子在全市场横截面分位（0–100），高亮为该组最高。"))
                 .child(factor_cmp));
         }
 
@@ -212,7 +212,7 @@ impl VernierApp {
                 rows = rows.child(table_row_clickable(t, eid(format!("sc-compact-{}", p.symbol)), &cells, i % 2 == 1).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.open_stock(sym.clone(), cx))));
             }
             root = root.child(card(t).child(div().flex().flex_row().items_center().justify_between().w_full()
-                .child(div().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(format!("{} 只候选（筛选后 / 策略输出 {} 只）", filtered.len(), self.screen.picks.len())))
+                .child(div().text_size(t.fs(12.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(format!("{} 只候选（筛选后 / 策略输出 {} 只）", filtered.len(), self.screen.picks.len())))
                 .child(tag(t, "点击行查看个股", t.muted))).child(rows));
             return root;
         }
@@ -225,8 +225,8 @@ impl VernierApp {
                 factor_grid = factor_grid.child(
                     div().flex().flex_col().gap(px(3.)).w(px(178.)).px(px(8.)).py(px(6.)).rounded(px(7.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border_soft))
                         .child(div().flex().flex_row().justify_between().items_center()
-                            .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child(label.to_string()))
-                            .child(div().text_size(px(11.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(color)).child(format!("{:.0}", val))))
+                            .child(div().text_size(t.fs(10.5)).text_color(rgb(t.muted)).child(label.to_string()))
+                            .child(div().text_size(t.fs(11.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(color)).child(format!("{:.0}", val))))
                         .child(div().w_full().h(px(3.)).rounded(px(99.)).bg(rgb(t.surface3)).child(div().h_full().w(gpui::relative((val / 100.0).clamp(0.0, 1.0) as f32)).rounded(px(99.)).bg(rgb(color)))),
                 );
             }
@@ -237,23 +237,23 @@ impl VernierApp {
             for r in &p.llm_risks {
                 flags = flags.child(tag(t, r, t.up));
             }
-            let rank_badge = div().w(px(34.)).h(px(34.)).flex_none().flex().items_center().justify_center().rounded(px(9.)).bg(rgb(t.accent_soft)).border_1().border_color(rgb(t.accent)).text_color(rgb(t.accent_text)).font_weight(FontWeight::BOLD).text_size(px(14.)).child(format!("{}", p.rank));
+            let rank_badge = div().w(px(34.)).h(px(34.)).flex_none().flex().items_center().justify_center().rounded(px(9.)).bg(rgb(t.accent_soft)).border_1().border_color(rgb(t.accent)).text_color(rgb(t.accent_text)).font_weight(FontWeight::BOLD).text_size(t.fs(14.)).child(format!("{}", p.rank));
             let head = div().flex().flex_row().items_center().gap(px(10.)).flex_1().min_w(px(300.))
                 .child(rank_badge)
                 .child(
                     div().flex().flex_col().gap(px(3.)).flex_1()
                         .child(
                             div().flex().flex_row().items_center().gap(px(6.)).flex_wrap()
-                                .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).text_color(rgb(t.text)).child(p.name.clone()))
-                                .child(div().text_size(px(11.5)).font_weight(FontWeight::MEDIUM).text_color(rgb(t.muted)).child(p.symbol.clone()))
+                                .child(div().text_size(t.fs(15.)).font_weight(FontWeight::BOLD).text_color(rgb(t.text)).child(p.name.clone()))
+                                .child(div().text_size(t.fs(11.5)).font_weight(FontWeight::MEDIUM).text_color(rgb(t.muted)).child(p.symbol.clone()))
                                 .when(!p.industry.is_empty(), |d| d.child(tag(t, &p.industry, t.accent)))
                                 .when(p.llm_score > 0.0, |d| d.child(tag(t, "AI 精选", t.ma20)))
                                 .child(tag(t, format!("风险{}", p.risk_level), t.risk_color(&p.risk_level))),
                         )
                         .child(div().flex().flex_row().items_center().gap(px(8.)).flex_wrap()
-                            .child(div().text_size(px(12.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.change_color(p.change_pct))).child(format!("{:.2}", p.price)))
+                            .child(div().text_size(t.fs(12.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.change_color(p.change_pct))).child(format!("{:.2}", p.price)))
                             .child(tag(t, format!("{:+.2}%", p.change_pct), t.change_color(p.change_pct)))
-                            .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child(format!("规则 {:.1} − 风险扣 {:.1}{}", p.screen_score, p.risk_penalty, if p.llm_score > 0.0 { format!(" · AI {:.1}", p.llm_score) } else { String::new() })))),
+                            .child(div().text_size(t.fs(10.5)).text_color(rgb(t.muted)).child(format!("规则 {:.1} − 风险扣 {:.1}{}", p.screen_score, p.risk_penalty, if p.llm_score > 0.0 { format!(" · AI {:.1}", p.llm_score) } else { String::new() })))),
                 );
             let sym_watch = p.symbol.clone();
             let in_watch = self.settings.watchlist.contains(&p.symbol);
@@ -279,7 +279,7 @@ impl VernierApp {
             root = root.child(
                 card(t)
                     .child(div().flex().flex_row().justify_between().items_center().gap(px(10.)).flex_wrap().w_full().child(head).child(scores))
-                    .child(div().text_size(px(11.5)).text_color(rgb(t.text)).child(format!("{} · {}", p.thesis, p.llm_thesis)))
+                    .child(div().text_size(t.fs(11.5)).text_color(rgb(t.text)).child(format!("{} · {}", p.thesis, p.llm_thesis)))
                     .child(div().flex().flex_row().items_center().gap(px(10.)).flex_wrap().w_full()
                         .child(radar)
                         .child(div().flex().flex_col().gap(px(6.)).flex_1().min_w(px(360.)).child(factor_grid)))

@@ -25,8 +25,8 @@ fn workflow_strip(t: crate::theme::Theme, running: bool) -> Div {
                     .border_1().border_color(rgb(if running { t.accent } else { t.border_soft }))
                     .child(icon(t, *ic, 16.0, if running { t.accent_text } else { t.muted })),
             )
-            .child(div().text_size(px(10.5)).font_weight(FontWeight::MEDIUM).text_color(rgb(if running { t.text } else { t.muted })).child(*label))
-            .child(div().font_family("JetBrains Mono").text_size(px(9.)).text_color(rgb(t.faint)).child(format!("STEP {}", i + 1)));
+            .child(div().text_size(t.fs(10.5)).font_weight(FontWeight::MEDIUM).text_color(rgb(if running { t.text } else { t.muted })).child(*label))
+            .child(div().font_family("JetBrains Mono").text_size(t.fs(9.)).text_color(rgb(t.faint)).child(format!("STEP {}", i + 1)));
         let node = if running {
             node.with_animation(("agent-step", i), Animation::new(Duration::from_millis(950)).repeat().with_easing(|x| if x < 0.5 { x * 2.0 } else { (1.0 - x) * 2.0 }), |el, d| el.opacity(0.55 + 0.45 * d)).into_any_element()
         } else {
@@ -95,19 +95,19 @@ fn agent_side_panel(t: crate::theme::Theme, a: Option<&vernier_core::domain::Age
             let q = quality_score(&ar.quality);
             roles = roles.child(div().flex().flex_col().gap(px(3.)).w(px(186.)).p(px(7.)).rounded(px(6.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border_soft))
                 .child(div().flex().flex_row().items_center().justify_between().gap(px(6.))
-                    .child(div().text_size(px(11.5)).font_weight(FontWeight::MEDIUM).text_color(rgb(t.text)).child(ar.title.clone()))
+                    .child(div().text_size(t.fs(11.5)).font_weight(FontWeight::MEDIUM).text_color(rgb(t.text)).child(ar.title.clone()))
                     .child(tag(t, ar.stance.label(), match ar.stance { vernier_core::domain::Stance::Bullish => t.up, vernier_core::domain::Stance::Bearish => t.down, _ => t.muted })))
                 .child(div().flex().flex_row().items_center().gap(px(6.))
                     .child(div().flex_1().h(px(4.)).rounded(px(99.)).bg(rgb(t.surface3)).child(div().h_full().w(gpui::relative((q / 100.0) as f32)).rounded(px(99.)).bg(rgb(if q >= 80.0 { t.good } else if q >= 60.0 { t.warn } else { t.up }))))
-                    .child(div().text_size(px(10.)).text_color(rgb(t.muted)).child(format!("{:.0}", q)))));
+                    .child(div().text_size(t.fs(10.)).text_color(rgb(t.muted)).child(format!("{:.0}", q)))));
         }
     } else {
         for (name, detail) in default_roles {
             roles = roles.child(div().flex().flex_col().gap(px(3.)).w(px(186.)).p(px(8.)).rounded(px(7.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border_soft))
                 .child(div().flex().flex_row().items_center().justify_between().gap(px(6.))
-                    .child(div().text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(name))
+                    .child(div().text_size(t.fs(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(name))
                     .child(div().w(px(5.)).h(px(5.)).rounded(px(99.)).bg(rgb(t.faint))))
-                .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child(detail)));
+                .child(div().text_size(t.fs(10.5)).text_color(rgb(t.muted)).child(detail)));
         }
     }
     let roles_card = card(t).flex_1().min_w(px(400.))
@@ -127,7 +127,7 @@ fn agent_side_panel(t: crate::theme::Theme, a: Option<&vernier_core::domain::Age
     } else {
         vote = vote.child(div().flex().flex_row().items_center().gap(px(6.)).py(px(6.)).w_full()
             .child(icon(t, Icon::Info, 14.0, t.faint))
-            .child(div().text_size(px(11.)).text_color(rgb(t.muted)).child("运行后显示多空投票分布")));
+            .child(div().text_size(t.fs(11.)).text_color(rgb(t.muted)).child("运行后显示多空投票分布")));
     }
     let vote_card = card(t).child(section_header(t, "投票分布", None).child(tag(t, "7 位分析师", t.muted))).child(vote);
 
@@ -137,17 +137,17 @@ fn agent_side_panel(t: crate::theme::Theme, a: Option<&vernier_core::domain::Age
         if turns.is_empty() {
             cross = cross.child(empty_state(t, "本次未产生质询记录"));
         } else {
-            cross = cross.child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child(format!("共 {} 条交叉质询 / 风险发言", turns.len())));
+            cross = cross.child(div().text_size(t.fs(10.5)).text_color(rgb(t.muted)).child(format!("共 {} 条交叉质询 / 风险发言", turns.len())));
             for d in turns.iter().rev().take(5) {
                 cross = cross.child(div().flex().flex_row().items_start().gap(px(5.)).w_full()
                     .child(tag(t, format!("R{}", d.round), t.muted))
-                    .child(div().flex_1().min_w(px(0.)).text_size(px(10.5)).line_height(px(15.)).text_color(rgb(t.text)).child(format!("{}：{}", d.speaker, d.content.chars().take(80).collect::<String>()))));
+                    .child(div().flex_1().min_w(px(0.)).text_size(t.fs(10.5)).line_height(px(15.)).text_color(rgb(t.text)).child(format!("{}：{}", d.speaker, d.content.chars().take(80).collect::<String>()))));
             }
         }
     } else {
         cross = cross.child(div().flex().flex_row().items_center().gap(px(6.)).py(px(6.)).w_full()
             .child(icon(t, Icon::Info, 14.0, t.faint))
-            .child(div().text_size(px(11.)).text_color(rgb(t.muted)).child("运行后记录多空辩论与三方风控发言")));
+            .child(div().text_size(t.fs(11.)).text_color(rgb(t.muted)).child("运行后记录多空辩论与三方风控发言")));
     }
     let cross_card = card(t).child(section_header(t, "交叉质询记录", None).child(tag(t, "阶段 2–5", t.muted))).child(cross);
     div().flex().flex_row().flex_wrap().gap(px(14.)).items_start().w_full()
@@ -185,7 +185,7 @@ impl VernierApp {
                     .child(empty_state(t, &format!("多智能体正在协作分析 {}…", self.agents.symbol)))
                     .child(
                         div()
-                            .text_size(px(11.))
+                            .text_size(t.fs(11.))
                             .text_color(rgb(t.muted))
                             .child(if llm_ready {
                                 "7 位分析师 → 多空辩论 → 研究经理 → 交易员 → 三方风控 → 组合经理（DeepSeek 参与）"
@@ -208,9 +208,9 @@ impl VernierApp {
                                 .bg(linear_gradient(135., linear_color_stop(rgb(t.accent), 0.), linear_color_stop(rgb(t.accent2), 1.)))
                                 .text_color(rgb(0xFFFFFF)).child(icon(t, Icon::Users, 20.0, 0xFFFFFF)),
                         )
-                        .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child("选择一只标的，启动多智能体协作研判"))
+                        .child(div().text_size(t.fs(14.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child("选择一只标的，启动多智能体协作研判"))
                         .child(workflow_strip(t, false))
-                        .child(div().text_size(px(11.5)).text_color(rgb(t.muted)).child("结果自动保存到历史分析；配置 DeepSeek 后可启用大模型推理。"))
+                        .child(div().text_size(t.fs(11.5)).text_color(rgb(t.muted)).child("结果自动保存到历史分析；配置 DeepSeek 后可启用大模型推理。"))
                         .child(div().flex().flex_row().items_center().justify_center().gap(px(6.)).flex_wrap()
                             .child(btn(t, "ag-example-600519", "分析 600519 贵州茅台", true, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                 this.agents_input.update(cx, |i, cx| i.set_text("600519", cx));
@@ -229,7 +229,7 @@ impl VernierApp {
             root = root.child(agent_side_panel(t, None, self.agents.elapsed_ms));
         }
         if !llm_ready && !self.agents.running {
-            root = root.child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child("提示：当前未配置 DeepSeek API Key，多智能体与深度研究会使用规则引擎完成分析。"));
+            root = root.child(div().text_size(t.fs(10.5)).text_color(rgb(t.faint)).child("提示：当前未配置 DeepSeek API Key，多智能体与深度研究会使用规则引擎完成分析。"));
         }
         if let Some(a) = self.agents.analysis.clone() {
             let grade_color = t.risk_color(&a.quality_grade);
@@ -250,8 +250,8 @@ impl VernierApp {
                     .child(stat(t, "分析师", format!("{} 位", a.analysts.len()), Some(format!("质量 {}", a.quality_grade)), Some(grade_color)))
                     .child(stat(t, "DeepSeek 角色", format!("{}/7", a.analysts.iter().filter(|x| x.evidence.iter().any(|e| e.contains("DeepSeek")) || x.summary.contains("DeepSeek")).count()), None, None)))
                 .child(agent_metrics(t, Some(&a), self.agents.elapsed_ms))
-                .child(div().text_size(px(13.)).font_weight(FontWeight::MEDIUM).text_color(rgb(t.text)).child(a.final_decision.summary.clone()))
-                .child(div().text_size(px(11.5)).text_color(rgb(t.muted)).child(a.final_decision.thesis.clone()))
+                .child(div().text_size(t.fs(13.)).font_weight(FontWeight::MEDIUM).text_color(rgb(t.text)).child(a.final_decision.summary.clone()))
+                .child(div().text_size(t.fs(11.5)).text_color(rgb(t.muted)).child(a.final_decision.thesis.clone()))
                 .when_some(a.llm_note.clone(), |d, n| d.child(banner(t, &format!("综合裁决：{}", n), t.accent)))
                 .child({ let mut v = div().flex().flex_row().gap(px(5.)).flex_wrap(); for s in &a.final_decision.strategic_actions { v = v.child(tag(t, s, t.accent)); } v })
                 .child({ let mut v = div().flex().flex_row().gap(px(5.)).flex_wrap(); for r in &a.final_decision.risk_alerts { v = v.child(tag(t, r, t.warn)); } v });
@@ -265,16 +265,16 @@ impl VernierApp {
                 for p in &ar.points {
                     pts = pts.child(div().flex().flex_row().items_start().gap(px(5.)).w_full()
                         .child(div().mt(px(4.)).w(px(3.)).h(px(3.)).flex_none().rounded(px(99.)).bg(rgb(t.faint)))
-                        .child(div().flex_1().text_size(px(11.)).text_color(rgb(t.text)).child(p.clone())));
+                        .child(div().flex_1().text_size(t.fs(11.)).text_color(rgb(t.text)).child(p.clone())));
                 }
                 let mut ev = div().flex().flex_row().gap(px(4.)).flex_wrap();
                 for e in ar.evidence.iter().take(3) { ev = ev.child(tag(t, e, t.muted)); }
                 grid = grid.child(
                     card(t).flex_1().min_w(px(340.)).max_w(px(420.))
                         .child(div().flex().flex_row().items_center().justify_between().gap(px(6.)).w_full()
-                            .child(div().text_size(px(12.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(ar.title.clone()))
+                            .child(div().text_size(t.fs(12.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(ar.title.clone()))
                             .child(div().flex().flex_row().gap(px(4.)).child(tag(t, ar.stance.label(), stance_color)).child(tag(t, format!("质量 {}", ar.quality), t.risk_color(&ar.quality)))))
-                        .child(div().text_size(px(11.5)).text_color(rgb(t.muted)).child(ar.summary.clone()))
+                        .child(div().text_size(t.fs(11.5)).text_color(rgb(t.muted)).child(ar.summary.clone()))
                         .child(pts)
                         .when(!ar.evidence.is_empty(), |d| d.child(ev))
                         .when(ar.missing_data > 0, |d| d.child(tag(t, format!("数据缺口 {}", ar.missing_data), t.warn))),
@@ -286,12 +286,12 @@ impl VernierApp {
             let mut debate = div().flex().flex_col().gap(px(6.)).w_full();
             for d in &a.debate {
                 let c = match d.stance { vernier_core::domain::Stance::Bullish => t.up, vernier_core::domain::Stance::Bearish => t.down, _ => t.muted };
-                debate = debate.child(div().flex().flex_row().gap(px(8.)).items_start().w_full().child(tag(t, format!("R{} · {}", d.round, d.speaker), c)).child(div().flex_1().min_w(px(0.)).text_size(px(11.5)).line_height(px(18.)).text_color(rgb(t.text)).child(d.content.clone())));
+                debate = debate.child(div().flex().flex_row().gap(px(8.)).items_start().w_full().child(tag(t, format!("R{} · {}", d.round, d.speaker), c)).child(div().flex_1().min_w(px(0.)).text_size(t.fs(11.5)).line_height(px(18.)).text_color(rgb(t.text)).child(d.content.clone())));
             }
             let mut risk = div().flex().flex_col().gap(px(6.)).w_full();
             for d in &a.risk_debate {
                 let c = match d.stance { vernier_core::domain::Stance::Bullish => t.up, vernier_core::domain::Stance::Bearish => t.down, _ => t.muted };
-                risk = risk.child(div().flex().flex_row().gap(px(8.)).items_start().w_full().child(tag(t, &d.speaker, c)).child(div().flex_1().min_w(px(0.)).text_size(px(11.5)).line_height(px(18.)).text_color(rgb(t.text)).child(d.content.clone())));
+                risk = risk.child(div().flex().flex_row().gap(px(8.)).items_start().w_full().child(tag(t, &d.speaker, c)).child(div().flex_1().min_w(px(0.)).text_size(t.fs(11.5)).line_height(px(18.)).text_color(rgb(t.text)).child(d.content.clone())));
             }
             root = root.child(div().flex().flex_row().flex_wrap().gap(px(14.)).items_start().w_full()
                 .child(card(t).flex_1().min_w(px(380.)).child(section_header(t, "多空辩论", None)).child(debate))
@@ -302,17 +302,17 @@ impl VernierApp {
                 let mut c = card(t).flex_1().min_w(px(340.)).child(section_header(t, title, None));
                 if let Some(v) = v {
                     c = c.child(div().flex().flex_row().items_center().gap(px(6.)).child(tag(t, &v.rating, t.accent)).child(tag(t, &v.confidence, t.muted)))
-                        .child(div().text_size(px(12.)).text_color(rgb(t.text)).child(v.summary.clone()))
-                        .child(div().text_size(px(11.5)).text_color(rgb(t.muted)).child(v.thesis.clone()));
-                    for s in &v.strategic_actions { c = c.child(div().text_size(px(11.)).text_color(rgb(t.text)).child(format!("▸ {}", s))); }
-                    for r in &v.risk_alerts { c = c.child(div().text_size(px(11.)).text_color(rgb(t.up)).child(format!("▲ {}", r))); }
+                        .child(div().text_size(t.fs(12.)).text_color(rgb(t.text)).child(v.summary.clone()))
+                        .child(div().text_size(t.fs(11.5)).text_color(rgb(t.muted)).child(v.thesis.clone()));
+                    for s in &v.strategic_actions { c = c.child(div().text_size(t.fs(11.)).text_color(rgb(t.text)).child(format!("▸ {}", s))); }
+                    for r in &v.risk_alerts { c = c.child(div().text_size(t.fs(11.)).text_color(rgb(t.up)).child(format!("▲ {}", r))); }
                 }
                 c
             };
             root = root.child(div().flex().flex_row().flex_wrap().gap(px(14.)).items_start().w_full().child(ver("研究经理", &a.research_plan)).child(ver("交易员提案", &a.trader)));
             if !a.quality_notes.is_empty() {
                 let mut qn = div().flex().flex_col().gap(px(2.)).w_full();
-                for n in &a.quality_notes { qn = qn.child(div().text_size(px(11.)).text_color(rgb(t.muted)).child(format!("· {}", n))); }
+                for n in &a.quality_notes { qn = qn.child(div().text_size(t.fs(11.)).text_color(rgb(t.muted)).child(format!("· {}", n))); }
                 root = root.child(card(t).child(section_header(t, "质量与记录", None)).child(qn));
             }
             if !a.trace.is_empty() {

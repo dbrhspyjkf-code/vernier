@@ -49,25 +49,25 @@ fn index_card(t: Theme, q: &Quote, spark: Vec<f64>, _idx: usize, cx: &mut Contex
         .child(
             div().flex().flex_row().items_center().justify_between().gap(px(4.))
                 .child(div().flex().flex_row().items_baseline().gap(px(6.)).min_w(px(0.))
-                    .child(div().text_size(px(12.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.muted)).child(q.name.clone()))
-                    .child(div().font_family("JetBrains Mono").text_size(px(10.)).text_color(rgb(t.faint)).child(q.symbol.clone())))
-                .child(div().px(px(6.)).py(px(1.5)).rounded(px(5.)).bg(pill_bg).font_family("JetBrains Mono").text_size(px(10.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(color)).child(pct(q.change_pct))),
+                    .child(div().text_size(t.fs(12.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.muted)).child(q.name.clone()))
+                    .child(div().font_family("JetBrains Mono").text_size(t.fs(10.)).text_color(rgb(t.faint)).child(q.symbol.clone())))
+                .child(div().px(px(6.)).py(px(1.5)).rounded(px(5.)).bg(pill_bg).font_family("JetBrains Mono").text_size(t.fs(10.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(color)).child(pct(q.change_pct))),
         )
-        .child(div().font_family("JetBrains Mono").text_size(px(22.)).font_weight(FontWeight::BOLD).text_color(rgb(t.text)).child(format!("{:.2}", q.price)))
+        .child(div().font_family("JetBrains Mono").text_size(t.fs(22.)).font_weight(FontWeight::BOLD).text_color(rgb(t.text)).child(format!("{:.2}", q.price)))
         .child(
             div().flex().flex_row().items_center().gap(px(8.)).w_full().pr(px(78.))
-                .child(div().font_family("JetBrains Mono").text_size(px(11.)).text_color(rgb(color)).child(format!("{:+.2}", q.change)))
-                .child(div().font_family("JetBrains Mono").text_size(px(11.)).text_color(rgb(color)).child(pct(q.change_pct)))
-                .child(div().text_size(px(10.)).text_color(rgb(t.faint)).whitespace_nowrap().child(format!("额 {}", money(q.amount)))),
+                .child(div().font_family("JetBrains Mono").text_size(t.fs(11.)).text_color(rgb(color)).child(format!("{:+.2}", q.change)))
+                .child(div().font_family("JetBrains Mono").text_size(t.fs(11.)).text_color(rgb(color)).child(pct(q.change_pct)))
+                .child(div().text_size(t.fs(10.)).text_color(rgb(t.faint)).whitespace_nowrap().child(format!("额 {}", money(q.amount)))),
         )
         .child(div().absolute().right(px(8.)).bottom(px(8.)).w(px(78.)).h(px(30.)).child(sparkline(t, spark, color, 30.)).opacity(0.85))
 }
 
 fn sentiment_row(t: Theme, label: &str, value: String, pct: f64, color: u32) -> Div {
     div().flex().flex_row().items_center().gap(px(10.)).w_full()
-        .child(div().w(px(82.)).flex_none().text_size(px(11.5)).text_color(rgb(t.muted)).child(label.to_string()))
+        .child(div().w(px(82.)).flex_none().text_size(t.fs(11.5)).text_color(rgb(t.muted)).child(label.to_string()))
         .child(div().flex_1().min_w(px(30.)).child(progress(t, pct.clamp(0.0, 100.0), color)))
-        .child(div().w(px(78.)).flex_none().flex().justify_end().font_family("JetBrains Mono").text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(color)).child(value))
+        .child(div().w(px(78.)).flex_none().flex().justify_end().font_family("JetBrains Mono").text_size(t.fs(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(color)).child(value))
 }
 
 impl VernierApp {
@@ -86,8 +86,8 @@ impl VernierApp {
                         div().flex().flex_row().items_center().justify_between().gap(px(8.)).w_full()
                             .child(div().flex().flex_row().items_center().gap(px(7.))
                                 .child(icon(t, Icon::Database, 14.0, t.accent))
-                                .child(div().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(format!("正在同步全市场历史日K  {}/{} 只", hist.done, total))))
-                            .child(div().font_family("JetBrains Mono").text_size(px(12.)).text_color(rgb(t.accent_text)).child(format!("{:.0}%", pct_val))),
+                                .child(div().text_size(t.fs(12.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(format!("正在同步全市场历史日K  {}/{} 只", hist.done, total))))
+                            .child(div().font_family("JetBrains Mono").text_size(t.fs(12.)).text_color(rgb(t.accent_text)).child(format!("{:.0}%", pct_val))),
                     )
                     .child(progress(t, pct_val, t.accent)),
             );
@@ -95,8 +95,8 @@ impl VernierApp {
         if (hist.daily_bars == 0 || (hist.running && hist.done < 30)) && !self.settings.onboarding_done {
             root = root.child(
                 div().flex().flex_col().gap(px(8.)).w_full().p(px(14.)).rounded(px(10.)).bg(rgb(t.surface)).border_1().border_color(rgb(t.accent))
-                    .child(div().text_size(px(13.5)).font_weight(FontWeight::BOLD).text_color(rgb(t.text)).child("首次使用：同步全市场历史数据"))
-                    .child(div().text_size(px(11.5)).text_color(rgb(t.muted)).child("K 线、选股、回测读取本地 SQLite 历史库（约 5,500 只 A 股、最近一年日线，首次同步约 2–5 分钟）。"))
+                    .child(div().text_size(t.fs(13.5)).font_weight(FontWeight::BOLD).text_color(rgb(t.text)).child("首次使用：同步全市场历史数据"))
+                    .child(div().text_size(t.fs(11.5)).text_color(rgb(t.muted)).child("K 线、选股、回测读取本地 SQLite 历史库（约 5,500 只 A 股、最近一年日线，首次同步约 2–5 分钟）。"))
                     .child(div().flex().flex_row().gap(px(6.)).flex_wrap()
                         .child(btn_icon(t, "dash-onboard-sync", Icon::Download, "开始同步历史数据", true, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.sync_history_now(cx))))
                         .child(btn(t, "dash-onboard-skip", "先看实时行情", false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
@@ -125,9 +125,9 @@ impl VernierApp {
         root = root.child(
             div().flex().flex_row().items_baseline().justify_between().gap(px(12.)).flex_wrap().w_full()
                 .child(div().flex().flex_row().items_baseline().gap(px(12.)).flex_wrap()
-                    .child(div().text_size(px(20.)).font_weight(FontWeight::BOLD).text_color(rgb(t.text)).child("行情总览"))
-                    .child(div().text_size(px(12.5)).text_color(rgb(t.muted)).child(breadth)))
-                .child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child(format!("更新 {}", update_time))),
+                    .child(div().text_size(t.fs(20.)).font_weight(FontWeight::BOLD).text_color(rgb(t.text)).child("行情总览"))
+                    .child(div().text_size(t.fs(12.5)).text_color(rgb(t.muted)).child(breadth)))
+                .child(div().text_size(t.fs(10.5)).text_color(rgb(t.faint)).child(format!("更新 {}", update_time))),
         );
 
         // 8 大指数：4 列 × 2 行
@@ -198,7 +198,7 @@ impl VernierApp {
             let arrow = self.dash.watch_sort.map(|(c, asc)| if c == ci { if asc { " ▲" } else { " ▼" } } else { "" }).unwrap_or("");
             let label = format!("{}{}", name, arrow);
             let clickable = !*flex && ci != 7;
-            let mut cell = div().id(eid(format!("watch-sort-{ci}"))).flex().items_center().justify_end().text_size(px(10.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(if active { t.accent_text } else { t.muted })).whitespace_nowrap().child(label);
+            let mut cell = div().id(eid(format!("watch-sort-{ci}"))).flex().items_center().justify_end().text_size(t.fs(10.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(if active { t.accent_text } else { t.muted })).whitespace_nowrap().child(label);
             cell = if *flex { cell.flex_1().min_w(px(0.)).justify_start() } else { cell.w(px(*w)).flex_none() };
             if clickable {
                 cell = cell.cursor_pointer().hover(move |s| s.text_color(rgb(t.text))).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
@@ -228,14 +228,14 @@ impl VernierApp {
                 .cursor_pointer().hover(move |s| s.bg(rgb(t.surface2)))
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.open_stock(sym.clone(), cx)))
                 .child(div().flex_1().min_w(px(0.)).flex().flex_row().items_baseline().gap(px(6.)).overflow_hidden()
-                    .child(div().text_size(px(12.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).whitespace_nowrap().child(q.name.clone()))
-                    .child(div().font_family("JetBrains Mono").text_size(px(10.)).text_color(rgb(t.faint)).child(q.symbol.clone())))
-                .child(div().w(px(58.)).flex_none().flex().justify_end().font_family("JetBrains Mono").text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(color)).child(format!("{:.2}", q.price)))
+                    .child(div().text_size(t.fs(12.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).whitespace_nowrap().child(q.name.clone()))
+                    .child(div().font_family("JetBrains Mono").text_size(t.fs(10.)).text_color(rgb(t.faint)).child(q.symbol.clone())))
+                .child(div().w(px(58.)).flex_none().flex().justify_end().font_family("JetBrains Mono").text_size(t.fs(12.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(color)).child(format!("{:.2}", q.price)))
                 .child(div().w(px(62.)).flex_none().flex().justify_end().child(tag(t, pct(q.change_pct), color)))
-                .child(div().w(px(56.)).flex_none().flex().justify_end().font_family("JetBrains Mono").text_size(px(11.5)).text_color(rgb(color)).child(format!("{:+.2}", q.change)))
-                .child(div().w(px(70.)).flex_none().flex().justify_end().font_family("JetBrains Mono").text_size(px(11.)).text_color(rgb(t.muted)).child(money(q.volume)))
-                .child(div().w(px(46.)).flex_none().flex().justify_end().font_family("JetBrains Mono").text_size(px(11.)).text_color(rgb(t.muted)).child(format!("{:.2}", q.turnover)))
-                .child(div().w(px(46.)).flex_none().flex().justify_end().font_family("JetBrains Mono").text_size(px(11.)).text_color(rgb(t.muted)).child(if q.pe > 0.0 { format!("{:.1}", q.pe) } else { "--".into() }))
+                .child(div().w(px(56.)).flex_none().flex().justify_end().font_family("JetBrains Mono").text_size(t.fs(11.5)).text_color(rgb(color)).child(format!("{:+.2}", q.change)))
+                .child(div().w(px(70.)).flex_none().flex().justify_end().font_family("JetBrains Mono").text_size(t.fs(11.)).text_color(rgb(t.muted)).child(money(q.volume)))
+                .child(div().w(px(46.)).flex_none().flex().justify_end().font_family("JetBrains Mono").text_size(t.fs(11.)).text_color(rgb(t.muted)).child(format!("{:.2}", q.turnover)))
+                .child(div().w(px(46.)).flex_none().flex().justify_end().font_family("JetBrains Mono").text_size(t.fs(11.)).text_color(rgb(t.muted)).child(if q.pe > 0.0 { format!("{:.1}", q.pe) } else { "--".into() }))
                 .child(div().w(px(52.)).flex_none().h(px(22.)).child(sparkline(t, spark, color, 22.)));
             watch_rows = watch_rows.child(row);
         }
@@ -282,9 +282,9 @@ impl VernierApp {
                         .child(div().h_full().w(gpui::relative(flat_w)).bg(rgb(t.faint)))
                         .child(div().h_full().flex_1().bg(rgb(t.down))))
                     .child(div().flex().flex_row().items_center().justify_between().w_full()
-                        .child(div().text_size(px(11.)).text_color(rgb(t.up)).child(format!("上涨 {}", data.up_count)))
-                        .child(div().text_size(px(11.)).text_color(rgb(t.faint)).child(format!("平盘 {}", data.flat_count)))
-                        .child(div().text_size(px(11.)).text_color(rgb(t.down)).child(format!("下跌 {}", data.down_count)))),
+                        .child(div().text_size(t.fs(11.)).text_color(rgb(t.up)).child(format!("上涨 {}", data.up_count)))
+                        .child(div().text_size(t.fs(11.)).text_color(rgb(t.faint)).child(format!("平盘 {}", data.flat_count)))
+                        .child(div().text_size(t.fs(11.)).text_color(rgb(t.down)).child(format!("下跌 {}", data.down_count)))),
             )
             .child(
                 div().flex().flex_col().gap(px(8.)).w_full().mt(px(2.))
@@ -293,7 +293,7 @@ impl VernierApp {
                     .child(sentiment_row(t, "晋级率", format!("{:.1}%", emo.promotion_rate), emo.promotion_rate, t.warn))
                     .child(sentiment_row(t, "炸板率", format!("{:.1}%", emo.broken_rate), emo.broken_rate, t.down)),
             )
-            .child(div().text_size(px(10.)).line_height(px(15.)).text_color(rgb(t.faint)).child("口径：热度 35% + 赚钱效应 40% + 结构 25% − 跌停压力；0–100"));
+            .child(div().text_size(t.fs(10.)).line_height(px(15.)).text_color(rgb(t.faint)).child("口径：热度 35% + 赚钱效应 40% + 结构 25% − 跌停压力；0–100"));
 
         root = root.child(div().flex().flex_row().flex_wrap().gap(px(12.)).w_full().min_w(px(0.)).child(watch_card).child(emo_card));
 
@@ -305,10 +305,10 @@ impl VernierApp {
             let list: Vec<&LimitUpStock> = items.iter().filter(|s| s.streak >= lo && s.streak <= hi).collect();
             let mut col = div().flex().flex_col().gap(px(3.)).flex_1().min_w(px(0.)).p(px(8.)).rounded(px(8.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border_soft));
             col = col.child(div().flex().flex_row().items_center().justify_between().w_full()
-                .child(div().text_size(px(11.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.muted)).child(label.to_string()))
-                .child(div().font_family("JetBrains Mono").text_size(px(10.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(if list.is_empty() { t.faint } else { t.up })).child(format!("{}", list.len()))));
+                .child(div().text_size(t.fs(11.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.muted)).child(label.to_string()))
+                .child(div().font_family("JetBrains Mono").text_size(t.fs(10.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(if list.is_empty() { t.faint } else { t.up })).child(format!("{}", list.len()))));
             if list.is_empty() {
-                col = col.child(div().text_size(px(10.)).text_color(rgb(t.faint)).child("—"));
+                col = col.child(div().text_size(t.fs(10.)).text_color(rgb(t.faint)).child("—"));
             }
             for s in list.iter().take(3) {
                 let sym = s.symbol.clone();
@@ -317,8 +317,8 @@ impl VernierApp {
                         .flex().flex_col().gap(px(0.)).w_full().px(px(4.)).py(px(3.)).rounded(px(5.)).cursor_pointer()
                         .hover(move |st| st.bg(rgb(t.surface3)))
                         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.open_stock(sym.clone(), cx)))
-                        .child(div().text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).whitespace_nowrap().overflow_hidden().child(s.name.clone()))
-                        .child(div().font_family("JetBrains Mono").text_size(px(9.5)).text_color(rgb(t.faint)).whitespace_nowrap().overflow_hidden().child(format!("{} · 封{}", s.symbol, money(s.seal_amount)))),
+                        .child(div().text_size(t.fs(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).whitespace_nowrap().overflow_hidden().child(s.name.clone()))
+                        .child(div().font_family("JetBrains Mono").text_size(t.fs(9.5)).text_color(rgb(t.faint)).whitespace_nowrap().overflow_hidden().text_ellipsis().child(format!("{} · 封{}", s.symbol, money(s.seal_amount)))),
                 );
             }
             col
@@ -345,8 +345,8 @@ impl VernierApp {
             sector_rows = sector_rows.child(
                 div().flex().flex_col().gap(px(3.)).w_full()
                     .child(div().flex().flex_row().items_center().justify_between().gap(px(6.))
-                        .child(div().text_size(px(12.)).text_color(rgb(t.text)).whitespace_nowrap().child(name.clone()))
-                        .child(div().font_family("JetBrains Mono").text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(color)).child(pct(*pct_v))))
+                        .child(div().text_size(t.fs(12.)).text_color(rgb(t.text)).whitespace_nowrap().child(name.clone()))
+                        .child(div().font_family("JetBrains Mono").text_size(t.fs(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(color)).child(pct(*pct_v))))
                     .child(progress(t, ((pct_v.abs() / 5.0) * 100.0).clamp(4.0, 100.0), color)),
             );
         }
@@ -364,8 +364,8 @@ impl VernierApp {
                 div().id(eid(format!("dash-news-{ni}"))).flex().flex_row().items_start().gap(px(8.)).w_full().py(px(5.)).px(px(4.)).rounded(px(6.)).cursor_pointer()
                     .hover(move |s| s.bg(rgb(t.surface2)))
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::News, cx)))
-                    .child(div().w(px(34.)).flex_none().font_family("JetBrains Mono").text_size(px(10.5)).text_color(rgb(t.accent_text)).child(time))
-                    .child(div().flex_1().min_w(px(0.)).text_size(px(11.5)).line_height(px(17.)).text_color(rgb(t.text)).child(n.title.chars().take(46).collect::<String>())),
+                    .child(div().w(t.fs(34.)).flex_none().whitespace_nowrap().font_family("JetBrains Mono").text_size(t.fs(10.5)).text_color(rgb(t.accent_text)).child(time))
+                    .child(div().flex_1().min_w(px(0.)).text_size(t.fs(11.5)).line_height(px(17.)).text_color(rgb(t.text)).child(n.title.chars().take(46).collect::<String>())),
             );
         }
         let news_card = card(t).flex_1().min_w(px(260.))
@@ -415,7 +415,7 @@ impl VernierApp {
                 let mut hist = div().flex().flex_col().gap(px(2.)).w_full();
                 for h in n.history.iter().filter(|h| h.net_deal_amt != 0.0 || h.fund_inflow != 0.0).take(5) {
                     let v = if h.net_deal_amt != 0.0 { h.net_deal_amt } else { h.fund_inflow };
-                    hist = hist.child(div().flex().flex_row().justify_between().text_size(px(11.))
+                    hist = hist.child(div().flex().flex_row().justify_between().text_size(t.fs(11.))
                         .child(div().text_color(rgb(t.muted)).child(h.date.clone()))
                         .child(div().font_family("JetBrains Mono").text_color(rgb(t.change_color(v))).child(format!("{:+.2} 亿", v / 1e4))));
                 }
@@ -425,8 +425,8 @@ impl VernierApp {
                         .child(stat(t, "沪股通", format!("{:+.2} 亿", n.hk2sh / 1e4), Some("当日净流入".into()), Some(t.change_color(n.hk2sh))))
                         .child(stat(t, "深股通", format!("{:+.2} 亿", n.hk2sz / 1e4), Some("当日净流入".into()), Some(t.change_color(n.hk2sz)))))
                     .when(has_hist, |d| d.child(divider(t)).child(hist))
-                    .when(n.history.is_empty() && !n.history_note.is_empty(), |d| d.child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child(n.history_note.clone())))
-                    .child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child(format!("{} · {}", n.date, n.source))));
+                    .when(n.history.is_empty() && !n.history_note.is_empty(), |d| d.child(div().text_size(t.fs(10.5)).text_color(rgb(t.faint)).child(n.history_note.clone())))
+                    .child(div().text_size(t.fs(10.5)).text_color(rgb(t.faint)).child(format!("{} · {}", n.date, n.source))));
             }
             if let Some(m) = &data.margin {
                 row = row.child(card(t).flex_1().min_w(px(300.))
@@ -436,7 +436,7 @@ impl VernierApp {
                         .child(stat(t, "融资买入", format!("{:.2} 亿", m.financing_buy / 1e8), Some("当日".into()), None))
                         .child(stat(t, "融资净买入", format!("{:+.2} 亿", m.financing_net_buy / 1e8), None, Some(t.change_color(m.financing_net_buy))))
                         .child(stat(t, "融券余额", format!("{:.2} 亿", m.securities_lending_balance / 1e8), Some(format!("两融合计 {:.2} 亿", m.total_balance / 1e8)), None)))
-                    .child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child(format!("{} · {}", m.source, m.fetched_at))));
+                    .child(div().text_size(t.fs(10.5)).text_color(rgb(t.faint)).child(format!("{} · {}", m.source, m.fetched_at))));
             }
             root = root.child(row);
         }

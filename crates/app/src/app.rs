@@ -264,6 +264,7 @@ impl VernierApp {
 
     pub fn theme(&self) -> Theme {
         let mut t = Theme::for_dark(self.effective_dark());
+        t.font_scale = self.settings.font_scale_factor();
         if !self.settings.red_up {
             std::mem::swap(&mut t.up, &mut t.down);
             std::mem::swap(&mut t.up_soft, &mut t.down_soft);
@@ -2815,7 +2816,7 @@ impl VernierApp {
                             .mt(px(if idx == 0 { 4. } else { 14. }))
                             .mb(px(3.))
                             .px(px(10.))
-                            .text_size(px(11.))
+                            .text_size(t.fs(11.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(rgb(t.faint))
                             .child(current_group),
@@ -2860,7 +2861,7 @@ impl VernierApp {
                 .child(icon(t, Self::page_icon(page), 18.0, if active { t.accent } else { t.muted }))
                 .when(!collapsed, |d| {
                     d.child(
-                        div().flex_1().min_w(px(0.)).text_size(px(13.5))
+                        div().flex_1().min_w(px(0.)).text_size(t.fs(13.5))
                             .font_weight(if active { FontWeight::SEMIBOLD } else { FontWeight::NORMAL })
                             .text_color(rgb(if active { t.text } else { t.muted }))
                             .child(page.label()),
@@ -2886,8 +2887,8 @@ impl VernierApp {
             .when(!collapsed, |d| {
                 d.child(
                     div().flex().flex_col().gap(px(0.)).flex_1().min_w(px(0.))
-                        .child(div().text_size(px(15.5)).font_weight(FontWeight::BOLD).text_color(rgb(t.text)).whitespace_nowrap().child("Vernier·微尔"))
-                        .child(div().text_size(px(9.5)).text_color(rgb(t.faint)).whitespace_nowrap().child("量出零头看清市场")),
+                        .child(div().text_size(t.fs(15.5)).font_weight(FontWeight::BOLD).text_color(rgb(t.text)).whitespace_nowrap().child("Vernier·微尔"))
+                        .child(div().text_size(t.fs(9.5)).text_color(rgb(t.faint)).whitespace_nowrap().child("量出零头看清市场")),
                 )
                 .child(
                     div().id("nav-collapse").flex().items_center().justify_center().w(px(26.)).h(px(26.)).rounded(px(7.)).cursor_pointer()
@@ -2940,7 +2941,7 @@ impl VernierApp {
                             .hover(move |s| s.bg(rgb(t.surface2)))
                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Settings, cx)))
                             .child(icon(t, Icon::Settings, 18.0, if self.page == Page::Settings { t.accent } else { t.muted }))
-                            .when(!collapsed, |d| d.child(div().flex_1().text_size(px(13.5)).font_weight(if self.page == Page::Settings { FontWeight::SEMIBOLD } else { FontWeight::NORMAL }).text_color(rgb(if self.page == Page::Settings { t.text } else { t.muted })).child("系统设置")))
+                            .when(!collapsed, |d| d.child(div().flex_1().text_size(t.fs(13.5)).font_weight(if self.page == Page::Settings { FontWeight::SEMIBOLD } else { FontWeight::NORMAL }).text_color(rgb(if self.page == Page::Settings { t.text } else { t.muted })).child("系统设置")))
                             .when(!collapsed, |d| d.child(kbd(t, "="))),
                     )
                     .child(div().w_full().h(px(1.)).bg(rgb(t.border_soft)).my(px(4.)))
@@ -2952,7 +2953,7 @@ impl VernierApp {
                                     .when(collapsed, |d| d.justify_center())
                                     .child(div().w(px(6.)).h(px(6.)).rounded(px(99.)).flex_none().bg(rgb(dot_color)))
                                     .when(!collapsed, |d| d.child(
-                                        div().flex_1().text_size(px(10.5)).text_color(rgb(t.muted)).whitespace_nowrap()
+                                        div().flex_1().text_size(t.fs(10.5)).text_color(rgb(t.muted)).whitespace_nowrap()
                                             .child(if ok_src { if latency > 0 { format!("行情服务 {}ms", latency) } else { "行情服务已连接".into() } } else { "行情服务待连接".into() }),
                                     )),
                             )
@@ -2961,7 +2962,7 @@ impl VernierApp {
                                     .when(collapsed, |d| d.justify_center())
                                     .child(div().w(px(6.)).h(px(6.)).rounded(px(99.)).flex_none().bg(rgb(if api_ready { t.good } else { t.faint })))
                                     .when(!collapsed, |d| d.child(
-                                        div().flex_1().text_size(px(10.5)).text_color(rgb(t.muted)).whitespace_nowrap()
+                                        div().flex_1().text_size(t.fs(10.5)).text_color(rgb(t.muted)).whitespace_nowrap()
                                             .child(if api_ready { format!("本地 MCP :{}", self.settings.api_port) } else { "本地 MCP 未启动".into() }),
                                     )),
                             )
@@ -2970,7 +2971,7 @@ impl VernierApp {
                                     .when(collapsed, |d| d.justify_center())
                                     .child(div().w(px(6.)).h(px(6.)).rounded(px(99.)).flex_none().bg(rgb(if self.history_status.daily_bars > 0 { t.good } else { t.warn })))
                                     .when(!collapsed, |d| d.child(
-                                        div().flex_1().text_size(px(10.5)).text_color(rgb(t.muted)).whitespace_nowrap()
+                                        div().flex_1().text_size(t.fs(10.5)).text_color(rgb(t.muted)).whitespace_nowrap()
                                             .child(format!("历史库 {}", if self.history_status.latest.is_empty() { "--".into() } else { self.history_status.latest.clone() })),
                                     )),
                             ),
@@ -3018,8 +3019,8 @@ impl VernierApp {
             let mut list = div().flex().flex_col().gap(px(2.)).w_full().p(px(6.)).rounded(px(11.))
                 .bg(rgb(t.surface)).border_1().border_color(rgb(t.border)).shadow(card_shadow(t))
                 .child(div().flex().flex_row().items_center().justify_between().px(px(6.)).pt(px(2.)).pb(px(4.))
-                    .child(div().text_size(px(10.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.faint)).child(format!("搜索候选 · {} 条", self.search_suggest.len())))
-                    .child(div().flex().flex_row().items_center().gap(px(4.)).child(kbd(t, "Enter")).child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child("打开首项"))));
+                    .child(div().text_size(t.fs(10.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.faint)).child(format!("搜索候选 · {} 条", self.search_suggest.len())))
+                    .child(div().flex().flex_row().items_center().gap(px(4.)).child(kbd(t, "Enter")).child(div().text_size(t.fs(10.5)).text_color(rgb(t.faint)).child("打开首项"))));
             for (i, s) in self.search_suggest.iter().take(7).enumerate() {
                 let sym = s.symbol.clone();
                 let nm = s.name.clone();
@@ -3029,11 +3030,11 @@ impl VernierApp {
                     .cursor_pointer().hover(move |st| st.bg(rgb(t.surface2)))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.pick_search_suggestion(sym.clone(), nm.clone(), cx)))
                     .child(tag(t, &s.symbol, t.accent))
-                    .child(div().flex_1().min_w(px(0.)).text_size(px(12.)).font_weight(FontWeight::MEDIUM).text_color(rgb(t.text)).child(s.name.clone()));
+                    .child(div().flex_1().min_w(px(0.)).text_size(t.fs(12.)).font_weight(FontWeight::MEDIUM).text_color(rgb(t.text)).child(s.name.clone()));
                 if s.price > 0.0 {
                     row = row
-                        .child(div().font_family("JetBrains Mono").text_size(px(11.)).text_color(rgb(t.change_color(s.change_pct))).child(format!("{:.2}", s.price)))
-                        .child(div().font_family("JetBrains Mono").text_size(px(10.5)).text_color(rgb(t.change_color(s.change_pct))).child(format!("{:+.2}%", s.change_pct)));
+                        .child(div().font_family("JetBrains Mono").text_size(t.fs(11.)).text_color(rgb(t.change_color(s.change_pct))).child(format!("{:.2}", s.price)))
+                        .child(div().font_family("JetBrains Mono").text_size(t.fs(10.5)).text_color(rgb(t.change_color(s.change_pct))).child(format!("{:+.2}%", s.change_pct)));
                 } else {
                     row = row.child(tag(t, if s.industry.is_empty() { "点击打开" } else { s.industry.as_str() }, t.muted));
                 }
@@ -3056,8 +3057,8 @@ impl VernierApp {
             .border_color(rgb(t.border))
             .child(
                 div().flex().flex_col().gap(px(1.)).w(px(132.)).flex_none().min_w(px(0.))
-                    .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).text_color(rgb(t.text)).whitespace_nowrap().child(self.page.label()))
-                    .child(div().text_size(px(10.5)).text_color(rgb(t.faint)).whitespace_nowrap().overflow_hidden().child(Self::page_sub(self.page))),
+                    .child(div().text_size(t.fs(15.)).font_weight(FontWeight::BOLD).text_color(rgb(t.text)).whitespace_nowrap().child(self.page.label()))
+                    .child(div().text_size(t.fs(10.5)).text_color(rgb(t.faint)).whitespace_nowrap().overflow_hidden().child(Self::page_sub(self.page))),
             )
             .child(
                 div().flex().flex_row().items_center().justify_center().flex_1().min_w(px(120.))
@@ -3069,10 +3070,10 @@ impl VernierApp {
                         div().flex().flex_row().items_center().gap(px(6.)).px(px(10.)).h(px(32.)).rounded(px(99.))
                             .bg(rgb(t.surface)).border_1().border_color(rgb(t.border))
                             .child(div().w(px(7.)).h(px(7.)).rounded(px(99.)).bg(rgb(phase_color)))
-                            .child(div().text_size(px(11.)).text_color(rgb(t.muted)).whitespace_nowrap().child(phase.clone()))
+                            .child(div().text_size(t.fs(11.)).text_color(rgb(t.muted)).whitespace_nowrap().child(phase.clone()))
                             .child(div().w(px(1.)).h(px(11.)).bg(rgb(t.border)))
-                            .child(div().font_family("JetBrains Mono").text_size(px(11.)).text_color(rgb(t.text)).whitespace_nowrap().child(clock))
-                            .when(sync_running, |d| d.child(div().text_size(px(10.)).text_color(rgb(t.accent)).child(format!("同步{:.0}%", sync_pct)))),
+                            .child(div().font_family("JetBrains Mono").text_size(t.fs(11.)).text_color(rgb(t.text)).whitespace_nowrap().child(clock))
+                            .when(sync_running, |d| d.child(div().text_size(t.fs(10.)).text_color(rgb(t.accent)).child(format!("同步{:.0}%", sync_pct)))),
                     )
                     .child(
                         div().id("top-fresh").flex().flex_row().items_center().gap(px(6.)).px(px(10.)).h(px(32.)).rounded(px(99.))
@@ -3080,7 +3081,7 @@ impl VernierApp {
                             .hover(move |s| s.bg(rgb(t.surface2))).cursor_pointer()
                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Settings, cx)))
                             .child(div().w(px(7.)).h(px(7.)).rounded(px(99.)).bg(rgb(fresh_dot)))
-                            .child(div().font_family("JetBrains Mono").text_size(px(11.)).text_color(rgb(t.muted)).whitespace_nowrap().child(fresh_text.clone())),
+                            .child(div().font_family("JetBrains Mono").text_size(t.fs(11.)).text_color(rgb(t.muted)).whitespace_nowrap().child(fresh_text.clone())),
                     )
                     .child(
                         Button::new("top-theme")
@@ -3101,7 +3102,7 @@ impl VernierApp {
                             .child(
                                 div().flex().flex_row().items_center().gap(px(6.))
                                     .child(icon(t, if dark { Icon::Moon } else { Icon::Sun }, 15.0, if dark { t.accent_text } else { t.warn }))
-                                    .child(div().text_size(px(12.)).font_weight(FontWeight::MEDIUM).text_color(rgb(t.text)).whitespace_nowrap().child(theme_label)),
+                                    .child(div().text_size(t.fs(12.)).font_weight(FontWeight::MEDIUM).text_color(rgb(t.text)).whitespace_nowrap().child(theme_label)),
                             ),
                     )
                     .child(
@@ -3200,8 +3201,8 @@ impl VernierApp {
             panel = panel
                 .child(div().flex().flex_row().items_center().gap(px(8.))
                     .child(icon(t, if d.danger { Icon::AlertTriangle } else { Icon::Info }, 18.0, if d.danger { t.up } else { t.accent }))
-                    .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).text_color(rgb(t.text)).child(d.title.clone())))
-                .child(div().text_size(px(12.5)).line_height(px(19.)).text_color(rgb(t.muted)).child(d.message.clone()))
+                    .child(div().text_size(t.fs(15.)).font_weight(FontWeight::BOLD).text_color(rgb(t.text)).child(d.title.clone())))
+                .child(div().text_size(t.fs(12.5)).line_height(px(19.)).text_color(rgb(t.muted)).child(d.message.clone()))
                 .child(div().flex().flex_row().justify_end().gap(px(8.))
                     .child(btn(t, "confirm-cancel", "取消", false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                         this.confirm = None;
@@ -3225,7 +3226,7 @@ impl VernierApp {
             let title = if kind == DrawerKind::Alerts { "条件预警" } else { "快捷键" };
             panel = panel.child(
                 div().flex().flex_row().items_center().justify_between().w_full()
-                    .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).text_color(rgb(t.text)).child(title))
+                    .child(div().text_size(t.fs(15.)).font_weight(FontWeight::BOLD).text_color(rgb(t.text)).child(title))
                     .child(icon_btn_i(t, "drawer-close", Icon::X).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                         this.drawer = None;
                         cx.notify();
@@ -3256,14 +3257,14 @@ impl VernierApp {
                 panel = panel.child(alert_form);
                 let mut body = div().flex().flex_col().gap(px(6.)).w_full();
                 if !self.signal.events.is_empty() {
-                    body = body.child(div().text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.muted)).child("最近触发"));
+                    body = body.child(div().text_size(t.fs(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.muted)).child("最近触发"));
                     for ev in self.signal.events.iter().take(8) {
                         body = body.child(
                             div().flex().flex_col().gap(px(2.)).p(px(9.)).rounded(px(7.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border_soft))
                                 .child(div().flex().flex_row().items_center().justify_between()
-                                    .child(div().text_size(px(12.)).font_weight(FontWeight::MEDIUM).text_color(rgb(t.text)).child(ev.name.clone()))
-                                    .child(div().text_size(px(10.)).text_color(rgb(t.faint)).child(ev.time.clone())))
-                                .child(div().text_size(px(11.5)).text_color(rgb(t.up)).child(ev.message.clone())),
+                                    .child(div().text_size(t.fs(12.)).font_weight(FontWeight::MEDIUM).text_color(rgb(t.text)).child(ev.name.clone()))
+                                    .child(div().text_size(t.fs(10.)).text_color(rgb(t.faint)).child(ev.time.clone())))
+                                .child(div().text_size(t.fs(11.5)).text_color(rgb(t.up)).child(ev.message.clone())),
                         );
                     }
                 } else {
@@ -3273,8 +3274,8 @@ impl VernierApp {
                     body = body.child(
                         div().flex().flex_row().items_center().justify_between().px(px(9.)).py(px(6.)).rounded(px(6.)).bg(rgb(t.surface2))
                             .child(div().flex().flex_col().gap(px(1.))
-                                .child(div().text_size(px(11.5)).text_color(rgb(t.text)).child(format!("{} {}", r.symbol, r.name)))
-                                .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child(vernier_core::alert::rule_description(r))))
+                                .child(div().text_size(t.fs(11.5)).text_color(rgb(t.text)).child(format!("{} {}", r.symbol, r.name)))
+                                .child(div().text_size(t.fs(10.5)).text_color(rgb(t.muted)).child(vernier_core::alert::rule_description(r))))
                             .child(tag(t, if r.triggered { "已触发" } else if r.enabled { "监控中" } else { "暂停" }, if r.triggered { t.warn } else if r.enabled { t.good } else { t.faint })),
                     );
                 }
@@ -3300,7 +3301,7 @@ impl VernierApp {
                         div().flex().flex_row().items_center().gap(px(10.)).px(px(8.)).py(px(7.)).rounded(px(6.))
                             .when(i % 2 == 1, |d| d.bg(rgb(t.surface2)))
                             .child(div().w(px(110.)).flex_none().child(kbd(t, k)))
-                            .child(div().text_size(px(12.)).text_color(rgb(t.text)).child(*desc)),
+                            .child(div().text_size(t.fs(12.)).text_color(rgb(t.text)).child(*desc)),
                     );
                 }
                 panel = panel.child(list);
@@ -3339,7 +3340,7 @@ impl VernierApp {
             .bg(rgb(t.topbar))
             .border_t_1()
             .border_color(rgb(t.border))
-            .text_size(px(10.5))
+            .text_size(t.fs(10.5))
             .text_color(rgb(t.muted))
             .child(
                 div().flex().flex_row().items_center().gap(px(8.)).min_w(px(0.))
@@ -3357,7 +3358,7 @@ impl VernierApp {
             )
             .child(
                 div().flex().flex_row().items_center().gap(px(8.))
-                    .child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child("仅供研究学习，不构成投资建议"))
+                    .child(div().text_size(t.fs(10.5)).text_color(rgb(t.faint)).child("仅供研究学习，不构成投资建议"))
                     .child(div().id("status-settings").flex().items_center().justify_center().w(px(18.)).h(px(18.)).rounded(px(4.)).cursor_pointer().hover(move |s| s.bg(rgb(t.surface2))).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(Page::Settings, cx))).child(icon(t, Icon::Info, 12.0, t.faint))),
             )
     }
@@ -3392,7 +3393,7 @@ impl gpui::Render for VernierApp {
             .bg(linear_gradient(135., linear_color_stop(rgb(bg_top), 0.), linear_color_stop(rgb(bg_bottom), 1.)))
             .text_color(rgb(t.text))
             .font_family("Manrope")
-            .text_size(px(13.))
+            .text_size(t.fs(13.))
             .on_action(cx.listener(|this, _: &vernier_app::FocusSearch, window, cx| this.focus_search(window, cx)))
             .on_key_down(cx.listener(|this, ev: &gpui::KeyDownEvent, window, cx| {
                 if !this.root_focus.is_focused(window) || ev.keystroke.modifiers.modified() {
@@ -3467,7 +3468,7 @@ impl gpui::Render for VernierApp {
                                         .bg(rgb(if t.is_dark() { t.surface3 } else { t.text }))
                                         .border_1()
                                         .border_color(rgb(t.accent))
-                                        .text_size(px(12.5))
+                                        .text_size(t.fs(12.5))
                                         .text_color(rgb(if t.is_dark() { t.text } else { 0xFFFFFF }))
                                         .child(div().w(px(6.)).h(px(6.)).rounded(px(99.)).bg(rgb(t.accent)))
                                         .child(msg),

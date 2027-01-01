@@ -107,7 +107,7 @@ fn line_path(values: &[f64], x_of: impl Fn(usize) -> f32, y_of: impl Fn(f64) -> 
 }
 
 fn paint_text(window: &mut Window, cx: &mut App, text: &str, x: f32, y: f32, color: u32, size_px: f32) {
-    let _ = cx;
+    let size_px = size_px * cx.global::<crate::theme::ThemeGlobal>().0.font_scale;
     let run = TextRun {
         len: text.len(),
         font: font("Manrope"),
@@ -166,7 +166,7 @@ pub fn kline_chart(
     let total = bars_all.len();
     let vis_len = total.min(range.max(20));
     if vis_len < 2 {
-        return div().w_full().h(px(height)).rounded(px(10.)).bg(rgb(t.chart_bg)).flex().items_center().justify_center().text_size(px(12.)).text_color(rgb(t.muted)).child("暂无K线数据");
+        return div().w_full().h(px(height)).rounded(px(10.)).bg(rgb(t.chart_bg)).flex().items_center().justify_center().text_size(t.fs(12.)).text_color(rgb(t.muted)).child("暂无K线数据");
     }
     let max_pan = total.saturating_sub(vis_len);
     let pan = pan.min(max_pan);

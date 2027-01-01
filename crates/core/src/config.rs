@@ -148,8 +148,8 @@ impl Settings {
     /// 字体档位缩放系数。
     pub fn font_scale_factor(&self) -> f32 {
         match self.font_scale.as_str() {
-            "small" => 0.92,
-            "large" => 1.08,
+            "small" => 0.88,
+            "large" => 1.15,
             _ => 1.0,
         }
     }

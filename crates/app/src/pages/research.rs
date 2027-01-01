@@ -33,23 +33,23 @@ impl VernierApp {
             kb_card = kb_card.child(divider(t))
                 .child(div().flex().flex_row().items_center().gap(px(6.)).flex_wrap()
                     .child(tag(t, if ans.mode == "llm" { "LLM · 带引用" } else { "抽取式 · 带引用" }, t.accent))
-                    .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child(ans.note.clone())))
-                .child(div().text_size(px(12.)).line_height(px(19.)).text_color(rgb(t.text)).child(ans.answer.clone()));
+                    .child(div().text_size(t.fs(10.5)).text_color(rgb(t.muted)).child(ans.note.clone())))
+                .child(div().text_size(t.fs(12.)).line_height(px(19.)).text_color(rgb(t.text)).child(ans.answer.clone()));
         }
         if !self.research.kb_hits.is_empty() {
-            kb_card = kb_card.child(divider(t)).child(div().text_size(px(11.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.muted)).child(format!("引用片段（{}）", self.research.kb_hits.len())));
+            kb_card = kb_card.child(divider(t)).child(div().text_size(t.fs(11.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.muted)).child(format!("引用片段（{}）", self.research.kb_hits.len())));
             for (i, h) in self.research.kb_hits.iter().take(5).enumerate() {
                 kb_card = kb_card.child(
                     div().flex().flex_col().gap(px(2.)).w_full().p(px(8.)).rounded(px(7.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border_soft))
                         .child(div().flex().flex_row().items_center().gap(px(6.)).flex_wrap()
                             .child(tag(t, format!("[{}]", i + 1), t.accent))
-                            .child(div().text_size(px(11.5)).font_weight(FontWeight::MEDIUM).text_color(rgb(t.text)).child(h.title.clone()))
-                            .child(div().text_size(px(10.)).text_color(rgb(t.faint)).child(format!("{} · {} · score {:.2}", h.source, h.date, h.score))))
-                        .child(div().text_size(px(11.)).text_color(rgb(t.muted)).child(h.text.chars().take(240).collect::<String>())),
+                            .child(div().text_size(t.fs(11.5)).font_weight(FontWeight::MEDIUM).text_color(rgb(t.text)).child(h.title.clone()))
+                            .child(div().text_size(t.fs(10.)).text_color(rgb(t.faint)).child(format!("{} · {} · score {:.2}", h.source, h.date, h.score))))
+                        .child(div().text_size(t.fs(11.)).text_color(rgb(t.muted)).child(h.text.chars().take(240).collect::<String>())),
                 );
             }
         } else if self.research.kb_answer.is_none() && !self.research.kb_running {
-            kb_card = kb_card.child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child("运行深度研究会自动把报告 Markdown 入库；也可同步当前股票真实公告与新闻。未配置 LLM 时返回检索片段与出处。"));
+            kb_card = kb_card.child(div().text_size(t.fs(10.5)).text_color(rgb(t.faint)).child("运行深度研究会自动把报告 Markdown 入库；也可同步当前股票真实公告与新闻。未配置 LLM 时返回检索片段与出处。"));
         }
         root = root.child(kb_card);
         if self.research.running {
@@ -59,8 +59,8 @@ impl VernierApp {
                 list = list.child(
                     div().flex().flex_row().items_center().gap(px(8.)).w_full()
                         .child(div().w(px(7.)).h(px(7.)).rounded(px(99.)).bg(rgb(if i == 0 { t.accent } else { t.border })).with_animation(("rs-step", i), Animation::new(Duration::from_millis(950)).repeat().with_easing(|x| if x < 0.5 { x * 2.0 } else { (1.0 - x) * 2.0 }), |el, d| el.opacity(0.4 + 0.6 * d)))
-                        .child(div().font_family("JetBrains Mono").text_size(px(10.5)).text_color(rgb(t.faint)).child(format!("0{}", i + 1)))
-                        .child(div().text_size(px(12.)).font_weight(FontWeight::MEDIUM).text_color(rgb(t.text)).child(*name))
+                        .child(div().font_family("JetBrains Mono").text_size(t.fs(10.5)).text_color(rgb(t.faint)).child(format!("0{}", i + 1)))
+                        .child(div().text_size(t.fs(12.)).font_weight(FontWeight::MEDIUM).text_color(rgb(t.text)).child(*name))
                         .child(div().flex_1().h(px(6.)).child(skeleton(t, if i == 0 { 0.35 } else { 0.18 }, 6.0))),
                 );
             }
@@ -78,14 +78,14 @@ impl VernierApp {
         let Some(rep) = self.research.report.clone() else {
             return root.child(card(t).child(
                 div().flex().flex_col().items_center().gap(px(8.)).py(px(24.)).w_full()
-                    .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child("深度研究报告"))
-                    .child(div().text_size(px(11.5)).text_color(rgb(t.muted)).child("六阶段证据链：数据采集 → 业务质量 → 估值与预期 → 资金筹码 → 风险校验 → 综合结论；证据与计算可追溯。"))
+                    .child(div().text_size(t.fs(13.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child("深度研究报告"))
+                    .child(div().text_size(t.fs(11.5)).text_color(rgb(t.muted)).child("六阶段证据链：数据采集 → 业务质量 → 估值与预期 → 资金筹码 → 风险校验 → 综合结论；证据与计算可追溯。"))
                     .child(div().flex().flex_row().gap(px(6.))
                         .child(btn(t, "rs-example", "一键研究示例：600519 贵州茅台", true, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                             this.research_input.update(cx, |i, cx| i.set_text("600519", cx));
                             this.run_research(cx);
                         }))))
-                    .when(!llm_ready, |d| d.child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child("未配置 DeepSeek API Key 时使用规则引擎生成；配置后可获得 DeepSeek 分阶段摘要与综合裁决。"))),
+                    .when(!llm_ready, |d| d.child(div().text_size(t.fs(10.5)).text_color(rgb(t.faint)).child("未配置 DeepSeek API Key 时使用规则引擎生成；配置后可获得 DeepSeek 分阶段摘要与综合裁决。"))),
             ));
         };
         let head = card(t)
@@ -112,14 +112,14 @@ impl VernierApp {
                 card(t)
                     .child(div().flex().flex_row().items_center().justify_between().gap(px(8.)).w_full()
                         .child(div().flex().flex_row().items_center().gap(px(8.))
-                            .child(div().flex().items_center().justify_center().w(px(24.)).h(px(24.)).rounded(px(7.)).bg(rgb(t.accent_soft)).border_1().border_color(rgb(t.accent)).text_color(rgb(t.accent_text)).text_size(px(11.)).font_weight(FontWeight::BOLD).child(format!("{}", i + 1)))
-                            .child(div().text_size(px(13.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(st.title.clone()))
-                            .child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child(st.stage.clone())))
+                            .child(div().flex().items_center().justify_center().w(px(24.)).h(px(24.)).rounded(px(7.)).bg(rgb(t.accent_soft)).border_1().border_color(rgb(t.accent)).text_color(rgb(t.accent_text)).text_size(t.fs(11.)).font_weight(FontWeight::BOLD).child(format!("{}", i + 1)))
+                            .child(div().text_size(t.fs(13.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(st.title.clone()))
+                            .child(div().text_size(t.fs(10.5)).text_color(rgb(t.faint)).child(st.stage.clone())))
                         .child(div().flex().flex_row().items_center().gap(px(4.))
                             .child(tag(t, format!("证据 {}", st.evidence_ids.len()), t.accent))
                             .child(tag(t, format!("计算 {}", st.calc_ids.len()), t.ma10))))
-                    .child(div().text_size(px(12.)).line_height(px(20.)).text_color(rgb(t.text)).child(st.summary.clone()))
-                    .when(!st.notes.is_empty(), |d| d.child({ let mut n = div().flex().flex_col().gap(px(2.)).w_full(); for x in &st.notes { n = n.child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child(format!("· {}", x))); } n })),
+                    .child(div().text_size(t.fs(12.)).line_height(px(20.)).text_color(rgb(t.text)).child(st.summary.clone()))
+                    .when(!st.notes.is_empty(), |d| d.child({ let mut n = div().flex().flex_col().gap(px(2.)).w_full(); for x in &st.notes { n = n.child(div().text_size(t.fs(10.5)).text_color(rgb(t.muted)).child(format!("· {}", x))); } n })),
             );
         }
         root = root.child(stages);
@@ -147,7 +147,7 @@ impl VernierApp {
         root = root.child(card(t).child(section_header(t, "计算记录", None).child(tag(t, format!("{} 条", rep.calcs.len()), t.ma10))).child(table_header(t, &calc_cols)).child(calc_rows));
         if !rep.conflicts.is_empty() {
             let mut c = div().flex().flex_col().gap(px(3.)).w_full();
-            for x in &rep.conflicts { c = c.child(div().text_size(px(12.)).text_color(rgb(t.warn)).child(format!("⚠ {}", x))); }
+            for x in &rep.conflicts { c = c.child(div().text_size(t.fs(12.)).text_color(rgb(t.warn)).child(format!("⚠ {}", x))); }
             root = root.child(card(t).child(section_header(t, "冲突与数据缺口", None).child(tag(t, format!("{} 条", rep.conflicts.len()), t.warn))).child(c));
         }
         root = root.child(card(t).child(section_header(t, "Markdown 报告", None).child(tag(t, "data/reports", t.muted))).child(code_block(t, &rep.report_md)));

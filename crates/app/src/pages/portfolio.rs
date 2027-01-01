@@ -63,7 +63,7 @@ impl VernierApp {
                 let alloc_card = card(t).flex_1().min_w(px(480.)).justify_between()
                     .child(section_header(t, "资产配置", None).child(tag(t, if s.holdings.is_empty() { "空仓 · 100% 现金".into() } else { format!("{} 只持仓 · 现金 {:.1}%", s.holdings.len(), cash_pct) }, t.muted)))
                     .child(donut_chart(t, items, 144.0))
-                    .child(div().text_size(px(11.5)).text_color(rgb(t.muted)).child(if s.holdings.is_empty() { "尚未建立持仓。录入交易流水或导入券商 CSV 后，将按真实行情计算权重、收益与风险。" } else { "按最新收盘价计算持仓权重；现金占比 = 可用现金 / 总资产。" }))
+                    .child(div().text_size(t.fs(11.5)).text_color(rgb(t.muted)).child(if s.holdings.is_empty() { "尚未建立持仓。录入交易流水或导入券商 CSV 后，将按真实行情计算权重、收益与风险。" } else { "按最新收盘价计算持仓权重；现金占比 = 可用现金 / 总资产。" }))
                     .child(div().flex().flex_row().gap(px(2.)).w_full()
                         .child(metric(t, "持仓数量", format!("{} 只", s.holdings.len()), None, None))
                         .child(metric(t, "现金占比", format!("{:.1}%", cash_pct), None, None))
@@ -85,16 +85,16 @@ impl VernierApp {
                             ("03", "生成风险体检", "VaR / 波动 / 相关性 / 压力测试"),
                         ] {
                             steps = steps.child(div().flex().flex_row().items_center().gap(px(8.)).w_full()
-                                .child(div().w(px(22.)).h(px(22.)).flex_none().flex().items_center().justify_center().rounded(px(6.)).bg(rgb(t.accent_soft)).text_size(px(10.)).font_family("JetBrains Mono").font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.accent_text)).child(idx))
+                                .child(div().w(px(22.)).h(px(22.)).flex_none().flex().items_center().justify_center().rounded(px(6.)).bg(rgb(t.accent_soft)).text_size(t.fs(10.)).font_family("JetBrains Mono").font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.accent_text)).child(idx))
                                 .child(div().flex().flex_col().gap(px(0.))
-                                    .child(div().text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(title))
-                                    .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child(desc))));
+                                    .child(div().text_size(t.fs(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(title))
+                                    .child(div().text_size(t.fs(10.5)).text_color(rgb(t.muted)).child(desc))));
                         }
                         steps
                     } else {
                         div().flex().flex_col().gap(px(5.)).w_full()
-                            .child(div().text_size(px(11.5)).text_color(rgb(t.text)).child(format!("前 3 大权重 {:.1}% · 集中度 HHI {:.2}", m.top3_weight, m.hhi)))
-                            .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child("相关性矩阵、行业暴露与压力情景可在「风险体检」查看。"))
+                            .child(div().text_size(t.fs(11.5)).text_color(rgb(t.text)).child(format!("前 3 大权重 {:.1}% · 集中度 HHI {:.2}", m.top3_weight, m.hhi)))
+                            .child(div().text_size(t.fs(10.5)).text_color(rgb(t.muted)).child("相关性矩阵、行业暴露与压力情景可在「风险体检」查看。"))
                     })
                     .child(btn(t, "pf-risk-shortcut", "查看风险体检", false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.portfolio.tab = 1; cx.notify(); })));
 
@@ -106,16 +106,16 @@ impl VernierApp {
                 if self.portfolio.ai_running {
                     ai_box = ai_box.child(div().flex().flex_row().items_center().gap(px(7.)).py(px(6.))
                         .child(icon(t, Icon::Sparkles, 14.0, t.accent))
-                        .child(div().text_size(px(11.5)).text_color(rgb(t.muted)).child("正在读取持仓、风险指标与最新行情，生成组合诊断…")));
+                        .child(div().text_size(t.fs(11.5)).text_color(rgb(t.muted)).child("正在读取持仓、风险指标与最新行情，生成组合诊断…")));
                 } else if let Some(c) = &self.portfolio.ai_comment {
-                    ai_box = ai_box.child(div().text_size(px(12.)).line_height(px(19.)).text_color(rgb(t.text)).child(c.clone()));
+                    ai_box = ai_box.child(div().text_size(t.fs(12.)).line_height(px(19.)).text_color(rgb(t.text)).child(c.clone()));
                 } else if let Some(e) = &self.portfolio.ai_error {
                     ai_box = ai_box.child(banner(t, &format!("AI 诊断失败：{e}"), t.warn));
                 } else {
                     ai_box = ai_box.child(div().flex().flex_row().items_center().justify_between().gap(px(8.)).w_full().py(px(4.))
                         .child(div().flex().flex_row().items_center().gap(px(7.))
                             .child(icon(t, Icon::Sparkles, 14.0, t.accent))
-                            .child(div().text_size(px(11.5)).text_color(rgb(t.muted)).child(if s.holdings.is_empty() { "建立持仓后，可生成组合风险、集中度与操作建议诊断。" } else { "基于当前持仓、风险指标与最新行情生成组合诊断。" })))
+                            .child(div().text_size(t.fs(11.5)).text_color(rgb(t.muted)).child(if s.holdings.is_empty() { "建立持仓后，可生成组合风险、集中度与操作建议诊断。" } else { "基于当前持仓、风险指标与最新行情生成组合诊断。" })))
                         .child(btn(t, "pf-ai-empty", "生成持仓诊断", false, s.holdings.is_empty()).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.run_portfolio_ai(cx)))));
                 }
                 root = root.child(card(t).child(section_header(t, "AI 持仓诊断", None).child(tag(t, "DeepSeek", if self.portfolio.ai_comment.is_some() { t.good } else { t.muted }))).child(ai_box));
@@ -179,24 +179,24 @@ impl VernierApp {
                 risk = risk
                     .child(divider(t))
                     .child(div().flex().flex_row().flex_wrap().gap(px(16.)).items_start().w_full()
-                        .child(div().flex().flex_col().gap(px(5.)).flex_1().min_w(px(300.)).child(div().text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child("风险贡献（方差占比）")).child(hbar_list(t, rc_bars, max_rc, t.accent)))
-                        .child(div().flex().flex_col().gap(px(5.)).flex_1().min_w(px(300.)).child(div().text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child("行业暴露")).child(hbar_list(t, ind_bars, max_ind, t.ma10))));
+                        .child(div().flex().flex_col().gap(px(5.)).flex_1().min_w(px(300.)).child(div().text_size(t.fs(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child("风险贡献（方差占比）")).child(hbar_list(t, rc_bars, max_rc, t.accent)))
+                        .child(div().flex().flex_col().gap(px(5.)).flex_1().min_w(px(300.)).child(div().text_size(t.fs(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child("行业暴露")).child(hbar_list(t, ind_bars, max_ind, t.ma10))));
                 if !m.correlation.is_empty() && m.symbols.len() <= 8 {
                     let mut grid = div().flex().flex_col().gap(px(2.)).w_full();
-                    let mut head = div().flex().flex_row().gap(px(2.)).child(div().w(px(96.)).flex_none().text_size(px(10.)).text_color(rgb(t.muted)).child("相关性"));
+                    let mut head = div().flex().flex_row().gap(px(2.)).child(div().w(px(96.)).flex_none().text_size(t.fs(10.)).text_color(rgb(t.muted)).child("相关性"));
                     for sym in &m.symbols {
-                        head = head.child(div().w(px(68.)).flex_none().text_size(px(10.)).text_color(rgb(t.muted)).child(sym.clone()));
+                        head = head.child(div().w(px(68.)).flex_none().text_size(t.fs(10.)).text_color(rgb(t.muted)).child(sym.clone()));
                     }
                     grid = grid.child(head);
                     for (i, row) in m.correlation.iter().enumerate() {
-                        let mut r = div().flex().flex_row().gap(px(2.)).child(div().w(px(96.)).flex_none().text_size(px(10.)).text_color(rgb(t.text)).child(m.symbols[i].clone()));
+                        let mut r = div().flex().flex_row().gap(px(2.)).child(div().w(px(96.)).flex_none().text_size(t.fs(10.)).text_color(rgb(t.text)).child(m.symbols[i].clone()));
                         for v in row {
                             let (bg, c) = if *v > 0.6 { (t.up_soft, t.up) } else if *v < -0.1 { (t.down_soft, t.down) } else { (t.surface2, t.muted) };
-                            r = r.child(div().w(px(68.)).flex_none().px(px(4.)).py(px(2.)).rounded(px(4.)).bg(rgb(bg)).text_size(px(10.)).text_color(rgb(c)).child(format!("{:.2}", v)));
+                            r = r.child(div().w(px(68.)).flex_none().px(px(4.)).py(px(2.)).rounded(px(4.)).bg(rgb(bg)).text_size(t.fs(10.)).text_color(rgb(c)).child(format!("{:.2}", v)));
                         }
                         grid = grid.child(r);
                     }
-                    risk = risk.child(divider(t)).child(div().text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child("相关性矩阵（近 180 日日收益）")).child(grid);
+                    risk = risk.child(divider(t)).child(div().text_size(t.fs(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child("相关性矩阵（近 180 日日收益）")).child(grid);
                 }
                 root = root.child(card(t).child(section_header(t, "风险体检", None)).child(risk));
             }
@@ -244,11 +244,11 @@ impl VernierApp {
                         .child(div().w(px(110.)).child(field(t, "数量（股）", self.trade_qty_input.clone())))
                         .child(btn(t, "pf-add", "保存流水", true, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.add_trade(cx)))))
                     .child(div().flex().flex_row().items_center().gap(px(8.)).flex_wrap()
-                        .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child("方向"))
+                        .child(div().text_size(t.fs(10.5)).text_color(rgb(t.muted)).child("方向"))
                         .child(chip_btn(t, "pf-side-buy", "买入", self.portfolio.side_buy).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.portfolio.side_buy = true; cx.notify(); })))
                         .child(chip_btn(t, "pf-side-sell", "卖出", !self.portfolio.side_buy).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.portfolio.side_buy = false; cx.notify(); })))
                         .child(div().w(px(1.)).h(px(16.)).bg(rgb(t.border_soft)))
-                        .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child("玩法"))
+                        .child(div().text_size(t.fs(10.5)).text_color(rgb(t.muted)).child("玩法"))
                         .child(play_chips));
                 root = root.child(form);
                 let import_card = card(t)
@@ -257,7 +257,7 @@ impl VernierApp {
                         .child(div().flex_1().min_w(px(320.)).child(field(t, "CSV 文件路径（支持 UTF-8 / GBK 编码）", self.trade_csv_input.clone())))
                         .child(btn_icon(t, "pf-pick-csv", Icon::Upload, "选择文件", false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.pick_trade_csv(cx))))
                         .child(btn(t, "pf-import-csv", "导入 CSV", true, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.import_trades(cx)))))
-                    .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child("自动识别表头列：成交日期、证券代码、证券名称、操作（买入/卖出）、成交价格、成交数量、手续费；示例：成交日期,证券代码,证券名称,操作,成交价格,成交数量,手续费"));
+                    .child(div().text_size(t.fs(10.5)).text_color(rgb(t.muted)).child("自动识别表头列：成交日期、证券代码、证券名称、操作（买入/卖出）、成交价格、成交数量、手续费；示例：成交日期,证券代码,证券名称,操作,成交价格,成交数量,手续费"));
                 root = root.child(import_card);
 
                 let mut trows = div().flex().flex_col().gap(px(1.)).w_full();
@@ -293,9 +293,9 @@ impl VernierApp {
                 root = root.child(card(t)
                     .child(section_header(t, "组合优化", Some("真实历史日收益协方差 · 对角收缩 20% · 最小方差 + 换手惩罚")).child(tag(t, format!("目标函数 min wᵀΣw · 单票≤{:.0}%", self.portfolio.opt_max_weight * 100.0), t.accent)))
                     .child(div().flex().flex_row().items_end().gap(px(8.)).flex_wrap().w_full()
-                        .child(div().flex().flex_col().gap(px(4.)).child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child("单票权重上限")).child(cap_seg))
+                        .child(div().flex().flex_col().gap(px(4.)).child(div().text_size(t.fs(10.5)).text_color(rgb(t.muted)).child("单票权重上限")).child(cap_seg))
                         .child(btn(t, "pf-opt-run", if self.portfolio.opt_running { "优化中…" } else { "生成优化权重" }, true, self.portfolio.opt_running).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.run_optimize(cx)))))
-                    .child(div().text_size(px(11.)).text_color(rgb(t.muted)).child("使用持仓（无持仓时用自选）真实日线估计协方差，在仅做多与单票上限约束下求解最小方差权重；不预测收益，不构成投资建议。")));
+                    .child(div().text_size(t.fs(11.)).text_color(rgb(t.muted)).child("使用持仓（无持仓时用自选）真实日线估计协方差，在仅做多与单票上限约束下求解最小方差权重；不预测收益，不构成投资建议。")));
                 if let Some(e) = &self.portfolio.opt_error {
                     root = root.child(banner(t, &format!("组合优化失败：{e}"), t.up));
                 }
@@ -311,7 +311,7 @@ impl VernierApp {
                             .child(stat(t, "有效持仓数", format!("{:.1}", o.effective_n), Some(format!("分散度 {:.2}", o.diversification)), None))
                             .child(stat(t, "单边换手", format!("{:.1}%", o.turnover), Some(format!("单票上限 {:.0}%", o.max_weight)), None))
                             .child(stat(t, "夏普估计", format!("{:.2}", o.sharpe), Some("无风险利率 2%".into()), None)))
-                        .child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child(o.note.clone())));
+                        .child(div().text_size(t.fs(10.5)).text_color(rgb(t.faint)).child(o.note.clone())));
                     let mut rows = div().flex().flex_col().gap(px(1.)).w_full()
                         .child(table_header(t, &[("股票", 0.0, true), ("当前权重", 82.0, false), ("目标权重", 82.0, false), ("调整", 76.0, false), ("日波动%", 76.0, false)]));
                     for (i, h) in o.holdings.iter().enumerate() {

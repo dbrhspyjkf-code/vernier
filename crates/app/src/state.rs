@@ -1090,7 +1090,7 @@ impl gpui::Render for TextInput {
             .bg(rgb(if focused { theme.surface } else { theme.surface2 }))
             .border_1()
             .border_color(rgb(if focused { theme.accent } else { theme.border_soft }))
-            .text_size(px(12.))
+            .text_size(theme.fs(12.))
             .text_color(rgb(theme.text))
             .overflow_hidden()
             .on_click(cx.listener(|this, _: &gpui::ClickEvent, window, cx| {

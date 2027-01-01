@@ -137,7 +137,7 @@ impl VernierApp {
                 last_date = date.clone();
                 rows = rows.child(div().flex().flex_row().items_center().gap(px(8.)).pt(px(8.)).pb(px(3.))
                     .child(div().w(px(3.)).h(px(10.)).rounded(px(99.)).bg(rgb(t.accent)))
-                    .child(div().text_size(px(11.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.muted)).child(date)));
+                    .child(div().text_size(t.fs(11.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.muted)).child(date)));
             }
             shown += 1;
             let time = n.time.chars().skip(11).take(5).collect::<String>();
@@ -151,7 +151,7 @@ impl VernierApp {
             let mut row = div().id(eid(format!("fast-{}-{i}", n.time))).flex().flex_row().items_start().gap(px(10.)).px(px(8.)).py(px(7.)).rounded(px(8.))
                 .when(shown % 2 == 0, |d| d.bg(rgb(t.row_alt)))
                 .when(read, |d| d.opacity(0.72))
-                .child(div().w(px(40.)).flex_none().text_size(px(10.5)).text_color(rgb(t.faint)).child(if time.is_empty() { n.time.chars().take(5).collect::<String>() } else { time }))
+                .child(div().w(px(40.)).flex_none().text_size(t.fs(10.5)).text_color(rgb(t.faint)).child(if time.is_empty() { n.time.chars().take(5).collect::<String>() } else { time }))
                 .child(div().w(px(3.)).h(px(13.)).flex_none().mt(px(2.)).rounded(px(99.)).bg(rgb(if starred { t.warn } else { t.accent })))
                 .child(
                     div().flex().flex_col().gap(px(3.)).flex_1().min_w(px(0.))
@@ -161,10 +161,10 @@ impl VernierApp {
                                 this.news.read.insert(key_read.clone());
                                 this.open_stock(sym.clone(), cx);
                             }))))
-                            .child(div().flex_1().min_w(px(0.)).text_size(px(12.)).font_weight(FontWeight::MEDIUM).text_color(rgb(t.text)).child(n.title.clone())))
+                            .child(div().flex_1().min_w(px(0.)).text_size(t.fs(12.)).font_weight(FontWeight::MEDIUM).text_color(rgb(t.text)).child(n.title.clone())))
                         .when(!summary_clean.is_empty(), |d| {
                             let sum = if summary_clean.chars().count() > 140 { format!("{}…", summary_clean.chars().take(140).collect::<String>()) } else { summary_clean.clone() };
-                            d.child(div().w_full().text_size(px(11.5)).line_height(px(17.)).text_color(rgb(t.muted)).child(sum))
+                            d.child(div().w_full().text_size(t.fs(11.5)).line_height(px(17.)).text_color(rgb(t.muted)).child(sum))
                         }),
                 )
                 .child(chip_btn(t, eid(format!("fast-star-{i}")), if starred { "★" } else { "☆" }, starred).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.toggle_news_star(&key_star, cx))));
@@ -193,8 +193,8 @@ impl VernierApp {
                 .when(i % 2 == 1, |d| d.bg(rgb(t.row_alt)))
                 .child(tag(t, &n.source, t.warn))
                 .when(!sym.is_empty(), |d| d.child(tag(t, &sym, t.accent)))
-                .child(div().w(px(172.)).flex_none().text_size(px(10.5)).text_color(rgb(t.faint)).child(announcement_time(n)))
-                .child(div().flex_1().min_w(px(0.)).text_size(px(12.)).text_color(rgb(t.text)).child(n.title.clone()));
+                .child(div().w(px(172.)).flex_none().text_size(t.fs(10.5)).text_color(rgb(t.faint)).child(announcement_time(n)))
+                .child(div().flex_1().min_w(px(0.)).text_size(t.fs(12.)).text_color(rgb(t.text)).child(n.title.clone()));
             if clickable {
                 let sym2 = sym.clone();
                 row = row.cursor_pointer()
@@ -205,7 +205,7 @@ impl VernierApp {
         }
         card(t)
             .child(section_header(t, "全市场最新公告", None).child(div().flex().flex_row().items_center().gap(px(6.)).child(tag(t, "公告日口径", t.warn)).child(tag(t, format!("{} 条", self.news.announcements.len()), t.warn))))
-            .child(div().text_size(px(10.5)).text_color(rgb(t.faint)).pb(px(4.)).child("日期为交易所公告日（盘后披露公告的公告日可能为次一交易日）；列表按源站最新发布时间排序，不修改原始公告日期。"))
+            .child(div().text_size(t.fs(10.5)).text_color(rgb(t.faint)).pb(px(4.)).child("日期为交易所公告日（盘后披露公告的公告日可能为次一交易日）；列表按源站最新发布时间排序，不修改原始公告日期。"))
             .child(rows)
     }
 
@@ -246,7 +246,7 @@ impl VernierApp {
             ];
             rows = rows.child(table_row_clickable(t, eid(format!("lhb-{i}")), &cells, i % 2 == 1).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.select_lhb(item.clone(), cx))));
             if selected {
-                rows = rows.child(div().text_size(px(10.)).text_color(rgb(t.accent)).px(px(8.)).pb(px(4.)).child("已选中：查看下方席位明细"));
+                rows = rows.child(div().text_size(t.fs(10.)).text_color(rgb(t.accent)).px(px(8.)).pb(px(4.)).child("已选中：查看下方席位明细"));
             }
         }
         let table_card = card(t).child(section_header(t, "龙虎榜（同股多原因已合并）", None).child(tag(t, format!("{} 条 · 点击查看席位", self.news.lhb.len()), t.warn))).child(table_header(t, &cols)).child(rows);
@@ -266,15 +266,15 @@ impl VernierApp {
                     if list.is_empty() {
                         continue;
                     }
-                    seats_box = seats_box.child(div().text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(if side == "买入" { t.up } else { t.down })).pt(px(4.)).child(format!("{}前五营业部", side)));
+                    seats_box = seats_box.child(div().text_size(t.fs(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(if side == "买入" { t.up } else { t.down })).pt(px(4.)).child(format!("{}前五营业部", side)));
                     for (i, s) in list.iter().enumerate() {
                         seats_box = seats_box.child(
                             div().flex().flex_row().items_center().gap(px(8.)).w_full().px(px(8.)).py(px(5.)).rounded(px(6.)).when(i % 2 == 1, |d| d.bg(rgb(t.row_alt)))
                                 .child(tag(t, &s.side, if s.side == "买入" { t.up } else { t.down }))
-                                .child(div().flex_1().min_w(px(0.)).text_size(px(11.5)).text_color(rgb(t.text)).child(s.name.clone()))
-                                .child(div().w(px(88.)).flex_none().text_size(px(11.)).text_color(rgb(t.muted)).child(format!("买 {}", money(s.buy))))
-                                .child(div().w(px(88.)).flex_none().text_size(px(11.)).text_color(rgb(t.muted)).child(format!("卖 {}", money(s.sell))))
-                                .child(div().w(px(88.)).flex_none().text_size(px(11.)).font_weight(FontWeight::MEDIUM).text_color(rgb(if s.net >= 0.0 { t.up } else { t.down })).child(format!("净 {}", money(s.net)))),
+                                .child(div().flex_1().min_w(px(0.)).text_size(t.fs(11.5)).text_color(rgb(t.text)).child(s.name.clone()))
+                                .child(div().w(px(88.)).flex_none().text_size(t.fs(11.)).text_color(rgb(t.muted)).child(format!("买 {}", money(s.buy))))
+                                .child(div().w(px(88.)).flex_none().text_size(t.fs(11.)).text_color(rgb(t.muted)).child(format!("卖 {}", money(s.sell))))
+                                .child(div().w(px(88.)).flex_none().text_size(t.fs(11.)).font_weight(FontWeight::MEDIUM).text_color(rgb(if s.net >= 0.0 { t.up } else { t.down })).child(format!("净 {}", money(s.net)))),
                         );
                     }
                 }
@@ -299,19 +299,19 @@ impl VernierApp {
         };
         let mut theme_rows = div().flex().flex_col().gap(px(4.)).w_full();
         if themes.is_empty() {
-            theme_rows = theme_rows.child(div().text_size(px(11.)).text_color(rgb(t.faint)).child("板块数据加载中；刷新行情总览后显示。"));
+            theme_rows = theme_rows.child(div().text_size(t.fs(11.)).text_color(rgb(t.faint)).child("板块数据加载中；刷新行情总览后显示。"));
         }
         for th in &themes {
             theme_rows = theme_rows.child(
                 div().flex().flex_row().items_center().gap(px(6.)).px(px(7.)).py(px(5.)).rounded(px(6.)).bg(rgb(t.surface2))
-                    .child(div().flex_1().min_w(px(0.)).text_size(px(11.5)).font_weight(FontWeight::MEDIUM).text_color(rgb(t.text)).child(th.name.clone()))
-                    .child(div().font_family("JetBrains Mono").text_size(px(11.)).text_color(rgb(t.change_color(th.change_pct))).child(format!("{:+.2}%", th.change_pct)))
-                    .child(div().w(px(34.)).text_size(px(10.)).text_color(rgb(t.heat_color(th.heat))).child(format!("{:.0}", th.heat))),
+                    .child(div().flex_1().min_w(px(0.)).text_size(t.fs(11.5)).font_weight(FontWeight::MEDIUM).text_color(rgb(t.text)).child(th.name.clone()))
+                    .child(div().font_family("JetBrains Mono").text_size(t.fs(11.)).text_color(rgb(t.change_color(th.change_pct))).child(format!("{:+.2}%", th.change_pct)))
+                    .child(div().w(px(34.)).text_size(t.fs(10.)).text_color(rgb(t.heat_color(th.heat))).child(format!("{:.0}", th.heat))),
             );
         }
         let mut hot_rows = div().flex().flex_col().gap(px(2.)).w_full();
         if hot_stocks.is_empty() {
-            hot_rows = hot_rows.child(div().text_size(px(11.)).text_color(rgb(t.faint)).child("成交额榜加载中…"));
+            hot_rows = hot_rows.child(div().text_size(t.fs(11.)).text_color(rgb(t.faint)).child("成交额榜加载中…"));
         }
         for (i, s) in hot_stocks.iter().enumerate() {
             let sym = s.symbol.clone();
@@ -319,13 +319,13 @@ impl VernierApp {
                 div().id(eid(format!("news-hot-{i}-{sym}"))).flex().flex_row().items_center().gap(px(6.)).px(px(6.)).py(px(4.)).rounded(px(5.)).cursor_pointer()
                     .hover(move |st| st.bg(rgb(t.surface2)))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.open_stock(sym.clone(), cx)))
-                    .child(div().flex_1().min_w(px(0.)).text_size(px(11.5)).text_color(rgb(t.text)).child(format!("{} {}", s.symbol, s.name)))
-                    .child(div().font_family("JetBrains Mono").text_size(px(10.5)).text_color(rgb(t.change_color(s.change_pct))).child(format!("{:+.2}%", s.change_pct))),
+                    .child(div().flex_1().min_w(px(0.)).text_size(t.fs(11.5)).text_color(rgb(t.text)).child(format!("{} {}", s.symbol, s.name)))
+                    .child(div().font_family("JetBrains Mono").text_size(t.fs(10.5)).text_color(rgb(t.change_color(s.change_pct))).child(format!("{:+.2}%", s.change_pct))),
             );
         }
         let mut lhb_rows = div().flex().flex_col().gap(px(2.)).w_full();
         if self.news.lhb.is_empty() {
-            lhb_rows = lhb_rows.child(div().text_size(px(11.)).text_color(rgb(t.faint)).child("暂无龙虎榜"));
+            lhb_rows = lhb_rows.child(div().text_size(t.fs(11.)).text_color(rgb(t.faint)).child("暂无龙虎榜"));
         }
         for (i, l) in self.news.lhb.iter().take(5).enumerate() {
             let sym = l.symbol.clone();
@@ -333,8 +333,8 @@ impl VernierApp {
                 div().id(eid(format!("news-lhb-{i}-{sym}"))).flex().flex_row().items_center().gap(px(6.)).px(px(6.)).py(px(4.)).rounded(px(5.)).cursor_pointer()
                     .hover(move |st| st.bg(rgb(t.surface2)))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.open_stock(sym.clone(), cx)))
-                    .child(div().flex_1().min_w(px(0.)).text_size(px(11.5)).text_color(rgb(t.text)).child(format!("{} {}", l.symbol, l.name)))
-                    .child(div().font_family("JetBrains Mono").text_size(px(10.5)).text_color(rgb(if l.net_buy >= 0.0 { t.up } else { t.down })).child(money(l.net_buy))),
+                    .child(div().flex_1().min_w(px(0.)).text_size(t.fs(11.5)).text_color(rgb(t.text)).child(format!("{} {}", l.symbol, l.name)))
+                    .child(div().font_family("JetBrains Mono").text_size(t.fs(10.5)).text_color(rgb(if l.net_buy >= 0.0 { t.up } else { t.down })).child(money(l.net_buy))),
             );
         }
         div().flex().flex_col().gap(px(10.)).w_full()

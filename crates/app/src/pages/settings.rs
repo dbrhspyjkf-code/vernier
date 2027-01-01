@@ -11,8 +11,8 @@ fn seg_row(t: crate::theme::Theme, label: &str, desc: impl Into<String>, control
     div().id(SharedString::from(format!("set-row-{label}"))).flex().flex_row().items_center().justify_between().gap(px(12.)).w_full().px(px(12.)).py(px(9.))
         .rounded(px(8.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border_soft))
         .child(div().flex().flex_col().gap(px(2.)).flex_1().min_w(px(0.))
-            .child(div().text_size(px(12.5)).font_weight(FontWeight::MEDIUM).text_color(rgb(t.text)).child(label.to_string()))
-            .child(div().text_size(px(11.)).line_height(px(16.)).text_color(rgb(t.muted)).child(desc.into())))
+            .child(div().text_size(t.fs(12.5)).font_weight(FontWeight::MEDIUM).text_color(rgb(t.text)).child(label.to_string()))
+            .child(div().text_size(t.fs(11.)).line_height(px(16.)).text_color(rgb(t.muted)).child(desc.into())))
         .child(control)
 }
 
@@ -72,7 +72,7 @@ impl VernierApp {
                     }))
                     .when(active, |d| d.child(div().absolute().left(px(0.)).top(px(7.)).w(px(3.)).h(px(18.)).rounded(px(99.)).bg(rgb(t.accent))))
                     .child(icon(t, ic, 15.0, if active { t.accent_text } else { t.muted }))
-                    .child(div().text_size(px(12.5)).font_weight(if active { FontWeight::SEMIBOLD } else { FontWeight::NORMAL }).text_color(rgb(if active { t.accent_text } else { t.muted })).child(label)),
+                    .child(div().text_size(t.fs(12.5)).font_weight(if active { FontWeight::SEMIBOLD } else { FontWeight::NORMAL }).text_color(rgb(if active { t.accent_text } else { t.muted })).child(label)),
             );
         }
         let search_box = div().flex().flex_row().items_center().gap(px(6.)).px(px(8.)).h(px(32.)).rounded(px(7.))
@@ -85,7 +85,7 @@ impl VernierApp {
             .child(divider(t))
             .child(div().flex().flex_row().items_center().gap(px(5.)).px(px(4.)).pb(px(2.))
                 .child(div().w(px(5.)).h(px(5.)).rounded(px(99.)).bg(rgb(t.good)))
-                .child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child("改动自动保存到本地")));
+                .child(div().text_size(t.fs(10.5)).text_color(rgb(t.faint)).child("改动自动保存到本地")));
 
         let search_items: &[(&str, &str, usize)] = &[
             ("通用", "自动刷新间隔", 0),
@@ -156,7 +156,7 @@ impl VernierApp {
                             cx.notify();
                         }))
                         .child(tag(t, *cat, t.accent))
-                        .child(div().flex_1().text_size(px(12.5)).text_color(rgb(t.text)).child(*item))
+                        .child(div().flex_1().text_size(t.fs(12.5)).text_color(rgb(t.text)).child(*item))
                         .child(icon(t, Icon::ChevronRight, 14.0, t.faint)),
                 );
             }
@@ -295,7 +295,7 @@ impl VernierApp {
                                     .child(div().flex().flex_row().gap(px(4.)).h(px(16.)).child(div().flex_1().rounded(px(3.)).bg(rgb(th.accent))).child(div().w(px(28.)).rounded(px(3.)).bg(rgb(th.up))).child(div().w(px(28.)).rounded(px(3.)).bg(rgb(th.down))))
                                     .child(div().h(px(12.)).w_full().rounded(px(3.)).bg(rgb(th.surface)))
                                     .child(div().h(px(12.)).w(gpui::relative(0.7)).rounded(px(3.)).bg(rgb(th.surface2)))))
-                            .child(div().text_size(px(11.)).text_color(rgb(th.text)).child(name)),
+                            .child(div().text_size(t.fs(11.)).text_color(rgb(th.text)).child(name)),
                     );
                 }
                 content = content.child(
@@ -306,7 +306,7 @@ impl VernierApp {
                             .child(seg_row(t, "主题模式", if mode == "system" { "跟随 Windows 应用外观自动切换浅色 / 深色" } else if dark { "当前使用深色主题" } else { "当前使用浅色主题（默认）" }, tag(t, match mode.as_str() { "dark" => "深色", "system" => "跟随系统", _ => "浅色" }, t.accent)))
                             .child(seg_row(t, "涨跌配色", "A 股默认红涨绿跌，可切换为绿涨红跌；同步作用于行情、K 线与图表。", color_seg))
                             .child(seg_row(t, "界面密度", "调整组件圆角与控件间距（gpui-component 控件即时生效）。", density_seg))
-                            .child(seg_row(t, "字体大小", "调整正文字号与等宽数字字号（gpui-component 控件即时生效）。", font_seg))
+                            .child(seg_row(t, "字体大小", "调整全部界面字号（含等宽数字与图表标注），切换后立即生效。", font_seg))
                             .child(seg_row(t, "数字字体", "价格、涨跌幅与指标统一使用等宽字体 JetBrains Mono，避免跳动。", tag(t, "JetBrains Mono", t.muted)))
                             .child(seg_row(t, "排序与对齐", "表格列左对齐、数值右对齐；列表保持固定行高，避免虚拟滚动抖动。", tag(t, "已启用", t.good)))),
                 );
@@ -361,7 +361,7 @@ impl VernierApp {
                         .child(div().flex().flex_row().items_center().justify_between().gap(px(8.)).flex_wrap().w_full()
                             .child(div().flex().flex_row().items_center().gap(px(7.))
                                 .child(icon(t, Icon::Database, 15.0, t.accent))
-                                .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child("历史行情数据库")))
+                                .child(div().text_size(t.fs(14.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child("历史行情数据库")))
                             .child(div().flex().flex_row().items_center().gap(px(6.))
                                 .child(tag(t, "SQLite", t.muted))
                                 .child(tag(t, if st.running { "同步中" } else { "就绪" }, if st.running { t.warn } else { t.good }))
@@ -378,7 +378,7 @@ impl VernierApp {
                             .child(metric(t, "更新时间", if st.updated_at.len() >= 19 { st.updated_at[11..19].to_string() } else { "--".into() }, None, None)))
                         .child(progress(t, pct, t.accent))
                         .when(st.running || st.failed > 0 || st.daily_bars == 0, |d| {
-                            d.child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child(st.message.clone()))
+                            d.child(div().text_size(t.fs(10.5)).text_color(rgb(t.muted)).child(st.message.clone()))
                         }),
                 );
                 let tasks = self.store.schedules();
@@ -395,9 +395,9 @@ impl VernierApp {
                         div().flex().flex_row().items_center().justify_between().gap(px(8.)).flex_wrap().w_full().px(px(10.)).py(px(8.)).rounded(px(8.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border_soft))
                             .child(div().flex().flex_col().gap(px(2.)).flex_1().min_w(px(260.))
                                 .child(div().flex().flex_row().items_center().gap(px(6.)).flex_wrap()
-                                    .child(div().text_size(px(12.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(task.name.clone()))
+                                    .child(div().text_size(t.fs(12.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(task.name.clone()))
                                     .child(tag(t, task.kind.clone(), t.muted)))
-                                .child(div().text_size(px(10.5)).text_color(rgb(status_color)).child(detail)))
+                                .child(div().text_size(t.fs(10.5)).text_color(rgb(status_color)).child(detail)))
                             .child(div().flex().flex_row().items_center().gap(px(5.))
                                 .child(chip_btn(t, eid(format!("sched-toggle-{}", task.id)), if on { "已启用" } else { "已停用" }, on).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.toggle_schedule_task(&id_on, cx))))
                                 .child(btn(t, eid(format!("sched-run-{}", task.id)), if running { "运行中…" } else { "立即执行" }, false, running).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.run_schedule_now(&id_run, cx))))),
@@ -406,7 +406,7 @@ impl VernierApp {
                 content = content.child(card(t)
                     .child(section_header(t, "定时任务", Some("应用运行期间每 5 秒检查到期任务；结果写入 data/schedules.json")).child(tag(t, format!("{} 项", tasks.len()), t.accent)))
                     .child(sched_list)
-                    .child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child("默认开启「结算历史决策」；复盘刷新与全市场历史同步默认关闭，可按需开启。任务在本地执行，关闭应用后不会触发。")));
+                    .child(div().text_size(t.fs(10.5)).text_color(rgb(t.faint)).child("默认开启「结算历史决策」；复盘刷新与全市场历史同步默认关闭，可按需开启。任务在本地执行，关闭应用后不会触发。")));
                 content = content.child(card(t).child(section_header(t, "数据说明", None)).child(div().flex().flex_col().gap(px(6.)).w_full()
                     .child(seg_row(t, "复权方式", "日 K 线使用前复权，回测与指标基于同一份 SQLite 历史数据。", tag(t, "前复权", t.muted)))
                     .child(seg_row(t, "回测数据范围", "回测读取最近 420 个交易日；股票池不足时自动扩充候选池，避免退化为单股买入持有。", tag(t, "真实历史", t.good)))
@@ -416,7 +416,7 @@ impl VernierApp {
                 let llm = self.settings.llm_with_proxy();
                 let provider_label = vernier_core::llm::presets().iter().find(|p| p.id == llm.provider).map(|p| p.label).unwrap_or("自定义");
                 let mut preset_row = div().flex().flex_row().items_center().gap(px(6.)).flex_wrap().w_full()
-                    .child(div().text_size(px(11.)).text_color(rgb(t.muted)).child("服务商"));
+                    .child(div().text_size(t.fs(11.)).text_color(rgb(t.muted)).child("服务商"));
                 for p in vernier_core::llm::presets() {
                     let id = p.id;
                     let label = p.label;
@@ -427,7 +427,7 @@ impl VernierApp {
                     .child(div().flex().flex_row().items_center().justify_between().w_full()
                         .child(div().flex().flex_row().items_center().gap(px(7.))
                             .child(icon(t, Icon::Sparkles, 15.0, t.accent))
-                            .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(format!("AI 模型 · {provider_label}"))))
+                            .child(div().text_size(t.fs(14.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(format!("AI 模型 · {provider_label}"))))
                         .child(div().flex().flex_row().items_center().gap(px(6.))
                             .child(tag(t, if llm.is_ready() { "已配置" } else { "未配置" }, if llm.is_ready() { t.good } else { t.warn }))
                             .child(btn_icon(t, "set-llm-test", Icon::Zap, if self.settings_state.testing_llm { "测试中…" } else { "测试连接" }, false, self.settings_state.testing_llm).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.test_llm(cx))))))
@@ -464,7 +464,7 @@ impl VernierApp {
                     .child(div().flex().flex_row().items_center().justify_between().gap(px(8.)).flex_wrap().w_full()
                         .child(div().flex().flex_row().items_center().gap(px(7.))
                             .child(icon(t, Icon::Zap, 15.0, t.accent))
-                            .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child("本地 API / MCP")))
+                            .child(div().text_size(t.fs(14.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child("本地 API / MCP")))
                         .child(div().flex().flex_row().items_center().gap(px(6.))
                             .child(tag(t, if running { "运行中" } else { "未启动" }, if running { t.good } else { t.warn }))
                             .child(chip_btn(t, "set-api-auto", if auto_api { "随应用启动" } else { "手动启动" }, auto_api).on_click(cx.listener(|this, _: &ClickEvent, _, cx| { this.settings.auto_start_api = !this.settings.auto_start_api; this.store.save_settings(&this.settings); cx.notify(); })))
@@ -476,7 +476,7 @@ impl VernierApp {
                     .child(div().flex().flex_row().gap(px(10.)).flex_wrap().items_start().w_full()
                         .child(div().flex().flex_col().gap(px(6.)).flex_1().min_w(px(420.))
                             .child(div().flex().flex_row().items_center().justify_between().w_full()
-                                .child(div().text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.muted)).child("REST 端点"))
+                                .child(div().text_size(t.fs(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.muted)).child("REST 端点"))
                                 .child(btn(t, "set-api-copy-ep", "复制", false, false).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                                     cx.write_to_clipboard(gpui::ClipboardItem::new_string(ep_copy.clone()));
                                     this.set_toast("已复制 REST 端点", cx);
@@ -484,7 +484,7 @@ impl VernierApp {
                             .child(code_block(t, endpoints)))
                         .child(div().flex().flex_col().gap(px(6.)).flex_1().min_w(px(380.))
                             .child(div().flex().flex_row().items_center().justify_between().w_full()
-                                .child(div().text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.muted)).child("MCP 配置"))
+                                .child(div().text_size(t.fs(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.muted)).child("MCP 配置"))
                                 .child(btn(t, "set-api-copy-mcp", "复制", false, false).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                                     cx.write_to_clipboard(gpui::ClipboardItem::new_string(mcp_copy.clone()));
                                     this.set_toast("已复制 MCP 配置", cx);
@@ -538,12 +538,12 @@ impl VernierApp {
                                 this.store.save_settings(&this.settings);
                                 this.set_toast(format!("触发弹窗提示：{}", if this.settings.notify_popup { "开启" } else { "关闭" }), cx);
                             })))
-                        .child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child("通知开关只控制触发时是否弹出提示，不影响规则本身与「信号预警」页的触发记录。"))
+                        .child(div().text_size(t.fs(10.5)).text_color(rgb(t.faint)).child("通知开关只控制触发时是否弹出提示，不影响规则本身与「信号预警」页的触发记录。"))
                         .child(divider(t))
                         .child(div().flex().flex_row().items_center().justify_between().gap(px(8.)).w_full()
                             .child(div().flex().flex_row().items_center().gap(px(7.))
                                 .child(icon(t, Icon::Send, 14.0, t.accent))
-                                .child(div().text_size(px(12.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child("Webhook 推送")))
+                                .child(div().text_size(t.fs(12.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child("Webhook 推送")))
                             .child(chip_btn(t, "set-webhook-toggle", if webhook_on { "已启用" } else { "未启用" }, webhook_on).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                 this.settings.webhook_enabled = !this.settings.webhook_enabled;
                                 this.store.save_settings(&this.settings);
@@ -554,7 +554,7 @@ impl VernierApp {
                             .child(div().flex_1().min_w(px(240.)).child(field(t, "Webhook URL", self.webhook_url_input.clone())))
                             .child(btn(t, "set-webhook-save", "保存", false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.save_webhook_settings(cx))))
                             .child(btn_icon(t, "set-webhook-test", Icon::Zap, if webhook_testing { "发送中…" } else { "测试" }, false, webhook_testing).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.test_webhook(cx)))))
-                        .child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child("触发记录会异步推送到该地址；飞书/企微/钉钉机器人如启用关键词校验，请将关键词设为 Vernier。"))
+                        .child(div().text_size(t.fs(10.5)).text_color(rgb(t.faint)).child("触发记录会异步推送到该地址；飞书/企微/钉钉机器人如启用关键词校验，请将关键词设为 Vernier。"))
                         .when_some(self.settings_state.webhook_message.clone(), |d, m| d.child(banner(t, &m, if m.starts_with("发送成功") { t.good } else { t.up })))
                         .child(btn_icon(t, "set-go-signal", Icon::Bell, "前往信号预警", true, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.navigate(crate::state::Page::Signal, cx)))))
                     .child(card(t).child(section_header(t, "近期触发", None).child(tag(t, format!("{} 条", self.signal.events.len()), t.muted)))
@@ -562,8 +562,8 @@ impl VernierApp {
                         .child({ let mut list = div().flex().flex_col().gap(px(4.)).w_full();
                             for (i, e) in self.signal.events.iter().take(6).enumerate() {
                                 list = list.child(div().flex().flex_row().items_center().gap(px(8.)).px(px(8.)).py(px(6.)).rounded(px(6.)).when(i % 2 == 1, |d| d.bg(rgb(t.row_alt)))
-                                    .child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child(e.time.clone()))
-                                    .child(div().flex_1().text_size(px(11.5)).text_color(rgb(t.text)).child(e.message.clone())));
+                                    .child(div().text_size(t.fs(10.5)).text_color(rgb(t.faint)).child(e.time.clone()))
+                                    .child(div().flex_1().text_size(t.fs(11.5)).text_color(rgb(t.text)).child(e.message.clone())));
                             }
                             list }));
             }
@@ -587,7 +587,7 @@ impl VernierApp {
                     nav_list = nav_list.child(
                         div().flex().flex_row().items_center().gap(px(10.)).px(px(8.)).py(px(6.)).rounded(px(5.)).when(i % 2 == 1, |d| d.bg(rgb(t.row_alt)))
                             .child(div().w(px(120.)).flex_none().child(kbd(t, k)))
-                            .child(div().text_size(px(12.)).text_color(rgb(t.text)).child(*desc)),
+                            .child(div().text_size(t.fs(12.)).text_color(rgb(t.text)).child(*desc)),
                     );
                 }
                 let rows: [(&str, &str); 11] = [
@@ -608,12 +608,12 @@ impl VernierApp {
                     list = list.child(
                         div().flex().flex_row().items_center().gap(px(10.)).px(px(8.)).py(px(6.)).rounded(px(5.)).when(i % 2 == 1, |d| d.bg(rgb(t.row_alt)))
                             .child(div().w(px(150.)).flex_none().child(kbd(t, k)))
-                            .child(div().text_size(px(12.)).text_color(rgb(t.text)).child(*desc)),
+                            .child(div().text_size(t.fs(12.)).text_color(rgb(t.text)).child(*desc)),
                     );
                 }
                 content = content
                     .child(card(t).child(section_header(t, "页面切换快捷键", None).child(tag(t, "1–9 / 0 / - / =", t.accent))).child(nav_list)
-                        .child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child("在输入框中输入数字或符号时不会触发切页；焦点离开输入框后快捷键生效。")))
+                        .child(div().text_size(t.fs(10.5)).text_color(rgb(t.faint)).child("在输入框中输入数字或符号时不会触发切页；焦点离开输入框后快捷键生效。")))
                     .child(card(t).child(section_header(t, "编辑与图表快捷键", None)).child(list));
             }
             8 => {
@@ -625,7 +625,7 @@ impl VernierApp {
                     .child(kv(t, "配置文件", format!("{}{}", data_path, "\\settings.json"), None))
                     .child(kv(t, "API Key 存储", "settings.json 明文保存（界面掩码显示），请勿分享 data 目录或导出文件".into(), Some(t.warn)))
                     .child(divider(t))
-                    .child(div().text_size(px(11.5)).text_color(rgb(t.muted)).child("除调用公开行情接口与 DeepSeek（仅在配置 Key 且启用 AI 功能时）外，数据不会离开本机；本地 API 仅监听 127.0.0.1 并需要 Bearer Token。"))
+                    .child(div().text_size(t.fs(11.5)).text_color(rgb(t.muted)).child("除调用公开行情接口与 DeepSeek（仅在配置 Key 且启用 AI 功能时）外，数据不会离开本机；本地 API 仅监听 127.0.0.1 并需要 Bearer Token。"))
                     .child(div().flex().flex_row().gap(px(6.)).flex_wrap().w_full()
                         .child(btn_icon(t, "set-export-json", Icon::Download, "导出设置 JSON", false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.export_settings_json(cx))))
                         .child(btn_icon(t, "set-import-json", Icon::Upload, "导入设置 JSON", false, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.choose_settings_import(cx))))
@@ -638,7 +638,7 @@ impl VernierApp {
                         }))));
                 let backup_card = card(t)
                     .child(section_header(t, "设置备份格式", None).child(tag(t, "JSON", t.muted)))
-                    .child(div().text_size(px(11.5)).text_color(rgb(t.muted)).child("导出文件位于数据目录 exports/ 下，包含 API Key 明文；导入前请确认来源可信。导入后主题、代理、刷新、AI、API 与通知偏好即时生效。"));
+                    .child(div().text_size(t.fs(11.5)).text_color(rgb(t.muted)).child("导出文件位于数据目录 exports/ 下，包含 API Key 明文；导入前请确认来源可信。导入后主题、代理、刷新、AI、API 与通知偏好即时生效。"));
                 content = content.child(privacy_card).child(backup_card);
             }
             _ => {
@@ -656,7 +656,7 @@ impl VernierApp {
                             .child(btn(t, "about-design", "设计说明", false, false).on_click(cx.listener(|_this, _: &ClickEvent, _, cx| cx.open_url("https://github.com/yaoyue123/vernier/blob/main/docs/DESIGN.zh-CN.md")))))
                         .when_some(self.settings_state.update_message.clone(), |d, m| d.child(banner(t, &m, if m.starts_with("发现") { t.accent } else { t.good })))
                         .child(divider(t))
-                        .child(div().text_size(px(11.)).text_color(rgb(t.muted)).child("Vernier·微尔 — 量出零头看清市场。A股智能投研终端，本软件仅供研究学习，不构成投资建议。")),
+                        .child(div().text_size(t.fs(11.)).text_color(rgb(t.muted)).child("Vernier·微尔 — 量出零头看清市场。A股智能投研终端，本软件仅供研究学习，不构成投资建议。")),
                 );
             }
         }

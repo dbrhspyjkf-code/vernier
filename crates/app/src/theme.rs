@@ -1,6 +1,8 @@
 //! 浅色 / 深色双主题。所有界面颜色仅从 Theme 取值，切换主题即时生效。
 //! 设计令牌对齐 Vernier UI 原型：默认浅色（#EDF0F5 底 / #FFFFFF 卡 / #1B66E8 主色 / 涨 #D92D3A / 跌 #07856F），深色为可选主题。
 
+use gpui::{Pixels, px};
+
 #[derive(Clone, Copy, Debug)]
 pub struct Theme {
     pub bg: u32,
@@ -32,6 +34,8 @@ pub struct Theme {
     pub ma20: u32,
     pub ma60: u32,
     pub chart_bg: u32,
+    /// 字体大小档位系数（设置 → 外观 → 字体大小），所有界面字号经 `fs()` 按它换算。
+    pub font_scale: f32,
 }
 
 impl Theme {
@@ -66,6 +70,7 @@ impl Theme {
             ma20: 0x9D8FFF,
             ma60: 0x3D84F5,
             chart_bg: 0x0E131C,
+            font_scale: 1.0,
         }
     }
 
@@ -100,7 +105,13 @@ impl Theme {
             ma20: 0x6D5DF0,
             ma60: 0x07856F,
             chart_bg: 0xFFFFFF,
+            font_scale: 1.0,
         }
+    }
+
+    /// 按字体大小档位换算字号：`fs(12.)` 在"大"档下为 13.8px。
+    pub fn fs(&self, base: f32) -> Pixels {
+        px(base * self.font_scale)
     }
 
     pub fn for_dark(dark: bool) -> Self {

@@ -52,18 +52,18 @@ impl VernierApp {
                 .child(tag(t, "含手续费", t.muted))))
             .child(div().flex().flex_row().items_end().gap(px(8.)).flex_wrap().w_full()
                 .child(div().w(px(150.)).child(field(t, "策略 ID", self.strategy_input.clone())))
-                .child(div().flex().flex_col().gap(px(4.)).child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child("股票池")).child(data_seg))
-                .child(div().flex().flex_col().gap(px(4.)).child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child("流动性池数量")).child(liq_seg))
+                .child(div().flex().flex_col().gap(px(4.)).child(div().text_size(t.fs(10.5)).text_color(rgb(t.muted)).child("股票池")).child(data_seg))
+                .child(div().flex().flex_col().gap(px(4.)).child(div().text_size(t.fs(10.5)).text_color(rgb(t.muted)).child("流动性池数量")).child(liq_seg))
                 .child(btn(t, "q-run", if self.quant.running { "回测中…" } else { "运行回测" }, true, self.quant.running).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.run_backtest(cx))))
                 .child(btn(t, "q-wf", if self.quant.wf_running { "验证中…".to_string() } else { format!("{} 折样本外验证", self.quant.wf_windows) }, false, self.quant.wf_running || self.quant.running).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.run_walk_forward(cx)))))
             .child(
                 div().flex().flex_row().items_center().gap(px(6.)).flex_wrap().w_full()
-                    .child(div().text_size(px(12.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(format!("{} · {}", current.name, current.category)))
+                    .child(div().text_size(t.fs(12.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(format!("{} · {}", current.name, current.category)))
                     .child(tag(t, format!("调仓 {} 日", current.rebalance_days), t.muted))
                     .child(tag(t, format!("持仓 {} 只", current.hold_n), t.muted))
                     .child(factor_tags),
             )
-            .child(div().text_size(px(11.)).text_color(rgb(t.muted)).child(current.description));
+            .child(div().text_size(t.fs(11.)).text_color(rgb(t.muted)).child(current.description));
         let mut out = div().flex().flex_col().gap(px(14.)).w_full().child(controls);
         if self.quant.wf_error.is_some() || self.quant.wf.is_some() || self.quant.wf_running {
             let mut wf_card = card(t).child(section_header(t, "Walk-forward 样本外检验", Some("扩展窗口重跑 · 仅统计 OOS 区间")).child(tag(t, "固定参数策略", t.muted)));
@@ -90,7 +90,7 @@ impl VernierApp {
                     rows = rows.child(table_row(t, &cells, i % 2 == 1));
                 }
                 wf_card = wf_card.child(rows);
-                if !w.note.is_empty() { wf_card = wf_card.child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child(w.note.clone())); }
+                if !w.note.is_empty() { wf_card = wf_card.child(div().text_size(t.fs(10.5)).text_color(rgb(t.faint)).child(w.note.clone())); }
             } else {
                 wf_card = wf_card.child(empty_state(t, "正在按扩展窗口重跑回测并统计 OOS 区间…"));
             }
@@ -112,7 +112,7 @@ impl VernierApp {
                         .child(div().flex().flex_col().gap(px(8.)).flex_1().min_w(px(0.)).child(skeleton_lines(t, 4)))
                         .child(div().flex().flex_col().gap(px(8.)).w(px(260.)).flex_none().child(skeleton_lines(t, 4))))
                     .child(div().w_full().h(px(150.)).rounded(px(10.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border_soft)).flex().items_center().justify_center()
-                        .child(div().text_size(px(11.5)).text_color(rgb(t.faint)).child("正在并行读取历史日线与财务快照…"))),
+                        .child(div().text_size(t.fs(11.5)).text_color(rgb(t.faint)).child("正在并行读取历史日线与财务快照…"))),
             );
         }
         let Some(rep) = self.quant.report.clone() else {
@@ -143,7 +143,7 @@ impl VernierApp {
                 .child(stat(t, "超额收益", pct(excess * 100.0), Some("策略 − 基准".into()), Some(t.change_color(excess))))
                 .child(stat(t, "已实现盈亏", format!("{:+.0}", realized), Some(format!("已平仓 {} 笔", closed_count)), Some(t.change_color(realized))))
                 .child(stat(t, "胜率", guard(format!("{:.1}%", m.win_rate)), if insufficient { Some("样本不足".into()) } else { Some(format!("盈亏比 {:.2}", m.profit_factor)) }, None)))
-            .child(div().text_size(px(11.)).text_color(rgb(t.faint)).child(format!("口径：收盘价逐日估值（持仓市值 + 现金），总收益包含未平仓浮动盈亏；买入/卖出各计一笔记录。累计费用 {:.0}，最佳单日 {:+.2}% / 最差单日 {:+.2}%。", m.fees, m.best_day * 100.0, m.worst_day * 100.0)));
+            .child(div().text_size(t.fs(11.)).text_color(rgb(t.faint)).child(format!("口径：收盘价逐日估值（持仓市值 + 现金），总收益包含未平仓浮动盈亏；买入/卖出各计一笔记录。累计费用 {:.0}，最佳单日 {:+.2}% / 最差单日 {:+.2}%。", m.fees, m.best_day * 100.0, m.worst_day * 100.0)));
         if insufficient {
             stats = stats.child(banner(
                 t,
@@ -155,11 +155,11 @@ impl VernierApp {
             ));
         }
         let pool_note = format!("候选池：{}；策略要求持仓 {} 只。若通过策略过滤的标的不足，交易记录会明显少于调仓次数。", if self.quant.use_watchlist { "仅自选" } else { "按策略硬过滤后的流动性池（至少 20 只候选）" }, strategy_by_id(&rep.strategy_id).hold_n);
-        stats = stats.child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child(pool_note));
+        stats = stats.child(div().text_size(t.fs(10.5)).text_color(rgb(t.faint)).child(pool_note));
         let nav: Vec<f64> = rep.curve.iter().map(|p| p.nav / rep.initial_cash).collect();
         let bench: Vec<f64> = rep.curve.iter().map(|p| p.benchmark / rep.initial_cash).collect();
         let dd: Vec<f64> = rep.curve.iter().map(|p| -p.drawdown.abs() * 100.0).collect();
-        stats = stats.child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child("指标口径：Sharpe 风险调整收益（>1 较好）· Sortino 仅计下行波动 · Calmar 年化收益/最大回撤 · 最大回撤为净值高点到低点跌幅 · 胜率与盈亏比基于已平仓交易。"));
+        stats = stats.child(div().text_size(t.fs(10.5)).text_color(rgb(t.faint)).child("指标口径：Sharpe 风险调整收益（>1 较好）· Sortino 仅计下行波动 · Calmar 年化收益/最大回撤 · 最大回撤为净值高点到低点跌幅 · 胜率与盈亏比基于已平仓交易。"));
         let curve_card = card(t)
             .child(section_header(t, "净值曲线", None).child(legend(t, &[("策略净值", t.accent), ("基准（股票池等权）", t.muted)])))
             .child(line_chart(t, vec![(nav, t.accent), (bench, t.muted)], 230.0))
@@ -178,19 +178,19 @@ impl VernierApp {
             trade_rows = trade_rows.child(table_row(t, &cells, i % 2 == 1));
         }
         let mut pos_row = div().flex().flex_row().gap(px(6.)).flex_wrap().w_full();
-        if rep.positions.is_empty() { pos_row = pos_row.child(div().text_size(px(12.)).text_color(rgb(t.muted)).child("期末空仓")); }
+        if rep.positions.is_empty() { pos_row = pos_row.child(div().text_size(t.fs(12.)).text_color(rgb(t.muted)).child("期末空仓")); }
         for (sym, name, qty, value) in &rep.positions { pos_row = pos_row.child(tag(t, &format!("{} {} ×{:.0} ≈ {}", sym, name, qty, money(*value)), t.accent)); }
         let mut monthly = div().flex().flex_row().gap(px(6.)).flex_wrap().w_full();
         for (m, ret) in &rep.monthly {
             monthly = monthly.child(
                 div().flex().flex_col().gap(px(1.)).w(px(92.)).px(px(8.)).py(px(5.)).rounded(px(7.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border_soft))
-                    .child(div().text_size(px(10.)).text_color(rgb(t.muted)).child(m.clone()))
-                    .child(div().text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.change_color(*ret))).child(format!("{:+.2}%", ret))),
+                    .child(div().text_size(t.fs(10.)).text_color(rgb(t.muted)).child(m.clone()))
+                    .child(div().text_size(t.fs(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.change_color(*ret))).child(format!("{:+.2}%", ret))),
             );
         }
         let mut warn_box = div().flex().flex_col().gap(px(2.)).w_full();
-        for w in &rep.warnings { warn_box = warn_box.child(div().text_size(px(11.)).text_color(rgb(t.muted)).child(format!("· {}", w))); }
-        for u in rep.unfilled.iter().take(8) { warn_box = warn_box.child(div().text_size(px(11.)).text_color(rgb(t.warn)).child(format!("· {}", u))); }
+        for w in &rep.warnings { warn_box = warn_box.child(div().text_size(t.fs(11.)).text_color(rgb(t.muted)).child(format!("· {}", w))); }
+        for u in rep.unfilled.iter().take(8) { warn_box = warn_box.child(div().text_size(t.fs(11.)).text_color(rgb(t.warn)).child(format!("· {}", u))); }
         let mut pos_card = card(t).child(section_header(t, "期末持仓", None).child(tag(t, format!("{} 只", rep.positions.len()), t.accent))).child(pos_row);
         if !rep.monthly.is_empty() { pos_card = pos_card.child(divider(t)).child(section_header(t, "月度收益", None)).child(monthly); }
         if !rep.warnings.is_empty() || !rep.unfilled.is_empty() { pos_card = pos_card.child(divider(t)).child(warn_box); }
@@ -248,10 +248,10 @@ impl VernierApp {
                     .child(div().flex().flex_row().items_center().justify_between().gap(px(4.))
                         .child(tag(t, st.id.to_uppercase(), t.accent))
                         .child(tag(t, st.category.clone(), t.muted)))
-                    .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(st.name.clone()))
-                    .child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child(format!("调仓 {} 日 · 持仓 {} 只 · {}", st.rebalance_days, st.hold_n, filters)))
-                    .child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child(ranks))
-                    .child(div().text_size(px(10.5)).text_color(rgb(t.accent_text)).child("运行回测 →")),
+                    .child(div().text_size(t.fs(13.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(st.name.clone()))
+                    .child(div().text_size(t.fs(10.5)).text_color(rgb(t.muted)).child(format!("调仓 {} 日 · 持仓 {} 只 · {}", st.rebalance_days, st.hold_n, filters)))
+                    .child(div().text_size(t.fs(10.5)).text_color(rgb(t.faint)).child(ranks))
+                    .child(div().text_size(t.fs(10.5)).text_color(rgb(t.accent_text)).child("运行回测 →")),
             );
         }
         div().flex().flex_col().gap(px(12.)).w_full()
@@ -277,9 +277,9 @@ impl VernierApp {
         }
         let mut eval_controls = div().flex().flex_row().items_end().gap(px(8.)).flex_wrap().w_full();
         eval_controls = eval_controls
-            .child(div().flex().flex_col().gap(px(4.)).child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child("股票池")).child(eval_watch_seg))
-            .child(div().flex().flex_col().gap(px(4.)).child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child("池规模")).child(eval_pool_seg))
-            .child(div().flex().flex_col().gap(px(4.)).child(div().text_size(px(10.5)).text_color(rgb(t.muted)).child("未来收益窗口")).child(eval_h_seg))
+            .child(div().flex().flex_col().gap(px(4.)).child(div().text_size(t.fs(10.5)).text_color(rgb(t.muted)).child("股票池")).child(eval_watch_seg))
+            .child(div().flex().flex_col().gap(px(4.)).child(div().text_size(t.fs(10.5)).text_color(rgb(t.muted)).child("池规模")).child(eval_pool_seg))
+            .child(div().flex().flex_col().gap(px(4.)).child(div().text_size(t.fs(10.5)).text_color(rgb(t.muted)).child("未来收益窗口")).child(eval_h_seg))
             .child(btn(t, "eval-run", if self.quant.eval_running { "检验中…" } else { "运行因子检验" }, true, self.quant.eval_running).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.run_factor_eval(cx))));
         eval_controls = eval_controls.child(btn(t, "eval-research", if self.quant.research_running { "研发中…" } else { "因子研发闭环" }, false, self.quant.research_running).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.run_factor_research(cx))));
         let mut eval = card(t)
@@ -293,7 +293,7 @@ impl VernierApp {
             eval = eval.child(div().flex().flex_row().items_center().gap(px(6.)).flex_wrap().w_full()
                 .child(tag(t, summary, t.accent))
                 .child(tag(t, "仅历史价量因子", t.muted)));
-            let cell = |text: String, w: f32| div().w(px(w)).flex_none().text_size(px(11.)).text_color(rgb(t.text)).child(text);
+            let cell = |text: String, w: f32| div().w(px(w)).flex_none().text_size(t.fs(11.)).text_color(rgb(t.text)).child(text);
             let mut table = div().flex().flex_col().gap(px(2.)).w_full()
                 .child(div().flex().flex_row().gap(px(6.)).px(px(8.)).py(px(5.)).rounded(px(6.)).bg(rgb(t.surface2))
                     .child(cell("因子".into(), 130.))
@@ -307,16 +307,16 @@ impl VernierApp {
                 let ic_color = if r.rank_ic > 0.0 { t.accent } else { t.muted };
                 let ls_color = t.change_color(r.long_short_spread);
                 table = table.child(div().flex().flex_row().items_center().gap(px(6.)).px(px(8.)).py(px(5.)).rounded(px(5.)).when(i % 2 == 1, |d| d.bg(rgb(t.row_alt)))
-                    .child(div().w(px(130.)).flex_none().text_size(px(11.5)).font_weight(FontWeight::MEDIUM).text_color(rgb(t.text)).child(r.label.clone()))
+                    .child(div().w(px(130.)).flex_none().text_size(t.fs(11.5)).font_weight(FontWeight::MEDIUM).text_color(rgb(t.text)).child(r.label.clone()))
                     .child(div().w(px(56.)).flex_none().child(tag(t, r.category.clone(), t.muted)))
-                    .child(div().w(px(70.)).flex_none().font_family("JetBrains Mono").text_size(px(11.)).text_color(rgb(ic_color)).child(format!("{:+.3}", r.rank_ic)))
-                    .child(div().w(px(60.)).flex_none().font_family("JetBrains Mono").text_size(px(11.)).text_color(rgb(t.text)).child(format!("{:.2}", r.icir)))
-                    .child(div().w(px(56.)).flex_none().text_size(px(11.)).text_color(rgb(t.muted)).child(format!("{:.0}%", r.positive_rate * 100.0)))
-                    .child(div().w(px(76.)).flex_none().font_family("JetBrains Mono").text_size(px(11.)).text_color(rgb(ls_color)).child(pct(r.long_short_spread * 100.0)))
-                    .child(div().w(px(56.)).flex_none().text_size(px(11.)).text_color(rgb(t.muted)).child(format!("{:.0}%", r.coverage * 100.0))));
+                    .child(div().w(px(70.)).flex_none().font_family("JetBrains Mono").text_size(t.fs(11.)).text_color(rgb(ic_color)).child(format!("{:+.3}", r.rank_ic)))
+                    .child(div().w(px(60.)).flex_none().font_family("JetBrains Mono").text_size(t.fs(11.)).text_color(rgb(t.text)).child(format!("{:.2}", r.icir)))
+                    .child(div().w(px(56.)).flex_none().text_size(t.fs(11.)).text_color(rgb(t.muted)).child(format!("{:.0}%", r.positive_rate * 100.0)))
+                    .child(div().w(px(76.)).flex_none().font_family("JetBrains Mono").text_size(t.fs(11.)).text_color(rgb(ls_color)).child(pct(r.long_short_spread * 100.0)))
+                    .child(div().w(px(56.)).flex_none().text_size(t.fs(11.)).text_color(rgb(t.muted)).child(format!("{:.0}%", r.coverage * 100.0))));
             }
             eval = eval.child(table);
-            eval = eval.child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child(format!("{} · {} 条因子 · 非重叠 {} 日采样；RankIC 为因子值与未来收益的秩相关，ICIR 按 252/{} 年化。", report.source, report.rows.len(), report.step, report.horizon)));
+            eval = eval.child(div().text_size(t.fs(10.5)).text_color(rgb(t.faint)).child(format!("{} · {} 条因子 · 非重叠 {} 日采样；RankIC 为因子值与未来收益的秩相关，ICIR 按 252/{} 年化。", report.source, report.rows.len(), report.step, report.horizon)));
         } else if self.quant.eval_running {
             eval = eval.child(empty_state(t, "正在读取历史日线并计算截面 RankIC…"));
         } else {
@@ -353,7 +353,7 @@ impl VernierApp {
                 }
                 eval = eval.child(rows);
             }
-            if !r.note.is_empty() { eval = eval.child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child(r.note.clone())); }
+            if !r.note.is_empty() { eval = eval.child(div().text_size(t.fs(10.5)).text_color(rgb(t.faint)).child(r.note.clone())); }
         }
         root = root.child(eval);
         // 因子实验室（真实计算）
@@ -372,17 +372,17 @@ impl VernierApp {
                 grid = grid.child(
                     div().flex().flex_col().gap(px(3.)).w(px(178.)).p(px(8.)).rounded(px(8.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border))
                         .child(div().flex().flex_row().items_center().justify_between().gap(px(4.))
-                            .child(div().text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(row.description.clone()))
+                            .child(div().text_size(t.fs(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(row.description.clone()))
                             .child(tag(t, &row.category, color)))
                         .child(div().flex().flex_row().items_baseline().justify_between()
-                            .child(div().font_family("JetBrains Mono").text_size(px(14.)).font_weight(FontWeight::BOLD).text_color(rgb(if row.display == "缺失" { t.muted } else { t.accent_text })).child(row.display.clone()))
-                            .when_some(pct_opt, |d, p| d.child(div().text_size(px(9.5)).text_color(rgb(t.muted)).child(format!("分位 {:.0}%", p)))))
+                            .child(div().font_family("JetBrains Mono").text_size(t.fs(14.)).font_weight(FontWeight::BOLD).text_color(rgb(if row.display == "缺失" { t.muted } else { t.accent_text })).child(row.display.clone()))
+                            .when_some(pct_opt, |d, p| d.child(div().text_size(t.fs(9.5)).text_color(rgb(t.muted)).child(format!("分位 {:.0}%", p)))))
                         .when_some(pct_opt, |d, p| d.child(div().w_full().h(px(3.)).rounded(px(99.)).bg(rgb(t.surface3)).child(div().h_full().w(gpui::relative((p / 100.0).clamp(0.0, 1.0) as f32)).rounded(px(99.)).bg(rgb(color)))))
-                        .child(div().text_size(px(9.5)).text_color(rgb(t.faint)).child(row.name.clone())),
+                        .child(div().text_size(t.fs(9.5)).text_color(rgb(t.faint)).child(row.name.clone())),
                 );
             }
-            lab = lab.child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(format!("{} · 65 因子", self.quant.factor_symbol))).child(grid);
-            lab = lab.child(div().text_size(px(10.5)).text_color(rgb(t.faint)).child("分位 = 该因子在全部 A 股截面中的百分位（0–100，越高表示数值越大，不代表越好）；未标分位的是基于个股自身历史计算的因子。"));
+            lab = lab.child(div().text_size(t.fs(13.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(t.text)).child(format!("{} · 65 因子", self.quant.factor_symbol))).child(grid);
+            lab = lab.child(div().text_size(t.fs(10.5)).text_color(rgb(t.faint)).child("分位 = 该因子在全部 A 股截面中的百分位（0–100，越高表示数值越大，不代表越好）；未标分位的是基于个股自身历史计算的因子。"));
         }
         root = root.child(card(t).child(section_header(t, "因子实算（65）", None)).child(lab));
 
@@ -394,9 +394,9 @@ impl VernierApp {
             tiles = tiles.child(
                 div().flex().flex_col().gap(px(2.)).w(px(170.)).p(px(8.)).rounded(px(8.)).bg(rgb(t.surface2)).border_1().border_color(rgb(t.border))
                     .child(div().flex().flex_row().items_center().justify_between().gap(px(4.))
-                        .child(div().text_size(px(11.5)).font_weight(FontWeight::MEDIUM).text_color(rgb(t.text)).child(desc.to_string()))
+                        .child(div().text_size(t.fs(11.5)).font_weight(FontWeight::MEDIUM).text_color(rgb(t.text)).child(desc.to_string()))
                         .child(tag(t, cat, color)))
-                    .child(div().text_size(px(9.5)).text_color(rgb(t.faint)).child(name.clone())),
+                    .child(div().text_size(t.fs(9.5)).text_color(rgb(t.faint)).child(name.clone())),
             );
         }
         root = root.child(card(t).child(section_header(t, "因子目录（65）", None)).child(tiles));
